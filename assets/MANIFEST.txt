@@ -1,0 +1,2 @@
+# path min-bytes
+assets/smb.svg 400

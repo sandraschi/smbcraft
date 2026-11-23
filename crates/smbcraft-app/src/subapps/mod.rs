@@ -1,0 +1,128 @@
+//! The bundled crafts. Each craft owns its form and selection state and draws
+//! its subpages through [`SubApp::render`], given only the shared
+//! [`SmbContext`]. That boundary is what lets a craft move into its own
+//! `<craft>-ui` crate later without touching the shell.
+
+mod assets;
+mod assistant;
+mod bill;
+mod gain;
+mod helm;
+mod money;
+mod spend;
+mod task;
+mod team;
+mod wiki;
+
+use crate::context::{AppLocale, Page, SmbContext};
+use eframe::egui::Ui;
+
+/// One selectable entry under a craft: a page and a section inside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SubPage {
+    pub page: Page,
+    pub sub: usize,
+    pub en: &'static str,
+    pub de: &'static str,
+}
+
+impl SubPage {
+    pub fn label(&self, locale: AppLocale) -> &'static str {
+        locale.tr(self.en, self.de)
+    }
+}
+
+pub const fn sp(page: Page, sub: usize, en: &'static str, de: &'static str) -> SubPage {
+    SubPage { page, sub, en, de }
+}
+
+pub trait SubApp {
+    /// Stable identifier (also the collapsing-header id).
+    fn id(&self) -> &'static str;
+    /// Two-letter mark for the compact rail layout.
+    fn monogram(&self) -> &'static str;
+    fn title(&self, locale: AppLocale) -> &'static str;
+    fn subpages(&self) -> &'static [SubPage];
+    /// Draw `page`/`sub`. Only called for pairs listed in `subpages`.
+    fn render(&mut self, ui: &mut Ui, page: Page, sub: usize, ctx: &mut SmbContext);
+}
+
+/// Every bundled craft, with typed access for the shell and tests.
+#[derive(Default)]
+pub struct Crafts {
+    pub helm: helm::HelmCraft,
+    pub bill: bill::BillCraft,
+    pub spend: spend::SpendCraft,
+    pub money: money::MoneyCraft,
+    pub team: team::TeamCraft,
+    pub gain: gain::GainCraft,
+    pub assets: assets::AssetCraft,
+    pub task: task::TaskCraft,
+    pub wiki: wiki::WikiCraft,
+    pub assistant: assistant::AssistantCraft,
+}
+
+impl Crafts {
+    /// Sidebar order.
+    pub fn list(&self) -> [&dyn SubApp; 10] {
+        [
+            &self.helm,
+            &self.bill,
+            &self.spend,
+            &self.money,
+            &self.team,
+            &self.gain,
+            &self.assets,
+            &self.task,
+            &self.wiki,
+            &self.assistant,
+        ]
+    }
+
+    /// The craft that owns a page.
+    pub fn owner_mut(&mut self, page: Page) -> &mut dyn SubApp {
+        match page {
+            Page::Dashboard | Page::Cockpit => &mut self.helm,
+            Page::Invoices => &mut self.bill,
+            Page::Expenses => &mut self.spend,
+            Page::Accounts => &mut self.money,
+            Page::Team => &mut self.team,
+            Page::Clients | Page::Contracts => &mut self.gain,
+            Page::Assets | Page::Catalog => &mut self.assets,
+            Page::Tasks => &mut self.task,
+            Page::Wiki => &mut self.wiki,
+            Page::Chat | Page::Help => &mut self.assistant,
+        }
+    }
+
+    /// Index of the owning craft in [`Crafts::list`], for its accent colour.
+    pub fn owner_index(&self, page: Page) -> usize {
+        self.list()
+            .iter()
+            .position(|c| c.subpages().iter().any(|s| s.page == page))
+            .unwrap_or(0)
+    }
+
+    /// Craft title and subpage label for the header.
+    pub fn titles(
+        &self,
+        page: Page,
+        sub: usize,
+        locale: AppLocale,
+    ) -> (&'static str, &'static str) {
+        for c in self.list() {
+            if let Some(s) = c.subpages().iter().find(|s| s.page == page && s.sub == sub) {
+                return (c.title(locale), s.label(locale));
+            }
+        }
+        ("SMBCraft", "")
+    }
+
+    /// All subpages in sidebar order.
+    pub fn flat(&self) -> Vec<SubPage> {
+        self.list()
+            .iter()
+            .flat_map(|c| c.subpages().iter().copied())
+            .collect()
+    }
+}

@@ -1,0 +1,18 @@
+[package]
+name = "smbcraft-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "L1 pure-Rust small-business domain engine, SQLite store, and universal command bus for SMBCraft."
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+rusqlite.workspace = true

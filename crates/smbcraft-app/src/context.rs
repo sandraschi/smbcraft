@@ -1,0 +1,179 @@
+//! State shared by every bundled craft: the engine, the derived summary, the
+//! status line, locale, search filter, active palette and navigation requests.
+//!
+//! A craft receives `&mut SmbContext` in `SubApp::render` and owns only its
+//! own form/selection state, so it can later move into its own crate.
+
+use crate::ui::theme::{Palette, Skin};
+use serde::{Deserialize, Serialize};
+use smbcraft_core::auth::Permission;
+use smbcraft_core::model::LedgerSummary;
+use smbcraft_core::{dispatch, Command, SmbEngine};
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Page {
+    Dashboard,
+    Cockpit,
+    Invoices,
+    Expenses,
+    Contracts,
+    Clients,
+    Tasks,
+    Accounts,
+    Assets,
+    Team,
+    Wiki,
+    Catalog,
+    Chat,
+    Help,
+}
+
+#[cfg(test)]
+impl Page {
+    pub const ALL: [Page; 14] = [
+        Page::Dashboard,
+        Page::Cockpit,
+        Page::Invoices,
+        Page::Expenses,
+        Page::Contracts,
+        Page::Clients,
+        Page::Tasks,
+        Page::Accounts,
+        Page::Assets,
+        Page::Team,
+        Page::Wiki,
+        Page::Catalog,
+        Page::Chat,
+        Page::Help,
+    ];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum AppLocale {
+    #[default]
+    English,
+    Deutsch,
+}
+
+impl AppLocale {
+    pub fn tr(self, en: &'static str, de: &'static str) -> &'static str {
+        match self {
+            AppLocale::English => en,
+            AppLocale::Deutsch => de,
+        }
+    }
+}
+
+pub struct SmbContext {
+    pub engine: SmbEngine,
+    pub summary: LedgerSummary,
+    pub status_message: String,
+    pub db_path: Option<PathBuf>,
+    pub locale: AppLocale,
+    pub search_query: String,
+    pub skin: Skin,
+    pub pal: Palette,
+    nav_request: Option<(Page, usize)>,
+}
+
+impl SmbContext {
+    pub fn new(engine: SmbEngine) -> Self {
+        let summary = engine.compute_summary();
+        let skin = Skin::default();
+        Self {
+            engine,
+            summary,
+            status_message: "Ready - SMBCraft Backoffice Suite".into(),
+            db_path: None,
+            locale: AppLocale::English,
+            search_query: String::new(),
+            skin,
+            pal: skin.palette(),
+            nav_request: None,
+        }
+    }
+
+    pub fn tr(&self, en: &'static str, de: &'static str) -> &'static str {
+        self.locale.tr(en, de)
+    }
+
+    pub fn set_skin(&mut self, skin: Skin) {
+        self.skin = skin;
+        self.pal = skin.palette();
+    }
+
+    /// Run a command through the shared dispatcher, refresh the summary and
+    /// persist on success. Errors go to the status line.
+    pub fn run_cmd(&mut self, cmd: Command) -> serde_json::Value {
+        let res = dispatch(&mut self.engine, cmd);
+        self.summary = self.engine.compute_summary();
+        if let Some(err) = res["error"].as_str() {
+            self.status_message = format!("Error: {err}");
+        } else if res["ok"].as_bool() == Some(true) {
+            if let Some(ref path) = self.db_path {
+                if let Err(err) = self.engine.save_db(path) {
+                    self.status_message = format!("DB save error: {err}");
+                }
+            }
+        }
+        res
+    }
+
+    /// Run a command and set `msg` as the status line if it succeeded.
+    pub fn run_ok(&mut self, cmd: Command, msg: &str) -> bool {
+        let res = self.run_cmd(cmd);
+        let ok = res["ok"].as_bool() == Some(true);
+        if ok {
+            self.status_message = msg.to_string();
+        }
+        ok
+    }
+
+    pub fn status(&mut self, msg: impl Into<String>) {
+        self.status_message = msg.into();
+    }
+
+    /// Ask the shell to navigate after the current frame's render.
+    pub fn navigate(&mut self, page: Page, sub: usize) {
+        self.nav_request = Some((page, sub));
+    }
+
+    pub fn take_nav(&mut self) -> Option<(Page, usize)> {
+        self.nav_request.take()
+    }
+
+    pub fn can_view(&self, page: Page) -> bool {
+        let r = self.engine.role();
+        match page {
+            Page::Dashboard => r.has(Permission::ViewDashboard),
+            Page::Cockpit => r.has(Permission::ViewCockpit),
+            Page::Invoices => r.has(Permission::ViewInvoices),
+            Page::Expenses => r.has(Permission::ViewExpenses),
+            Page::Contracts => r.has(Permission::ViewContracts),
+            Page::Clients => r.has(Permission::ViewClients),
+            Page::Tasks => r.has(Permission::ViewTasks),
+            Page::Accounts => r.has(Permission::ViewAccounts),
+            Page::Assets => r.has(Permission::ViewAssets),
+            Page::Team => r.has(Permission::ViewTeam),
+            Page::Wiki => r.has(Permission::ViewWiki),
+            Page::Catalog => r.has(Permission::ViewCatalog),
+            Page::Chat | Page::Help => true,
+        }
+    }
+}
+
+/// Parse a user-typed euro amount ("1200.50", "49,95") into positive cents.
+pub fn parse_eur_cents(raw: &str) -> Option<i64> {
+    let trimmed = raw.trim().replace(',', ".");
+    let val: f64 = trimmed.parse().ok()?;
+    if !val.is_finite() || val <= 0.0 {
+        return None;
+    }
+    Some((val * 100.0).round() as i64)
+}
+
+/// Cents as euros for charting.
+pub fn euros(cents: i64) -> f64 {
+    cents as f64 / 100.0
+}

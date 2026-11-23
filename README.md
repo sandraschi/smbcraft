@@ -1,0 +1,55 @@
+# SMBCraft
+
+Pure-Rust, local-first Small Business & Freelancer Backoffice Suite with a unified CLI + MCP `2024-11-05` command bus and SQLite persistence.
+
+SMBCraft consolidates core small-business workflows into a single native desktop workbench (`smbcraft-app`) and headless automation server (`smbcraft-mcp`) with zero Electron, zero cloud lock-in, and zero runtime dependencies.
+
+## Feature Matrix
+
+| Capability | Status | Details |
+|---|---|---|
+| Executive Dashboard & P&L Rollup | **Implemented** | Real-time paid revenue, outstanding receivables, expenses, net cashflow, active contracts, open tasks |
+| CEO & CFO Cockpit (`helmcraft` pillar) | **Implemented** | Treasury cash, monthly burn, runway months, live risk radar, board briefing, SQLite snapshot history |
+| Invoicing (`billcraft` pillar) | **Implemented** | Create client-linked invoices, track `Draft` / `Sent` / `Paid`, mark paid, due-date tracking |
+| Expense Tracking (`spendcraft` pillar) | **Implemented** | Log vendor expenses, categories, deductible flags, and category rollups |
+| Contracts (`contractcraft` pillar) | **Implemented** | Track client contracts, contract value, status (`Draft` / `Active` / `Completed`), renewal dates |
+| Clients & CRM (`gaincraft` pillar) | **Implemented** | Client directory with company, email, notes, and invoice/contract linkage |
+| Operations Tasks (`taskcraft` pillar) | **Implemented** | Project-linked tasks with priority (`Low` / `Medium` / `High`) and completion toggle |
+| Bank Accounts & Cash (`moneycraft` pillar) | **Implemented** | Multi-account balances, cash reserve tracking, and balance adjustments |
+| Assets & Equipment (`assetcraft` pillar) | **Implemented** | Asset register with category, serial, value, and assignment |
+| Team & Contractors (`teamcraft` + `hirecraft`) | **Implemented** | Member directory, roles, hourly rates, and active status toggle |
+| Wiki & Intake SOPs (`wikicraft` + `formcraft`) | **Implemented** | Internal playbooks, SOPs, and onboarding checklists |
+| Catalog & Stock (`stockcraft` + `shopcraft`) | **Implemented** | SKU catalog, unit prices, and live stock adjustments |
+| SQLite Persistence (`rusqlite`) | **Implemented** | Bundled SQLite store at `%LOCALAPPDATA%\smbcraft\smbcraft.db` (or `--db <PATH>`) |
+| Universal Command Bus (`L1/L2/L3`) | **Implemented** | Single `Command::dispatch` shared by CLI (`--json`), MCP stdio (`2024-11-05`), and `egui` app |
+| High-Contrast Themes & Locale | **Implemented** | WCAG AAA Light/Dark themes, `Ctrl+Wheel` zoom, `English`/`Deutsch` locale, `Ctrl+K` Command Palette |
+| Tax / VAT Export (DATEV / USt-VA) | **Planned** | Ledger summary implemented; DATEV / CSV export planned for v0.2 |
+| NSIS Current-User Installer | **Partial** | `installer/craft-installer.nsi` + `scripts/release.ps1` scaffold vendored; release build pending |
+
+## Architecture (3-Tier Workspace Seam)
+
+- **L1 (`smbcraft-core`)**: Pure-Rust domain models, SQLite store (`db.rs`), P&L/ledger summary, and `Command::dispatch`.
+- **L2 (`smbcraft-mcp`)**: CLI-first `clap` binary (full read/write/search/CSV across all 11 pillars) and `mcp` JSON-RPC `2024-11-05` stdio server (`34` tools, `mcpb/manifest.json`).
+- **L3 (`smbcraft-app`)**: Native `eframe`/`egui` GPU desktop suite calling `smbcraft-core` directly in-process.
+
+## Quick Start
+
+```powershell
+# Build & launch the desktop suite (or double-click start.bat)
+.\start.ps1
+
+# Run craft floor + headless app & CLI smoke checks
+.\start.ps1 -Smoke
+
+# Run verification gates
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace
+
+# Run CLI or MCP stdio server
+.\start.ps1 -Cli summary
+.\start.ps1 -Mcp
+```
+
+## Licensing
+
+Dual-licensed under `MIT OR Apache-2.0`. See [LICENSE-MIT](./LICENSE-MIT), [LICENSE-APACHE](./LICENSE-APACHE), [NOTICE](./NOTICE), and [ATTRIBUTION.md](./ATTRIBUTION.md).

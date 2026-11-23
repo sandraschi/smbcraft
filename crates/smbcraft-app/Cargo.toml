@@ -1,0 +1,20 @@
+[package]
+name = "smbcraft-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "L3 pure-Rust native egui/eframe desktop suite for SMBCraft."
+
+[lints]
+workspace = true
+
+[dependencies]
+smbcraft-core = { path = "../smbcraft-core" }
+eframe.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+
+[dev-dependencies]
+egui_kittest.workspace = true

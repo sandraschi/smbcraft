@@ -1,0 +1,625 @@
+use crate::auth::Role;
+use crate::error::SmbError;
+use crate::model::{
+    default_onboarding_steps, Account, Asset, Client, Contract, ContractStatus, ExecutiveSnapshot,
+    Expense, Invoice, InvoiceStatus, OnboardingStep, ProductItem, SmbWorkspace, TaskItem,
+    TaskPriority, TeamMember, WikiPage,
+};
+use rusqlite::{params, Connection, OptionalExtension};
+use std::path::{Path, PathBuf};
+
+/// Returns the default per-user SQLite database path for SMBCraft.
+pub fn default_db_path() -> PathBuf {
+    if let Some(local_app_data) = std::env::var_os("LOCALAPPDATA") {
+        return PathBuf::from(local_app_data)
+            .join("smbcraft")
+            .join("smbcraft.db");
+    }
+    if let Some(xdg_data) = std::env::var_os("XDG_DATA_HOME") {
+        return PathBuf::from(xdg_data).join("smbcraft").join("smbcraft.db");
+    }
+    if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+        return PathBuf::from(home).join(".smbcraft").join("smbcraft.db");
+    }
+    PathBuf::from("smbcraft.db")
+}
+
+fn ensure_schema(conn: &Connection) -> Result<(), SmbError> {
+    conn.execute_batch(
+        "
+        CREATE TABLE IF NOT EXISTS workspace_meta (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            title TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS clients (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            company TEXT NOT NULL,
+            email TEXT NOT NULL,
+            notes TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS invoices (
+            id TEXT PRIMARY KEY,
+            client_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL,
+            currency TEXT NOT NULL,
+            status TEXT NOT NULL,
+            due_date TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS expenses (
+            id TEXT PRIMARY KEY,
+            vendor TEXT NOT NULL,
+            category TEXT NOT NULL,
+            amount_cents INTEGER NOT NULL,
+            currency TEXT NOT NULL,
+            date TEXT NOT NULL,
+            deductible INTEGER NOT NULL,
+            notes TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS contracts (
+            id TEXT PRIMARY KEY,
+            client_id TEXT NOT NULL,
+            title TEXT NOT NULL,
+            value_cents INTEGER NOT NULL,
+            currency TEXT NOT NULL,
+            status TEXT NOT NULL,
+            renewal_date TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS tasks (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            project TEXT NOT NULL,
+            priority TEXT NOT NULL,
+            done INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS accounts (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            institution TEXT NOT NULL,
+            currency TEXT NOT NULL,
+            balance_cents INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS assets (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            category TEXT NOT NULL,
+            serial TEXT NOT NULL,
+            value_cents INTEGER NOT NULL,
+            assigned_to TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS members (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL,
+            hourly_rate_cents INTEGER NOT NULL,
+            active INTEGER NOT NULL,
+            email TEXT NOT NULL DEFAULT '',
+            department TEXT NOT NULL DEFAULT '',
+            start_date TEXT NOT NULL DEFAULT '',
+            rbac_role TEXT NOT NULL DEFAULT 'Ops',
+            onboarding_json TEXT NOT NULL DEFAULT '[]',
+            notes TEXT NOT NULL DEFAULT ''
+        );
+        CREATE TABLE IF NOT EXISTS wiki_pages (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            category TEXT NOT NULL,
+            body TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS products (
+            id TEXT PRIMARY KEY,
+            sku TEXT NOT NULL,
+            name TEXT NOT NULL,
+            unit_price_cents INTEGER NOT NULL,
+            stock_qty INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS snapshots (
+            id TEXT PRIMARY KEY,
+            created_at TEXT NOT NULL,
+            cash_cents INTEGER NOT NULL,
+            burn_cents INTEGER NOT NULL,
+            runway_label TEXT NOT NULL,
+            open_risks INTEGER NOT NULL,
+            briefing TEXT NOT NULL
+        );
+        ",
+    )?;
+    // Migrate existing members table if opened from an earlier v0.1 db
+    for (col, ddl) in [
+        (
+            "email",
+            "ALTER TABLE members ADD COLUMN email TEXT NOT NULL DEFAULT ''",
+        ),
+        (
+            "department",
+            "ALTER TABLE members ADD COLUMN department TEXT NOT NULL DEFAULT ''",
+        ),
+        (
+            "start_date",
+            "ALTER TABLE members ADD COLUMN start_date TEXT NOT NULL DEFAULT ''",
+        ),
+        (
+            "rbac_role",
+            "ALTER TABLE members ADD COLUMN rbac_role TEXT NOT NULL DEFAULT 'Ops'",
+        ),
+        (
+            "onboarding_json",
+            "ALTER TABLE members ADD COLUMN onboarding_json TEXT NOT NULL DEFAULT '[]'",
+        ),
+        (
+            "notes",
+            "ALTER TABLE members ADD COLUMN notes TEXT NOT NULL DEFAULT ''",
+        ),
+    ] {
+        let mut stmt = conn.prepare("PRAGMA table_info(members)")?;
+        let exists = stmt
+            .query_map([], |r| r.get::<_, String>(1))?
+            .filter_map(Result::ok)
+            .any(|c| c == col);
+        if !exists {
+            conn.execute_batch(ddl)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| SmbError::Io(e.to_string()))?;
+        }
+    }
+    let mut conn = Connection::open(path)?;
+    ensure_schema(&conn)?;
+
+    let tx = conn.transaction()?;
+    tx.execute("DELETE FROM workspace_meta", [])?;
+    tx.execute("DELETE FROM clients", [])?;
+    tx.execute("DELETE FROM invoices", [])?;
+    tx.execute("DELETE FROM expenses", [])?;
+    tx.execute("DELETE FROM contracts", [])?;
+    tx.execute("DELETE FROM tasks", [])?;
+    tx.execute("DELETE FROM accounts", [])?;
+    tx.execute("DELETE FROM assets", [])?;
+    tx.execute("DELETE FROM members", [])?;
+    tx.execute("DELETE FROM wiki_pages", [])?;
+    tx.execute("DELETE FROM products", [])?;
+    tx.execute("DELETE FROM snapshots", [])?;
+
+    tx.execute(
+        "INSERT INTO workspace_meta (id, title) VALUES (1, ?1)",
+        params![ws.title],
+    )?;
+
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO clients (id, name, company, email, notes) VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        for c in &ws.clients {
+            s.execute(params![c.id, c.name, c.company, c.email, c.notes])?;
+        }
+    }
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO invoices (id, client_id, title, amount_cents, currency, status, due_date) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )?;
+        for i in &ws.invoices {
+            s.execute(params![
+                i.id,
+                i.client_id,
+                i.title,
+                i.amount_cents,
+                i.currency,
+                i.status.label(),
+                i.due_date,
+            ])?;
+        }
+    }
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO expenses (id, vendor, category, amount_cents, currency, date, deductible, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        )?;
+        for e in &ws.expenses {
+            s.execute(params![
+                e.id,
+                e.vendor,
+                e.category,
+                e.amount_cents,
+                e.currency,
+                e.date,
+                i64::from(e.deductible),
+                e.notes,
+            ])?;
+        }
+    }
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO contracts (id, client_id, title, value_cents, currency, status, renewal_date) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )?;
+        for c in &ws.contracts {
+            s.execute(params![
+                c.id,
+                c.client_id,
+                c.title,
+                c.value_cents,
+                c.currency,
+                c.status.label(),
+                c.renewal_date,
+            ])?;
+        }
+    }
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO tasks (id, title, project, priority, done) VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        for t in &ws.tasks {
+            s.execute(params![
+                t.id,
+                t.title,
+                t.project,
+                t.priority.label(),
+                i64::from(t.done),
+            ])?;
+        }
+    }
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO accounts (id, name, institution, currency, balance_cents) VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        for a in &ws.accounts {
+            s.execute(params![
+                a.id,
+                a.name,
+                a.institution,
+                a.currency,
+                a.balance_cents
+            ])?;
+        }
+    }
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO assets (id, name, category, serial, value_cents, assigned_to) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )?;
+        for a in &ws.assets {
+            s.execute(params![
+                a.id,
+                a.name,
+                a.category,
+                a.serial,
+                a.value_cents,
+                a.assigned_to
+            ])?;
+        }
+    }
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO members (id, name, role, hourly_rate_cents, active, email, department, start_date, rbac_role, onboarding_json, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        )?;
+        for m in &ws.members {
+            let onboarding_json = serde_json::to_string(&m.onboarding_steps)
+                .map_err(|e| SmbError::Serialization(e.to_string()))?;
+            s.execute(params![
+                m.id,
+                m.name,
+                m.role,
+                m.hourly_rate_cents,
+                i64::from(m.active),
+                m.email,
+                m.department,
+                m.start_date,
+                m.rbac_role.label(),
+                onboarding_json,
+                m.notes,
+            ])?;
+        }
+    }
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO wiki_pages (id, title, category, body) VALUES (?1, ?2, ?3, ?4)",
+        )?;
+        for w in &ws.wiki_pages {
+            s.execute(params![w.id, w.title, w.category, w.body])?;
+        }
+    }
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO products (id, sku, name, unit_price_cents, stock_qty) VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        for p in &ws.products {
+            s.execute(params![
+                p.id,
+                p.sku,
+                p.name,
+                p.unit_price_cents,
+                p.stock_qty
+            ])?;
+        }
+    }
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO snapshots (id, created_at, cash_cents, burn_cents, runway_label, open_risks, briefing) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )?;
+        for snp in &ws.snapshots {
+            s.execute(params![
+                snp.id,
+                snp.created_at,
+                snp.cash_cents,
+                snp.burn_cents,
+                snp.runway_label,
+                snp.open_risks as i64,
+                snp.briefing,
+            ])?;
+        }
+    }
+
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let conn = Connection::open(path)?;
+    ensure_schema(&conn)?;
+
+    let title: Option<String> = conn
+        .query_row("SELECT title FROM workspace_meta WHERE id = 1", [], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    let Some(title) = title else {
+        return Ok(None);
+    };
+
+    let mut clients = Vec::new();
+    {
+        let mut s =
+            conn.prepare("SELECT id, name, company, email, notes FROM clients ORDER BY rowid")?;
+        let rows = s.query_map([], |r| {
+            Ok(Client {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                company: r.get(2)?,
+                email: r.get(3)?,
+                notes: r.get(4)?,
+            })
+        })?;
+        for r in rows {
+            clients.push(r?);
+        }
+    }
+
+    let mut invoices = Vec::new();
+    {
+        let mut s = conn.prepare(
+            "SELECT id, client_id, title, amount_cents, currency, status, due_date FROM invoices ORDER BY rowid",
+        )?;
+        let rows = s.query_map([], |r| {
+            let status_str: String = r.get(5)?;
+            Ok(Invoice {
+                id: r.get(0)?,
+                client_id: r.get(1)?,
+                title: r.get(2)?,
+                amount_cents: r.get(3)?,
+                currency: r.get(4)?,
+                status: InvoiceStatus::from_str_lossy(&status_str),
+                due_date: r.get(6)?,
+            })
+        })?;
+        for r in rows {
+            invoices.push(r?);
+        }
+    }
+
+    let mut expenses = Vec::new();
+    {
+        let mut s = conn.prepare(
+            "SELECT id, vendor, category, amount_cents, currency, date, deductible, notes FROM expenses ORDER BY rowid",
+        )?;
+        let rows = s.query_map([], |r| {
+            let ded: i64 = r.get(6)?;
+            Ok(Expense {
+                id: r.get(0)?,
+                vendor: r.get(1)?,
+                category: r.get(2)?,
+                amount_cents: r.get(3)?,
+                currency: r.get(4)?,
+                date: r.get(5)?,
+                deductible: ded != 0,
+                notes: r.get(7)?,
+            })
+        })?;
+        for r in rows {
+            expenses.push(r?);
+        }
+    }
+
+    let mut contracts = Vec::new();
+    {
+        let mut s = conn.prepare(
+            "SELECT id, client_id, title, value_cents, currency, status, renewal_date FROM contracts ORDER BY rowid",
+        )?;
+        let rows = s.query_map([], |r| {
+            let status_str: String = r.get(5)?;
+            Ok(Contract {
+                id: r.get(0)?,
+                client_id: r.get(1)?,
+                title: r.get(2)?,
+                value_cents: r.get(3)?,
+                currency: r.get(4)?,
+                status: ContractStatus::from_str_lossy(&status_str),
+                renewal_date: r.get(6)?,
+            })
+        })?;
+        for r in rows {
+            contracts.push(r?);
+        }
+    }
+
+    let mut tasks = Vec::new();
+    {
+        let mut s =
+            conn.prepare("SELECT id, title, project, priority, done FROM tasks ORDER BY rowid")?;
+        let rows = s.query_map([], |r| {
+            let prio_str: String = r.get(3)?;
+            let done_i: i64 = r.get(4)?;
+            Ok(TaskItem {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                project: r.get(2)?,
+                priority: TaskPriority::from_str_lossy(&prio_str),
+                done: done_i != 0,
+            })
+        })?;
+        for r in rows {
+            tasks.push(r?);
+        }
+    }
+
+    let mut accounts = Vec::new();
+    {
+        let mut s = conn.prepare(
+            "SELECT id, name, institution, currency, balance_cents FROM accounts ORDER BY rowid",
+        )?;
+        let rows = s.query_map([], |r| {
+            Ok(Account {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                institution: r.get(2)?,
+                currency: r.get(3)?,
+                balance_cents: r.get(4)?,
+            })
+        })?;
+        for r in rows {
+            accounts.push(r?);
+        }
+    }
+
+    let mut assets = Vec::new();
+    {
+        let mut s = conn.prepare(
+            "SELECT id, name, category, serial, value_cents, assigned_to FROM assets ORDER BY rowid",
+        )?;
+        let rows = s.query_map([], |r| {
+            Ok(Asset {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                category: r.get(2)?,
+                serial: r.get(3)?,
+                value_cents: r.get(4)?,
+                assigned_to: r.get(5)?,
+            })
+        })?;
+        for r in rows {
+            assets.push(r?);
+        }
+    }
+
+    let mut members = Vec::new();
+    {
+        let mut s = conn.prepare(
+            "SELECT id, name, role, hourly_rate_cents, active, email, department, start_date, rbac_role, onboarding_json, notes FROM members ORDER BY rowid",
+        )?;
+        let rows = s.query_map([], |r| {
+            let active_i: i64 = r.get(4)?;
+            let rbac_str: String = r.get(8)?;
+            let onb_json: String = r.get(9)?;
+            let steps: Vec<OnboardingStep> = serde_json::from_str(&onb_json).unwrap_or_default();
+            Ok(TeamMember {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                role: r.get(2)?,
+                hourly_rate_cents: r.get(3)?,
+                active: active_i != 0,
+                email: r.get(5)?,
+                department: r.get(6)?,
+                start_date: r.get(7)?,
+                rbac_role: Role::from_str_strict(&rbac_str).unwrap_or(Role::Ops),
+                onboarding_steps: if steps.is_empty() {
+                    default_onboarding_steps(false)
+                } else {
+                    steps
+                },
+                notes: r.get(10)?,
+            })
+        })?;
+        for r in rows {
+            members.push(r?);
+        }
+    }
+
+    let mut wiki_pages = Vec::new();
+    {
+        let mut s =
+            conn.prepare("SELECT id, title, category, body FROM wiki_pages ORDER BY rowid")?;
+        let rows = s.query_map([], |r| {
+            Ok(WikiPage {
+                id: r.get(0)?,
+                title: r.get(1)?,
+                category: r.get(2)?,
+                body: r.get(3)?,
+            })
+        })?;
+        for r in rows {
+            wiki_pages.push(r?);
+        }
+    }
+
+    let mut products = Vec::new();
+    {
+        let mut s = conn.prepare(
+            "SELECT id, sku, name, unit_price_cents, stock_qty FROM products ORDER BY rowid",
+        )?;
+        let rows = s.query_map([], |r| {
+            Ok(ProductItem {
+                id: r.get(0)?,
+                sku: r.get(1)?,
+                name: r.get(2)?,
+                unit_price_cents: r.get(3)?,
+                stock_qty: r.get(4)?,
+            })
+        })?;
+        for r in rows {
+            products.push(r?);
+        }
+    }
+
+    let mut snapshots = Vec::new();
+    {
+        let mut s = conn.prepare(
+            "SELECT id, created_at, cash_cents, burn_cents, runway_label, open_risks, briefing FROM snapshots ORDER BY rowid",
+        )?;
+        let rows = s.query_map([], |r| {
+            let risks_i: i64 = r.get(5)?;
+            Ok(ExecutiveSnapshot {
+                id: r.get(0)?,
+                created_at: r.get(1)?,
+                cash_cents: r.get(2)?,
+                burn_cents: r.get(3)?,
+                runway_label: r.get(4)?,
+                open_risks: risks_i.max(0) as usize,
+                briefing: r.get(6)?,
+            })
+        })?;
+        for r in rows {
+            snapshots.push(r?);
+        }
+    }
+
+    Ok(Some(SmbWorkspace {
+        title,
+        clients,
+        invoices,
+        expenses,
+        contracts,
+        tasks,
+        accounts,
+        assets,
+        members,
+        wiki_pages,
+        products,
+        snapshots,
+    }))
+}

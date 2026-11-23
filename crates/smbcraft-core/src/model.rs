@@ -1,0 +1,508 @@
+use crate::auth::Role;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum InvoiceStatus {
+    #[default]
+    Draft,
+    Sent,
+    Paid,
+}
+
+impl InvoiceStatus {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Draft => "Draft",
+            Self::Sent => "Sent",
+            Self::Paid => "Paid",
+        }
+    }
+
+    pub fn from_str_lossy(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "sent" => Self::Sent,
+            "paid" => Self::Paid,
+            _ => Self::Draft,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ContractStatus {
+    #[default]
+    Draft,
+    Active,
+    Completed,
+}
+
+impl ContractStatus {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Draft => "Draft",
+            Self::Active => "Active",
+            Self::Completed => "Completed",
+        }
+    }
+
+    pub fn from_str_lossy(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "active" => Self::Active,
+            "completed" => Self::Completed,
+            _ => Self::Draft,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskPriority {
+    Low,
+    #[default]
+    Medium,
+    High,
+}
+
+impl TaskPriority {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Medium => "Medium",
+            Self::High => "High",
+        }
+    }
+
+    pub fn from_str_lossy(raw: &str) -> Self {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "low" => Self::Low,
+            "high" => Self::High,
+            _ => Self::Medium,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Client {
+    pub id: String,
+    pub name: String,
+    pub company: String,
+    pub email: String,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Invoice {
+    pub id: String,
+    pub client_id: String,
+    pub title: String,
+    pub amount_cents: i64,
+    pub currency: String,
+    pub status: InvoiceStatus,
+    pub due_date: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Expense {
+    pub id: String,
+    pub vendor: String,
+    pub category: String,
+    pub amount_cents: i64,
+    pub currency: String,
+    pub date: String,
+    pub deductible: bool,
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Contract {
+    pub id: String,
+    pub client_id: String,
+    pub title: String,
+    pub value_cents: i64,
+    pub currency: String,
+    pub status: ContractStatus,
+    pub renewal_date: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskItem {
+    pub id: String,
+    pub title: String,
+    pub project: String,
+    pub priority: TaskPriority,
+    pub done: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Account {
+    pub id: String,
+    pub name: String,
+    pub institution: String,
+    pub currency: String,
+    pub balance_cents: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Asset {
+    pub id: String,
+    pub name: String,
+    pub category: String,
+    pub serial: String,
+    pub value_cents: i64,
+    pub assigned_to: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OnboardingStep {
+    pub label: String,
+    pub done: bool,
+}
+
+pub fn default_onboarding_steps(all_done: bool) -> Vec<OnboardingStep> {
+    [
+        "Signed contract & NDA",
+        "Assigned workstation / hardware",
+        "Provisioned SMBCraft access role",
+        "Completed SOP & Wiki briefing",
+        "First-week check-in",
+    ]
+    .into_iter()
+    .map(|s| OnboardingStep {
+        label: s.into(),
+        done: all_done,
+    })
+    .collect()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TeamMember {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+    pub hourly_rate_cents: i64,
+    pub active: bool,
+    #[serde(default)]
+    pub email: String,
+    #[serde(default)]
+    pub department: String,
+    #[serde(default)]
+    pub start_date: String,
+    #[serde(default)]
+    pub rbac_role: Role,
+    #[serde(default)]
+    pub onboarding_steps: Vec<OnboardingStep>,
+    #[serde(default)]
+    pub notes: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WikiPage {
+    pub id: String,
+    pub title: String,
+    pub category: String,
+    pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductItem {
+    pub id: String,
+    pub sku: String,
+    pub name: String,
+    pub unit_price_cents: i64,
+    pub stock_qty: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExecutiveSnapshot {
+    pub id: String,
+    pub created_at: String,
+    pub cash_cents: i64,
+    pub burn_cents: i64,
+    pub runway_label: String,
+    pub open_risks: usize,
+    pub briefing: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LedgerSummary {
+    pub paid_revenue_cents: i64,
+    pub outstanding_cents: i64,
+    pub total_expenses_cents: i64,
+    pub deductible_expenses_cents: i64,
+    pub net_cashflow_cents: i64,
+    pub active_contract_value_cents: i64,
+    pub total_cash_cents: i64,
+    pub total_asset_value_cents: i64,
+    pub client_count: usize,
+    pub invoice_count: usize,
+    pub expense_count: usize,
+    pub contract_count: usize,
+    pub open_task_count: usize,
+    pub active_member_count: usize,
+    pub wiki_page_count: usize,
+    pub product_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SmbWorkspace {
+    pub title: String,
+    pub clients: Vec<Client>,
+    pub invoices: Vec<Invoice>,
+    pub expenses: Vec<Expense>,
+    pub contracts: Vec<Contract>,
+    pub tasks: Vec<TaskItem>,
+    #[serde(default)]
+    pub accounts: Vec<Account>,
+    #[serde(default)]
+    pub assets: Vec<Asset>,
+    #[serde(default)]
+    pub members: Vec<TeamMember>,
+    #[serde(default)]
+    pub wiki_pages: Vec<WikiPage>,
+    #[serde(default)]
+    pub products: Vec<ProductItem>,
+    #[serde(default)]
+    pub snapshots: Vec<ExecutiveSnapshot>,
+}
+
+pub fn format_eur(cents: i64) -> String {
+    let sign = if cents < 0 { "-" } else { "" };
+    let abs = cents.unsigned_abs();
+    format!("{sign}EUR {}.{:02}", abs / 100, abs % 100)
+}
+
+pub fn seed_demo_workspace() -> SmbWorkspace {
+    SmbWorkspace {
+        title: "Vienna Studio Backoffice".into(),
+        clients: vec![
+            Client {
+                id: "cli_tuw".into(),
+                name: "Prof. Lukas Weber".into(),
+                company: "TU Wien Robotics Lab".into(),
+                email: "weber@robotics.tuwien.example".into(),
+                notes: "Boomy & SaschiRob workshop partner.".into(),
+            },
+            Client {
+                id: "cli_happylab".into(),
+                name: "Anna Gruber".into(),
+                company: "Happylab Wien".into(),
+                email: "anna@happylab.example".into(),
+                notes: "Makerspace & CNC/laser prototyping.".into(),
+            },
+            Client {
+                id: "cli_storytold".into(),
+                name: "Brandon Thomas".into(),
+                company: "Storytold / ArtCraft".into(),
+                email: "beta@getartcraft.example".into(),
+                notes: "Pure-Rust ArtCraft ecosystem partner.".into(),
+            },
+        ],
+        invoices: vec![
+            Invoice {
+                id: "inv_2026_001".into(),
+                client_id: "cli_tuw".into(),
+                title: "ROS 2 Bridge & Hardware Integration".into(),
+                amount_cents: 420_000,
+                currency: "EUR".into(),
+                status: InvoiceStatus::Paid,
+                due_date: "2026-11-10".into(),
+            },
+            Invoice {
+                id: "inv_2026_002".into(),
+                client_id: "cli_storytold".into(),
+                title: "ArtCraft Pure-Rust UI Audit".into(),
+                amount_cents: 185_000,
+                currency: "EUR".into(),
+                status: InvoiceStatus::Sent,
+                due_date: "2026-12-05".into(),
+            },
+            Invoice {
+                id: "inv_2026_003".into(),
+                client_id: "cli_happylab".into(),
+                title: "Workshop Curriculum & CAD Kit".into(),
+                amount_cents: 95_000,
+                currency: "EUR".into(),
+                status: InvoiceStatus::Draft,
+                due_date: "2026-12-15".into(),
+            },
+        ],
+        expenses: vec![
+            Expense {
+                id: "exp_001".into(),
+                vendor: "Happylab Wien".into(),
+                category: "Hardware & Fabrication".into(),
+                amount_cents: 18_500,
+                currency: "EUR".into(),
+                date: "2026-11-04".into(),
+                deductible: true,
+                notes: "Aluminum chassis laser cut & standoffs".into(),
+            },
+            Expense {
+                id: "exp_002".into(),
+                vendor: "Hetzner Online".into(),
+                category: "Infrastructure".into(),
+                amount_cents: 4_900,
+                currency: "EUR".into(),
+                date: "2026-11-01".into(),
+                deductible: true,
+                notes: "Build & release mirror".into(),
+            },
+            Expense {
+                id: "exp_003".into(),
+                vendor: "WKO Wien".into(),
+                category: "Compliance & Tax".into(),
+                amount_cents: 32_000,
+                currency: "EUR".into(),
+                date: "2026-11-12".into(),
+                deductible: true,
+                notes: "Quarterly chamber & filing fees".into(),
+            },
+        ],
+        contracts: vec![
+            Contract {
+                id: "ctr_001".into(),
+                client_id: "cli_tuw".into(),
+                title: "Annual Robotics Consulting Retainer".into(),
+                value_cents: 1_200_000,
+                currency: "EUR".into(),
+                status: ContractStatus::Active,
+                renewal_date: "2027-06-30".into(),
+            },
+            Contract {
+                id: "ctr_002".into(),
+                client_id: "cli_storytold".into(),
+                title: "ArtCraft Community Beta Submission".into(),
+                value_cents: 350_000,
+                currency: "EUR".into(),
+                status: ContractStatus::Active,
+                renewal_date: "2027-01-31".into(),
+            },
+        ],
+        tasks: vec![
+            TaskItem {
+                id: "tsk_001".into(),
+                title: "Send Q4 VAT summary to tax advisor".into(),
+                project: "Bookkeeping".into(),
+                priority: TaskPriority::High,
+                done: false,
+            },
+            TaskItem {
+                id: "tsk_002".into(),
+                title: "Follow up on inv_2026_002 payment".into(),
+                project: "Billing".into(),
+                priority: TaskPriority::Medium,
+                done: false,
+            },
+            TaskItem {
+                id: "tsk_003".into(),
+                title: "Archive signed TU Wien SOW".into(),
+                project: "Contracts".into(),
+                priority: TaskPriority::Low,
+                done: true,
+            },
+        ],
+        accounts: vec![
+            Account {
+                id: "acc_erste".into(),
+                name: "Operating Checking".into(),
+                institution: "Erste Bank Wien".into(),
+                currency: "EUR".into(),
+                balance_cents: 1_845_000,
+            },
+            Account {
+                id: "acc_tax".into(),
+                name: "VAT & Tax Reserve".into(),
+                institution: "Erste Bank Wien".into(),
+                currency: "EUR".into(),
+                balance_cents: 620_000,
+            },
+        ],
+        assets: vec![
+            Asset {
+                id: "ast_goliath".into(),
+                name: "Goliath Workstation (RTX 4090)".into(),
+                category: "Compute".into(),
+                serial: "GOL-2026-01".into(),
+                value_cents: 380_000,
+                assigned_to: "Sandra Schipal".into(),
+            },
+            Asset {
+                id: "ast_yahboom".into(),
+                name: "SaschiRob / Yahboom Rover".into(),
+                category: "Robotics".into(),
+                serial: "YAH-2026-07".into(),
+                value_cents: 65_000,
+                assigned_to: "Robotics Lab".into(),
+            },
+        ],
+        members: vec![
+            TeamMember {
+                id: "mem_sandra".into(),
+                name: "Sandra Schipal".into(),
+                role: "Founder & Principal Architect".into(),
+                hourly_rate_cents: 14_000,
+                active: true,
+                email: "sandra@vienna-studio.example".into(),
+                department: "Executive".into(),
+                start_date: "2024-01-01".into(),
+                rbac_role: Role::Ceo,
+                onboarding_steps: default_onboarding_steps(true),
+                notes: "Principal architect and CEO.".into(),
+            },
+            TeamMember {
+                id: "mem_steve".into(),
+                name: "Steve".into(),
+                role: "Strategy & Hardware Advisor".into(),
+                hourly_rate_cents: 12_000,
+                active: true,
+                email: "steve@vienna-studio.example".into(),
+                department: "Operations".into(),
+                start_date: "2025-03-15".into(),
+                rbac_role: Role::Ops,
+                onboarding_steps: default_onboarding_steps(true),
+                notes: "Hardware strategy & beta evaluation.".into(),
+            },
+        ],
+        wiki_pages: vec![
+            WikiPage {
+                id: "wik_vat".into(),
+                title: "Austrian Quarterly VAT Filing SOP".into(),
+                category: "Finance".into(),
+                body: "Export invoices and deductible expenses to CSV before the 15th of the following month.".into(),
+            },
+            WikiPage {
+                id: "wik_onboard".into(),
+                title: "New Client Intake Checklist".into(),
+                category: "CRM".into(),
+                body: "1. Add client in Clients. 2. Log signed SOW in Contracts. 3. Schedule kick-off task.".into(),
+            },
+        ],
+        products: vec![
+            ProductItem {
+                id: "prd_kit".into(),
+                sku: "ROB-KIT-01".into(),
+                name: "Boomy ROS 2 Workshop Kit".into(),
+                unit_price_cents: 29_900,
+                stock_qty: 12,
+            },
+            ProductItem {
+                id: "prd_audit".into(),
+                sku: "SVC-AUD-01".into(),
+                name: "Pure-Rust Architecture Audit (Day)".into(),
+                unit_price_cents: 112_000,
+                stock_qty: 99,
+            },
+        ],
+        snapshots: vec![ExecutiveSnapshot {
+            id: "snp_init".into(),
+            created_at: "2026-11-22".into(),
+            cash_cents: 2_465_000,
+            burn_cents: 55_400,
+            runway_label: "44.5 months".into(),
+            open_risks: 2,
+            briefing: "Initial baseline snapshot: cash EUR 24650.00, net cashflow EUR 3646.00."
+                .into(),
+        }],
+    }
+}

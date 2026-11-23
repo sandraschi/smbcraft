@@ -1,0 +1,1471 @@
+//! The SMBCraft shell: menus, the four navigation layouts, command palette,
+//! keyboard shortcuts, status bar and preference persistence. Page content is
+//! drawn by the crafts in `subapps`.
+
+use crate::context::{AppLocale, Page, SmbContext};
+use crate::prefs::{self, Layout, UiPrefs};
+use crate::subapps::{Crafts, SubPage};
+use crate::ui::theme::{self, Skin};
+use crate::ui::widgets;
+use eframe::egui::{
+    self, vec2, CornerRadius, Key, KeyboardShortcut, Margin, Modifiers, RichText, Stroke,
+};
+use smbcraft_core::auth::{Permission, Role};
+use smbcraft_core::model::format_eur;
+use smbcraft_core::{Command, SmbEngine};
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum PaletteAction {
+    Go(Page, usize),
+    Layout(Layout),
+    Skin(Skin),
+    Locale(AppLocale),
+}
+
+/// Sidebar data for one craft, collected before drawing so the shell can
+/// navigate while iterating.
+struct CraftEntry {
+    id: &'static str,
+    title: &'static str,
+    monogram: &'static str,
+    accent: egui::Color32,
+    pages: Vec<SubPage>,
+}
+
+pub struct SmbCraftApp {
+    pub ctx: SmbContext,
+    pub crafts: Crafts,
+    pub page: Page,
+    pub subpage: usize,
+    pub layout: Layout,
+    pub split: (Page, usize),
+    pub show_about: bool,
+    pub show_licenses: bool,
+    pub show_shortcuts: bool,
+    pub show_command_palette: bool,
+    pub palette_filter: String,
+    role_locked: bool,
+    zoom: f32,
+    prefs_path: Option<PathBuf>,
+    saved_prefs: Option<UiPrefs>,
+    applied_skin: Option<Skin>,
+    palette_focus: bool,
+    reveal_active: bool,
+}
+
+impl SmbCraftApp {
+    pub fn new_with_db(
+        cc: &eframe::CreationContext<'_>,
+        db_path: PathBuf,
+        role: Role,
+        role_locked: bool,
+    ) -> Self {
+        let (mut engine, status) = match SmbEngine::open_or_seed(&db_path) {
+            Ok(eng) => (
+                eng,
+                format!("Ready ({}) - DB: {}", role.label(), db_path.display()),
+            ),
+            Err(err) => (
+                SmbEngine::new_with_demo(),
+                format!("DB open error ({err}); running in-memory"),
+            ),
+        };
+        engine.set_role(role);
+        let mut app = Self::with_engine(engine);
+        app.ctx.status_message = status;
+        app.ctx.db_path = Some(db_path.clone());
+        app.role_locked = role_locked;
+        let path = prefs::path_for(&db_path);
+        let p = prefs::load(&path);
+        app.apply_prefs(&p);
+        app.saved_prefs = Some(p);
+        app.prefs_path = Some(path);
+        app.ensure_allowed_page();
+        cc.egui_ctx.set_zoom_factor(app.zoom);
+        theme::apply(&cc.egui_ctx, &app.ctx.pal);
+        app.applied_skin = Some(app.ctx.skin);
+        app
+    }
+
+    pub fn new_headless() -> Self {
+        Self::with_engine(SmbEngine::new_with_demo())
+    }
+
+    fn with_engine(engine: SmbEngine) -> Self {
+        Self {
+            ctx: SmbContext::new(engine),
+            crafts: Crafts::default(),
+            page: Page::Dashboard,
+            subpage: 0,
+            layout: Layout::default(),
+            split: UiPrefs::default().split,
+            show_about: false,
+            show_licenses: false,
+            show_shortcuts: false,
+            show_command_palette: false,
+            palette_filter: String::new(),
+            role_locked: false,
+            zoom: 1.0,
+            prefs_path: None,
+            saved_prefs: None,
+            applied_skin: None,
+            palette_focus: false,
+            reveal_active: true,
+        }
+    }
+
+    fn apply_prefs(&mut self, p: &UiPrefs) {
+        self.ctx.set_skin(p.skin);
+        self.ctx.locale = p.locale;
+        self.layout = p.layout;
+        self.zoom = p.zoom;
+        self.split = p.split;
+    }
+
+    fn current_prefs(&self) -> UiPrefs {
+        UiPrefs {
+            skin: self.ctx.skin,
+            layout: self.layout,
+            locale: self.ctx.locale,
+            zoom: self.zoom,
+            split: self.split,
+        }
+    }
+
+    fn persist_prefs(&mut self) {
+        let Some(path) = self.prefs_path.clone() else {
+            return;
+        };
+        let cur = self.current_prefs();
+        if self.saved_prefs.as_ref() == Some(&cur) {
+            return;
+        }
+        if let Err(e) = prefs::save(&path, &cur) {
+            self.ctx
+                .status(format!("Could not save view settings: {e}"));
+        }
+        self.saved_prefs = Some(cur);
+    }
+
+    /// Navigate to a page and a section inside it.
+    pub fn goto(&mut self, page: Page, sub: usize) {
+        let valid = self
+            .crafts
+            .flat()
+            .iter()
+            .any(|s| s.page == page && s.sub == sub);
+        self.page = page;
+        self.subpage = if valid { sub } else { 0 };
+        self.reveal_active = true;
+    }
+
+    pub fn can_view_page(&self, page: Page) -> bool {
+        self.ctx.can_view(page)
+    }
+
+    pub fn ensure_allowed_page(&mut self) {
+        if !self.ctx.can_view(self.split.0) {
+            self.split = (Page::Help, 0);
+        }
+        if self.can_view_page(self.page) {
+            return;
+        }
+        for p in [
+            Page::Dashboard,
+            Page::Catalog,
+            Page::Tasks,
+            Page::Assets,
+            Page::Wiki,
+            Page::Help,
+        ] {
+            if self.ctx.can_view(p) {
+                self.goto(p, 0);
+                return;
+            }
+        }
+        self.goto(Page::Help, 0);
+    }
+
+    pub fn set_skin(&mut self, skin: Skin) {
+        self.ctx.set_skin(skin);
+        self.ctx.status(format!("Skin: {}", skin.label()));
+    }
+
+    pub fn set_layout(&mut self, layout: Layout) {
+        self.layout = layout;
+        self.ctx.status(format!("Layout: {}", layout.label()));
+    }
+
+    /// Subpages the current role may open, in sidebar order.
+    pub fn visible_subpages(&self) -> Vec<SubPage> {
+        self.crafts
+            .flat()
+            .into_iter()
+            .filter(|s| self.ctx.can_view(s.page))
+            .collect()
+    }
+
+    /// Move to the next (`+1`) or previous (`-1`) visible subpage, wrapping.
+    pub fn step_page(&mut self, delta: isize) {
+        let list = self.visible_subpages();
+        if list.is_empty() {
+            return;
+        }
+        let cur = list
+            .iter()
+            .position(|s| s.page == self.page && s.sub == self.subpage)
+            .unwrap_or(0) as isize;
+        let n = list.len() as isize;
+        let next = list[((cur + delta).rem_euclid(n)) as usize];
+        self.goto(next.page, next.sub);
+    }
+
+    fn entries(&self) -> Vec<CraftEntry> {
+        self.crafts
+            .list()
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| {
+                let pages: Vec<SubPage> = c
+                    .subpages()
+                    .iter()
+                    .copied()
+                    .filter(|s| self.ctx.can_view(s.page))
+                    .collect();
+                (!pages.is_empty()).then(|| CraftEntry {
+                    id: c.id(),
+                    title: c.title(self.ctx.locale),
+                    monogram: c.monogram(),
+                    accent: self.ctx.pal.series(i),
+                    pages,
+                })
+            })
+            .collect()
+    }
+
+    fn is_active(&self, s: &SubPage) -> bool {
+        s.page == self.page && s.sub == self.subpage
+    }
+
+    fn handle_input(&mut self, ectx: &egui::Context) {
+        let wheel = ectx.input(|i| {
+            if i.modifiers.ctrl {
+                i.smooth_scroll_delta.y
+            } else {
+                0.0
+            }
+        });
+        if wheel.abs() > 0.1 {
+            let factor = if wheel > 0.0 { 1.08 } else { 0.92 };
+            self.zoom = (self.zoom * factor).clamp(prefs::ZOOM_MIN, prefs::ZOOM_MAX);
+            ectx.set_zoom_factor(self.zoom);
+        } else {
+            // Keep in step with eframe's own Ctrl+Plus/Minus/0 handling.
+            self.zoom = ectx.zoom_factor().clamp(prefs::ZOOM_MIN, prefs::ZOOM_MAX);
+        }
+        let shortcut = |m: Modifiers, k: Key| {
+            ectx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)))
+        };
+        if shortcut(Modifiers::COMMAND, Key::K) {
+            self.show_command_palette = !self.show_command_palette;
+            self.palette_focus = self.show_command_palette;
+        }
+        if shortcut(Modifiers::NONE, Key::F1) {
+            self.goto(Page::Help, 0);
+        }
+        if shortcut(Modifiers::ALT, Key::ArrowDown) {
+            self.step_page(1);
+        }
+        if shortcut(Modifiers::ALT, Key::ArrowUp) {
+            self.step_page(-1);
+        }
+        if shortcut(Modifiers::COMMAND | Modifiers::SHIFT, Key::L) {
+            self.set_layout(self.layout.next());
+        }
+        if shortcut(Modifiers::COMMAND | Modifiers::SHIFT, Key::T) {
+            self.set_skin(self.ctx.skin.next());
+        }
+    }
+
+    /// Draw one whole frame. `eframe::App::ui` calls this; tests call it directly.
+    pub fn draw(&mut self, ui: &mut egui::Ui) {
+        let ectx = ui.ctx().clone();
+        self.handle_input(&ectx);
+        if self.applied_skin != Some(self.ctx.skin) {
+            theme::apply(&ectx, &self.ctx.pal);
+            self.applied_skin = Some(self.ctx.skin);
+        }
+        let pal = self.ctx.pal;
+        let bar = egui::Frame::new()
+            .fill(pal.panel)
+            .inner_margin(Margin::symmetric(10, 6));
+
+        egui::Panel::top("top_menu").frame(bar).show(ui, |ui| {
+            self.render_menu_bar(&ectx, ui);
+        });
+        egui::Panel::bottom("status_bar").frame(bar).show(ui, |ui| {
+            self.render_status(ui);
+        });
+        match self.layout {
+            Layout::Sidebar | Layout::Split => {
+                egui::Panel::left("left_sidebar")
+                    .resizable(true)
+                    .default_size(240.0)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(pal.panel)
+                            .inner_margin(Margin::same(12)),
+                    )
+                    .show(ui, |ui| self.render_sidebar(ui));
+            }
+            Layout::Tabs => {
+                egui::Panel::top("craft_tabs")
+                    .frame(
+                        egui::Frame::new()
+                            .fill(pal.panel)
+                            .inner_margin(Margin::symmetric(14, 8)),
+                    )
+                    .show(ui, |ui| self.render_tabs(ui));
+            }
+            Layout::Rail => {
+                egui::Panel::left("rail")
+                    .resizable(false)
+                    .exact_size(72.0)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(pal.panel)
+                            .inner_margin(Margin::same(8)),
+                    )
+                    .show(ui, |ui| self.render_rail(ui));
+            }
+        }
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(pal.bg)
+                    .inner_margin(Margin::same(18)),
+            )
+            .show(ui, |ui| {
+                if self.layout == Layout::Split {
+                    self.render_split(ui);
+                } else {
+                    if self.layout == Layout::Rail {
+                        self.render_subtabs(ui, true);
+                    }
+                    egui::ScrollArea::vertical()
+                        .id_salt("main_scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.render_page(ui));
+                }
+            });
+        self.render_modals(&ectx);
+        if let Some((p, s)) = self.ctx.take_nav() {
+            self.goto(p, s);
+        }
+        self.persist_prefs();
+    }
+
+    fn render_menu_bar(&mut self, ectx: &egui::Context, ui: &mut egui::Ui) {
+        egui::MenuBar::new().ui(ui, |ui| {
+            ui.menu_button("File", |ui| {
+                if self.ctx.engine.role().has(Permission::AdminReset)
+                    && ui.button("Reset Demo Seed").clicked()
+                {
+                    let _ = self.ctx.run_cmd(Command::ResetDemoSeed);
+                    self.ctx.status("Restored Vienna Studio demo dataset.");
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Exit").clicked() {
+                    ectx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+            ui.menu_button("Edit", |ui| {
+                if ui
+                    .add_enabled(self.ctx.engine.can_undo(), egui::Button::new("Undo"))
+                    .clicked()
+                {
+                    let _ = self.ctx.run_cmd(Command::Undo);
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(self.ctx.engine.can_redo(), egui::Button::new("Redo"))
+                    .clicked()
+                {
+                    let _ = self.ctx.run_cmd(Command::Redo);
+                    ui.close();
+                }
+            });
+            ui.menu_button("View", |ui| {
+                ui.menu_button("Skin", |ui| {
+                    for s in Skin::ALL {
+                        if ui.radio(self.ctx.skin == s, s.label()).clicked() {
+                            self.set_skin(s);
+                            ui.close();
+                        }
+                    }
+                });
+                ui.menu_button("Layout", |ui| {
+                    for l in Layout::ALL {
+                        if ui.radio(self.layout == l, l.label()).clicked() {
+                            self.set_layout(l);
+                            ui.close();
+                        }
+                    }
+                });
+                ui.separator();
+                if ui
+                    .radio(self.ctx.locale == AppLocale::English, "English")
+                    .clicked()
+                {
+                    self.ctx.locale = AppLocale::English;
+                    self.ctx.status("Language: English");
+                    ui.close();
+                }
+                if ui
+                    .radio(self.ctx.locale == AppLocale::Deutsch, "Deutsch")
+                    .clicked()
+                {
+                    self.ctx.locale = AppLocale::Deutsch;
+                    self.ctx.status("Sprache: Deutsch");
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Reset zoom").clicked() {
+                    self.zoom = 1.0;
+                    ectx.set_zoom_factor(1.0);
+                    ui.close();
+                }
+            });
+            ui.menu_button("Insert", |ui| {
+                for (lbl, p, s) in [
+                    ("New Invoice...", Page::Invoices, 0),
+                    ("New Expense...", Page::Expenses, 0),
+                    ("New Contract...", Page::Contracts, 0),
+                    ("New Client...", Page::Clients, 0),
+                    ("New Task...", Page::Tasks, 0),
+                    ("Onboard Employee...", Page::Team, 1),
+                ] {
+                    if self.ctx.can_view(p) && ui.button(lbl).clicked() {
+                        self.goto(p, s);
+                        ui.close();
+                    }
+                }
+            });
+            ui.menu_button("Modify", |ui| {
+                if ui.button("Mark First Unpaid Invoice Paid").clicked() {
+                    if let Some(inv) = self
+                        .ctx
+                        .engine
+                        .ws
+                        .invoices
+                        .iter()
+                        .find(|i| i.status != smbcraft_core::model::InvoiceStatus::Paid)
+                    {
+                        let id = inv.id.clone();
+                        let _ = self.ctx.run_cmd(Command::MarkInvoicePaid { id });
+                    }
+                    ui.close();
+                }
+                if ui.button("Toggle First Open Task").clicked() {
+                    if let Some(t) = self.ctx.engine.ws.tasks.iter().find(|t| !t.done) {
+                        let id = t.id.clone();
+                        let _ = self.ctx.run_cmd(Command::ToggleTask { id });
+                    }
+                    ui.close();
+                }
+            });
+            ui.menu_button("Commands", |ui| {
+                if ui.button("Command Palette (Ctrl+K)").clicked() {
+                    self.show_command_palette = true;
+                    self.palette_focus = true;
+                    ui.close();
+                }
+                if ui.button("Refresh P&L Summary").clicked() {
+                    let _ = self.ctx.run_cmd(Command::Summary);
+                    let net = format_eur(self.ctx.summary.net_cashflow_cents);
+                    self.ctx.status(format!("Net Cashflow: {net}"));
+                    ui.close();
+                }
+            });
+            ui.menu_button("Window", |ui| {
+                for e in self.entries() {
+                    ui.menu_button(e.title, |ui| {
+                        for s in &e.pages {
+                            if ui.button(s.label(self.ctx.locale)).clicked() {
+                                self.goto(s.page, s.sub);
+                                ui.close();
+                            }
+                        }
+                    });
+                }
+            });
+            ui.menu_button("Help", |ui| {
+                if ui.button("Command Palette (Ctrl+K)").clicked() {
+                    self.show_command_palette = true;
+                    self.palette_focus = true;
+                    ui.close();
+                }
+                if ui.button("Keyboard Shortcuts").clicked() {
+                    self.show_shortcuts = true;
+                    ui.close();
+                }
+                if ui.button("Documentation (F1)").clicked() {
+                    self.goto(Page::Help, 0);
+                    ui.close();
+                }
+                ui.separator();
+                if ui.button("Licenses").clicked() {
+                    self.show_licenses = true;
+                    ui.close();
+                }
+                if ui.button("About SMBCraft").clicked() {
+                    self.show_about = true;
+                    ui.close();
+                }
+            });
+
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .button(self.ctx.skin.label())
+                    .on_hover_text("Next skin (Ctrl+Shift+T)")
+                    .clicked()
+                {
+                    self.set_skin(self.ctx.skin.next());
+                }
+                if ui
+                    .button(self.layout.label())
+                    .on_hover_text("Next layout (Ctrl+Shift+L)")
+                    .clicked()
+                {
+                    self.set_layout(self.layout.next());
+                }
+                if self.role_locked {
+                    ui.small(format!("Role: {} (locked)", self.ctx.engine.role().label()));
+                } else {
+                    let mut role = self.ctx.engine.role();
+                    egui::ComboBox::from_label("Role")
+                        .selected_text(role.label())
+                        .show_ui(ui, |ui| {
+                            for &r in Role::all() {
+                                ui.selectable_value(&mut role, r, r.label());
+                            }
+                        });
+                    if role != self.ctx.engine.role() {
+                        self.ctx.engine.set_role(role);
+                        self.ensure_allowed_page();
+                        self.ctx
+                            .status(format!("Switched active role to {}", role.label()));
+                    }
+                }
+                if self.ctx.engine.role().has(Permission::ViewDashboard) {
+                    ui.label(format!(
+                        "Net: {}",
+                        format_eur(self.ctx.summary.net_cashflow_cents)
+                    ));
+                }
+            });
+        });
+    }
+
+    fn render_status(&mut self, ui: &mut egui::Ui) {
+        let pal = self.ctx.pal;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&self.ctx.status_message).color(pal.text));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "{} · {} · {} · {:.0}%",
+                        self.ctx.engine.role().label(),
+                        self.ctx.skin.label(),
+                        self.layout.label(),
+                        self.zoom * 100.0
+                    ))
+                    .size(12.0)
+                    .color(pal.muted),
+                );
+            });
+        });
+    }
+
+    fn search_box(&mut self, ui: &mut egui::Ui, width: f32) {
+        let hint = self.ctx.tr("Filter this page...", "Diese Seite filtern...");
+        ui.horizontal(|ui| {
+            ui.add(
+                egui::TextEdit::singleline(&mut self.ctx.search_query)
+                    .desired_width(width)
+                    .hint_text(hint),
+            );
+            if !self.ctx.search_query.is_empty() && ui.small_button("Clear").clicked() {
+                self.ctx.search_query.clear();
+            }
+        });
+    }
+
+    fn render_sidebar(&mut self, ui: &mut egui::Ui) {
+        let pal = self.ctx.pal;
+        ui.label(
+            RichText::new("SMBCraft")
+                .size(22.0)
+                .strong()
+                .color(pal.accent),
+        );
+        ui.label(
+            RichText::new(
+                self.ctx
+                    .tr("Local-first backoffice", "Lokale KMU-Schaltzentrale"),
+            )
+            .size(12.0)
+            .color(pal.muted),
+        );
+        ui.add_space(8.0);
+        self.search_box(ui, ui.available_width() - 60.0);
+        ui.add_space(6.0);
+        let entries = self.entries();
+        let reveal = std::mem::take(&mut self.reveal_active);
+        let mut nav: Option<(Page, usize)> = None;
+        egui::ScrollArea::vertical()
+            .id_salt("sidebar_scroll")
+            .show(ui, |ui| {
+                for e in &entries {
+                    let has_active = e.pages.iter().any(|s| self.is_active(s));
+                    let header = RichText::new(e.title).strong().color(if has_active {
+                        pal.text
+                    } else {
+                        pal.muted
+                    });
+                    let mut ch = egui::CollapsingHeader::new(header)
+                        .id_salt(e.id)
+                        .default_open(has_active);
+                    if reveal && has_active {
+                        ch = ch.open(Some(true));
+                    }
+                    ch.show(ui, |ui| {
+                        for s in &e.pages {
+                            let resp =
+                                ui.selectable_label(self.is_active(s), s.label(self.ctx.locale));
+                            if resp.clicked() {
+                                nav = Some((s.page, s.sub));
+                            }
+                        }
+                    });
+                }
+                ui.add_space(8.0);
+                ui.separator();
+                let s = &self.ctx.summary;
+                ui.label(
+                    RichText::new(format!("Role: {}", self.ctx.engine.role().label())).strong(),
+                );
+                let role = self.ctx.engine.role();
+                if role.has(Permission::ViewInvoices) {
+                    ui.label(
+                        RichText::new(format!(
+                            "{} clients | {} invoices",
+                            s.client_count, s.invoice_count
+                        ))
+                        .size(12.0)
+                        .color(pal.muted),
+                    );
+                }
+                if role.has(Permission::ViewTasks) {
+                    ui.label(
+                        RichText::new(format!("{} open tasks", s.open_task_count))
+                            .size(12.0)
+                            .color(pal.muted),
+                    );
+                }
+                if role.has(Permission::ViewCatalog) {
+                    ui.label(
+                        RichText::new(format!("{} SKUs in catalog", s.product_count))
+                            .size(12.0)
+                            .color(pal.muted),
+                    );
+                }
+            });
+        if let Some((p, s)) = nav {
+            self.goto(p, s);
+        }
+    }
+
+    fn render_tabs(&mut self, ui: &mut egui::Ui) {
+        let pal = self.ctx.pal;
+        let entries = self.entries();
+        let mut nav: Option<(Page, usize)> = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("SMBCraft")
+                    .size(18.0)
+                    .strong()
+                    .color(pal.accent),
+            );
+            ui.add_space(10.0);
+            for e in &entries {
+                let active = e.pages.iter().any(|s| self.is_active(s));
+                if ui
+                    .selectable_label(active, RichText::new(e.title).strong())
+                    .clicked()
+                {
+                    if let Some(first) = e.pages.first() {
+                        nav = Some((first.page, first.sub));
+                    }
+                }
+            }
+        });
+        ui.add_space(4.0);
+        if let Some((p, s)) = nav {
+            self.goto(p, s);
+        }
+        self.render_subtabs(ui, false);
+    }
+
+    /// Page tabs for the active craft, with the filter box on the right.
+    fn render_subtabs(&mut self, ui: &mut egui::Ui, framed: bool) {
+        let pal = self.ctx.pal;
+        let entries = self.entries();
+        let current = entries
+            .iter()
+            .find(|e| e.pages.iter().any(|s| self.is_active(s)));
+        let mut nav: Option<(Page, usize)> = None;
+        let mut draw = |ui: &mut egui::Ui, this: &mut Self| {
+            ui.horizontal(|ui| {
+                if let Some(e) = current {
+                    let (r, _) = ui.allocate_exact_size(vec2(4.0, 20.0), egui::Sense::hover());
+                    ui.painter().rect_filled(r, CornerRadius::same(2), e.accent);
+                    for s in &e.pages {
+                        if ui
+                            .selectable_label(this.is_active(s), s.label(this.ctx.locale))
+                            .clicked()
+                        {
+                            nav = Some((s.page, s.sub));
+                        }
+                    }
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    this.search_box(ui, 200.0);
+                });
+            });
+        };
+        if framed {
+            egui::Frame::new()
+                .fill(pal.card)
+                .stroke(Stroke::new(1.0, pal.border))
+                .corner_radius(CornerRadius::same(10))
+                .inner_margin(Margin::symmetric(10, 6))
+                .show(ui, |ui| draw(ui, self));
+            ui.add_space(10.0);
+        } else {
+            draw(ui, self);
+        }
+        if let Some((p, s)) = nav {
+            self.goto(p, s);
+        }
+    }
+
+    fn render_rail(&mut self, ui: &mut egui::Ui) {
+        let pal = self.ctx.pal;
+        let entries = self.entries();
+        let mut nav: Option<(Page, usize)> = None;
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new("SMB").size(13.0).strong().color(pal.accent));
+            ui.add_space(6.0);
+            for e in &entries {
+                let active = e.pages.iter().any(|s| self.is_active(s));
+                let (fill, fg) = if active {
+                    (e.accent, pal.card)
+                } else {
+                    (pal.tint(e.accent, 0.14), pal.text)
+                };
+                let btn =
+                    egui::Button::new(RichText::new(e.monogram).size(15.0).strong().color(fg))
+                        .fill(fill)
+                        .stroke(Stroke::new(
+                            1.0,
+                            if active { e.accent } else { pal.outline },
+                        ))
+                        .corner_radius(CornerRadius::same(10))
+                        .min_size(vec2(50.0, 42.0));
+                if ui.add(btn).on_hover_text(e.title).clicked() {
+                    if let Some(first) = e.pages.first() {
+                        nav = Some((first.page, first.sub));
+                    }
+                }
+                ui.add_space(2.0);
+            }
+        });
+        if let Some((p, s)) = nav {
+            self.goto(p, s);
+        }
+    }
+
+    fn render_split(&mut self, ui: &mut egui::Ui) {
+        let pal = self.ctx.pal;
+        let options = self.visible_subpages();
+        let locale = self.ctx.locale;
+        ui.horizontal(|ui| {
+            let pick = ui.label(
+                RichText::new(self.ctx.tr("Right pane:", "Rechte Ansicht:")).color(pal.muted),
+            );
+            let (c, t) = self.crafts.titles(self.split.0, self.split.1, locale);
+            egui::ComboBox::from_id_salt("split_pick")
+                .selected_text(format!("{c} / {t}"))
+                .width(280.0)
+                .show_ui(ui, |ui| {
+                    for s in &options {
+                        let (c, t) = self.crafts.titles(s.page, s.sub, locale);
+                        ui.selectable_value(&mut self.split, (s.page, s.sub), format!("{c} / {t}"));
+                    }
+                })
+                .response
+                .labelled_by(pick.id);
+            if ui.button(self.ctx.tr("Swap", "Tauschen")).clicked() {
+                let left = (self.page, self.subpage);
+                let (p, s) = self.split;
+                self.goto(p, s);
+                self.split = left;
+            }
+        });
+        ui.add_space(8.0);
+        let (p1, s1) = (self.page, self.subpage);
+        let (p2, s2) = self.split;
+        ui.columns(2, |cols| {
+            egui::ScrollArea::vertical()
+                .id_salt("split_left")
+                .auto_shrink([false, false])
+                .show(&mut cols[0], |ui| {
+                    ui.push_id("pane_left", |ui| self.render_view(ui, p1, s1));
+                });
+            egui::ScrollArea::vertical()
+                .id_salt("split_right")
+                .auto_shrink([false, false])
+                .show(&mut cols[1], |ui| {
+                    ui.push_id("pane_right", |ui| self.render_view(ui, p2, s2));
+                });
+        });
+    }
+
+    /// Draw the page and section chosen in the navigation.
+    pub fn render_page(&mut self, ui: &mut egui::Ui) {
+        let (p, s) = (self.page, self.subpage);
+        self.render_view(ui, p, s);
+    }
+
+    fn render_view(&mut self, ui: &mut egui::Ui, page: Page, sub: usize) {
+        let pal = self.ctx.pal;
+        let (craft, title) = self.crafts.titles(page, sub, self.ctx.locale);
+        let accent = pal.series(self.crafts.owner_index(page));
+        widgets::page_header(ui, &pal, craft, title, accent);
+        if !self.ctx.can_view(page) {
+            widgets::empty_state(
+                ui,
+                &pal,
+                self.ctx.tr(
+                    "Your role cannot open this page.",
+                    "Ihre Rolle darf diese Seite nicht öffnen.",
+                ),
+            );
+            return;
+        }
+        self.crafts
+            .owner_mut(page)
+            .render(ui, page, sub, &mut self.ctx);
+    }
+
+    fn palette_actions(&self) -> Vec<(String, PaletteAction)> {
+        let locale = self.ctx.locale;
+        let mut out: Vec<(String, PaletteAction)> = self
+            .visible_subpages()
+            .into_iter()
+            .map(|s| {
+                let (c, t) = self.crafts.titles(s.page, s.sub, locale);
+                (format!("Go to {c} / {t}"), PaletteAction::Go(s.page, s.sub))
+            })
+            .collect();
+        out.extend(
+            Layout::ALL
+                .iter()
+                .map(|l| (format!("Layout: {}", l.label()), PaletteAction::Layout(*l))),
+        );
+        out.extend(
+            Skin::ALL
+                .iter()
+                .map(|s| (format!("Skin: {}", s.label()), PaletteAction::Skin(*s))),
+        );
+        out.push((
+            "Language: English".into(),
+            PaletteAction::Locale(AppLocale::English),
+        ));
+        out.push((
+            "Sprache: Deutsch".into(),
+            PaletteAction::Locale(AppLocale::Deutsch),
+        ));
+        out
+    }
+
+    fn run_palette(&mut self, a: PaletteAction) {
+        match a {
+            PaletteAction::Go(p, s) => self.goto(p, s),
+            PaletteAction::Layout(l) => self.set_layout(l),
+            PaletteAction::Skin(s) => self.set_skin(s),
+            PaletteAction::Locale(l) => self.ctx.locale = l,
+        }
+    }
+
+    fn render_modals(&mut self, ectx: &egui::Context) {
+        if self.show_about {
+            egui::Window::new("About SMBCraft")
+                .collapsible(false)
+                .resizable(false)
+                .open(&mut self.show_about)
+                .show(ectx, |ui| {
+                    ui.heading(format!("SMBCraft v{}", env!("CARGO_PKG_VERSION")));
+                    ui.label("Pure-Rust Small Business & Freelancer Backoffice Suite");
+                    ui.label("Dual-licensed MIT OR Apache-2.0");
+                });
+        }
+        if self.show_licenses {
+            egui::Window::new("Licenses")
+                .collapsible(false)
+                .resizable(true)
+                .default_width(500.0)
+                .open(&mut self.show_licenses)
+                .show(ectx, |ui| {
+                    egui::ScrollArea::vertical()
+                        .max_height(300.0)
+                        .show(ui, |ui| {
+                            ui.label(include_str!("../../../ATTRIBUTION.md"));
+                        });
+                });
+        }
+        if self.show_shortcuts {
+            egui::Window::new("Keyboard Shortcuts")
+                .collapsible(false)
+                .resizable(false)
+                .open(&mut self.show_shortcuts)
+                .show(ectx, |ui| {
+                    for l in [
+                        "Ctrl + K : Command palette",
+                        "F1 : Help",
+                        "Alt + Down / Up : Next / previous page",
+                        "Ctrl + Shift + L : Next layout",
+                        "Ctrl + Shift + T : Next skin",
+                        "Ctrl + Scroll, Ctrl + Plus / Minus / 0 : Zoom",
+                    ] {
+                        ui.label(l);
+                    }
+                });
+        }
+        if self.show_command_palette {
+            let mut open = true;
+            let mut chosen: Option<PaletteAction> = None;
+            let actions = self.palette_actions();
+            egui::Window::new("Command Palette")
+                .collapsible(false)
+                .resizable(false)
+                .default_width(420.0)
+                .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0))
+                .open(&mut open)
+                .show(ectx, |ui| {
+                    let resp = ui.add(
+                        egui::TextEdit::singleline(&mut self.palette_filter)
+                            .desired_width(f32::INFINITY)
+                            .hint_text("Type to filter, Enter runs the first match"),
+                    );
+                    if std::mem::take(&mut self.palette_focus) {
+                        resp.request_focus();
+                    }
+                    ui.separator();
+                    let f = self.palette_filter.to_lowercase();
+                    let matches: Vec<_> = actions
+                        .iter()
+                        .filter(|(l, _)| f.is_empty() || l.to_lowercase().contains(&f))
+                        .collect();
+                    if ui.input(|i| i.key_pressed(Key::Enter)) {
+                        chosen = matches.first().map(|m| m.1);
+                    }
+                    egui::ScrollArea::vertical()
+                        .max_height(320.0)
+                        .show(ui, |ui| {
+                            for (label, a) in &matches {
+                                if ui.selectable_label(false, label.as_str()).clicked() {
+                                    chosen = Some(*a);
+                                }
+                            }
+                            if matches.is_empty() {
+                                ui.label("No matching command.");
+                            }
+                        });
+                });
+            if ectx.input(|i| i.key_pressed(Key::Escape)) {
+                open = false;
+            }
+            if let Some(a) = chosen {
+                self.run_palette(a);
+                open = false;
+            }
+            if !open {
+                self.palette_filter.clear();
+            }
+            self.show_command_palette = open;
+        }
+    }
+}
+
+impl eframe::App for SmbCraftApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::context::parse_eur_cents;
+    use egui_kittest::Harness;
+    use smbcraft_core::dispatch;
+
+    fn render_page_once(app: &mut SmbCraftApp) {
+        let mut harness = Harness::new_ui(|ui| {
+            theme::apply(ui.ctx(), &app.ctx.pal);
+            egui::CentralPanel::default().show(ui, |ui| app.render_page(ui));
+        });
+        harness.run();
+    }
+
+    fn draw_once(app: &mut SmbCraftApp) {
+        let mut harness = Harness::new_ui(|ui| app.draw(ui));
+        harness.run();
+    }
+
+    #[test]
+    fn app_parity_matches_core_dispatch() {
+        let mut app = SmbCraftApp::new_headless();
+        let mut core = SmbEngine::new_with_demo();
+        let mk = || Command::AddTask {
+            id: Some("t_par".into()),
+            title: "Parity Task".into(),
+            project: None,
+            priority: None,
+        };
+        let r1 = app.ctx.run_cmd(mk());
+        let r2 = dispatch(&mut core, mk());
+        assert_eq!(r1, r2);
+    }
+
+    #[test]
+    fn headless_egui_kittest_renders_all_pages() {
+        let mut app = SmbCraftApp::new_headless();
+        for p in Page::ALL {
+            app.goto(p, 0);
+            render_page_once(&mut app);
+        }
+    }
+
+    #[test]
+    fn headless_egui_kittest_light_mode_dashboard() {
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.set_skin(Skin::Daylight);
+        app.goto(Page::Dashboard, 0);
+        render_page_once(&mut app);
+    }
+
+    #[test]
+    fn headless_egui_kittest_light_mode_all_pages() {
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.set_skin(Skin::Daylight);
+        for p in Page::ALL {
+            app.goto(p, 0);
+            render_page_once(&mut app);
+        }
+    }
+
+    #[test]
+    fn headless_egui_kittest_deutsch_sidebar_and_help_tabs() {
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.locale = AppLocale::Deutsch;
+        app.goto(Page::Help, 0);
+        for tab in 0..6 {
+            app.crafts.assistant.help_tab = tab;
+            let mut harness = Harness::new_ui(|ui| {
+                theme::apply(ui.ctx(), &app.ctx.pal);
+                egui::Panel::left("test_left").show(ui, |ui| app.render_sidebar(ui));
+                egui::CentralPanel::default().show(ui, |ui| app.render_page(ui));
+            });
+            harness.run();
+        }
+    }
+
+    #[test]
+    fn parse_eur_cents_handles_dot_comma_and_invalid() {
+        assert_eq!(parse_eur_cents("1200.50"), Some(120_050));
+        assert_eq!(parse_eur_cents("49,95"), Some(4995));
+        assert_eq!(parse_eur_cents("0"), None);
+        assert_eq!(parse_eur_cents("-10"), None);
+        assert_eq!(parse_eur_cents("abc"), None);
+    }
+
+    #[test]
+    fn run_cmd_error_updates_status_message() {
+        let mut app = SmbCraftApp::new_headless();
+        let res = app.ctx.run_cmd(Command::MarkInvoicePaid {
+            id: "missing".into(),
+        });
+        assert_eq!(res["ok"], false);
+        assert!(app.ctx.status_message.starts_with("Error:"));
+    }
+
+    #[test]
+    fn run_cmd_reset_demo_seed_restores_summary() {
+        let mut app = SmbCraftApp::new_headless();
+        let _ = app.ctx.run_cmd(Command::AddClient {
+            id: Some("c_tmp".into()),
+            name: "Temp".into(),
+            company: None,
+            email: None,
+            notes: None,
+        });
+        assert_eq!(app.ctx.summary.client_count, 4);
+        let _ = app.ctx.run_cmd(Command::ResetDemoSeed);
+        assert_eq!(app.ctx.summary.client_count, 3);
+    }
+
+    #[test]
+    fn run_cmd_send_invoice_and_complete_contract() {
+        let mut app = SmbCraftApp::new_headless();
+        let s = app.ctx.run_cmd(Command::SendInvoice {
+            id: "inv_2026_003".into(),
+        });
+        assert_eq!(s["ok"], true);
+        let c = app.ctx.run_cmd(Command::CompleteContract {
+            id: "ctr_002".into(),
+        });
+        assert_eq!(c["ok"], true);
+        assert_eq!(app.ctx.summary.active_contract_value_cents, 1_200_000);
+    }
+
+    #[test]
+    fn run_cmd_delete_expense_updates_summary() {
+        let mut app = SmbCraftApp::new_headless();
+        let before = app.ctx.summary.total_expenses_cents;
+        let res = app.ctx.run_cmd(Command::DeleteExpense {
+            id: "exp_001".into(),
+        });
+        assert_eq!(res["ok"], true);
+        assert_eq!(app.ctx.summary.total_expenses_cents, before - 18_500);
+    }
+
+    #[test]
+    fn run_cmd_export_csv_and_search_all() {
+        let mut app = SmbCraftApp::new_headless();
+        let csv = app.ctx.run_cmd(Command::ExportCsv {
+            entity: "expenses".into(),
+        });
+        assert_eq!(csv["ok"], true);
+        let srch = app.ctx.run_cmd(Command::SearchAll {
+            query: "storytold".into(),
+        });
+        assert_eq!(srch["ok"], true);
+    }
+
+    #[test]
+    fn headless_egui_kittest_filtered_invoices_render() {
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.search_query = "ros".into();
+        app.goto(Page::Invoices, 0);
+        render_page_once(&mut app);
+    }
+
+    #[test]
+    fn headless_egui_kittest_chat_with_model_renders() {
+        let mut app = SmbCraftApp::new_headless();
+        app.crafts.assistant.chat_model = "gemma4:12b".into();
+        app.crafts.assistant.chat_log.push("> status".into());
+        app.goto(Page::Chat, 0);
+        render_page_once(&mut app);
+    }
+
+    #[test]
+    fn headless_egui_kittest_empty_workspace_renders_all_pages() {
+        let mut app = SmbCraftApp::new_headless();
+        let ws = &mut app.ctx.engine.ws;
+        ws.clients.clear();
+        ws.invoices.clear();
+        ws.expenses.clear();
+        ws.contracts.clear();
+        ws.tasks.clear();
+        ws.accounts.clear();
+        ws.assets.clear();
+        ws.members.clear();
+        ws.wiki_pages.clear();
+        ws.products.clear();
+        ws.snapshots.clear();
+        app.ctx.summary = app.ctx.engine.compute_summary();
+        for s in app.crafts.flat() {
+            app.goto(s.page, s.sub);
+            render_page_once(&mut app);
+        }
+    }
+
+    #[test]
+    fn headless_egui_kittest_top_menu_bar_renders() {
+        let mut app = SmbCraftApp::new_headless();
+        let mut harness = Harness::new_ui(|ui| {
+            theme::apply(ui.ctx(), &app.ctx.pal);
+            egui::Panel::top("test_top").show(ui, |ui| {
+                let ctx = ui.ctx().clone();
+                app.render_menu_bar(&ctx, ui);
+            });
+        });
+        harness.run();
+    }
+
+    #[test]
+    fn headless_egui_kittest_modals_render() {
+        let mut app = SmbCraftApp::new_headless();
+        app.show_about = true;
+        app.show_licenses = true;
+        app.show_shortcuts = true;
+        app.show_command_palette = true;
+        let mut harness = Harness::new_ui(|ui| {
+            theme::apply(ui.ctx(), &app.ctx.pal);
+            app.render_modals(ui.ctx());
+        });
+        harness.run();
+    }
+
+    #[test]
+    fn run_cmd_undo_redo_updates_summary() {
+        let mut app = SmbCraftApp::new_headless();
+        let _ = app.ctx.run_cmd(Command::AddClient {
+            id: Some("c_ur".into()),
+            name: "UR".into(),
+            company: None,
+            email: None,
+            notes: None,
+        });
+        assert_eq!(app.ctx.summary.client_count, 4);
+        let _ = app.ctx.run_cmd(Command::Undo);
+        assert_eq!(app.ctx.summary.client_count, 3);
+        let _ = app.ctx.run_cmd(Command::Redo);
+        assert_eq!(app.ctx.summary.client_count, 4);
+    }
+
+    #[test]
+    fn parse_eur_cents_rejects_nan_inf_and_whitespace() {
+        assert_eq!(parse_eur_cents("NaN"), None);
+        assert_eq!(parse_eur_cents("inf"), None);
+        assert_eq!(parse_eur_cents("   "), None);
+        assert_eq!(parse_eur_cents(" 15.25 "), Some(1525));
+    }
+
+    #[test]
+    fn headless_egui_kittest_english_sidebar_renders() {
+        let mut app = SmbCraftApp::new_headless();
+        let mut harness = Harness::new_ui(|ui| {
+            theme::apply(ui.ctx(), &app.ctx.pal);
+            egui::Panel::left("eng_left").show(ui, |ui| app.render_sidebar(ui));
+        });
+        harness.run();
+    }
+
+    #[test]
+    fn headless_egui_kittest_command_palette_filtered_renders() {
+        let mut app = SmbCraftApp::new_headless();
+        app.show_command_palette = true;
+        app.palette_filter = "inv".into();
+        {
+            let mut harness = Harness::new_ui(|ui| {
+                theme::apply(ui.ctx(), &app.ctx.pal);
+                app.render_modals(ui.ctx());
+            });
+            harness.run();
+        }
+        assert!(app
+            .palette_actions()
+            .iter()
+            .any(|(l, _)| l.to_lowercase().contains("inv")));
+    }
+
+    #[test]
+    fn headless_egui_kittest_folded_in_pages_light_mode() {
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.set_skin(Skin::Daylight);
+        for p in [
+            Page::Accounts,
+            Page::Assets,
+            Page::Team,
+            Page::Wiki,
+            Page::Catalog,
+        ] {
+            app.goto(p, 0);
+            render_page_once(&mut app);
+        }
+    }
+
+    #[test]
+    fn headless_egui_kittest_cockpit_light_mode_renders() {
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.set_skin(Skin::Daylight);
+        for sub in 0..3 {
+            app.goto(Page::Cockpit, sub);
+            render_page_once(&mut app);
+        }
+    }
+
+    #[test]
+    fn run_cmd_save_snapshot_appends_history() {
+        let mut app = SmbCraftApp::new_headless();
+        let before = app.ctx.engine.ws.snapshots.len();
+        let res = app.ctx.run_cmd(Command::SaveSnapshot {
+            note: Some("Board ready".into()),
+        });
+        assert_eq!(res["ok"], true);
+        assert_eq!(app.ctx.engine.ws.snapshots.len(), before + 1);
+    }
+
+    #[test]
+    fn rbac_stockroom_redirects_away_from_ceo_cockpit_and_renders_sidebar() {
+        let mut app = SmbCraftApp::new_headless();
+        app.goto(Page::Cockpit, 0);
+        app.ctx.engine.set_role(Role::Stockroom);
+        app.ensure_allowed_page();
+        assert_eq!(app.page, Page::Catalog);
+        assert!(!app.can_view_page(Page::Cockpit));
+        assert!(!app.can_view_page(Page::Dashboard));
+        assert!(!app.can_view_page(Page::Invoices));
+        assert!(!app.can_view_page(Page::Accounts));
+        assert!(app.can_view_page(Page::Catalog));
+        assert!(app.can_view_page(Page::Assets));
+        assert!(app.can_view_page(Page::Tasks));
+        draw_once(&mut app);
+    }
+
+    #[test]
+    fn headless_egui_kittest_team_onboarding_and_employee_card() {
+        let mut app = SmbCraftApp::new_headless();
+        let res = app.ctx.run_cmd(Command::OnboardEmployee {
+            name: "Klara".into(),
+            role_title: "Stockroom Lead".into(),
+            department: Some("Warehouse".into()),
+            email: Some("klara@studio.example".into()),
+            hourly_rate_cents: 4200,
+            rbac_role: Role::Stockroom,
+            assign_asset_id: Some("ast_yahboom".into()),
+        });
+        assert_eq!(res["ok"], true);
+        app.crafts.team.selected_member_id =
+            res["data"]["member"]["id"].as_str().map(str::to_string);
+        for sub in 0..3 {
+            app.goto(Page::Team, sub);
+            render_page_once(&mut app);
+        }
+    }
+
+    #[test]
+    fn every_page_is_reachable_from_the_subapp_registry() {
+        let flat = app_flat();
+        for p in Page::ALL {
+            assert!(
+                flat.iter().any(|s| s.page == p),
+                "{p:?} is not reachable from the sidebar"
+            );
+        }
+    }
+
+    fn app_flat() -> Vec<SubPage> {
+        SmbCraftApp::new_headless().crafts.flat()
+    }
+
+    #[test]
+    fn headless_egui_kittest_renders_every_subapp_subpage() {
+        for s in app_flat() {
+            let mut app = SmbCraftApp::new_headless();
+            app.goto(s.page, s.sub);
+            assert_eq!((app.page, app.subpage), (s.page, s.sub));
+            render_page_once(&mut app);
+        }
+    }
+
+    #[test]
+    fn cockpit_and_team_sections_are_distinct_subpages() {
+        let flat = app_flat();
+        for (page, expected) in [(Page::Cockpit, 3), (Page::Team, 3), (Page::Invoices, 2)] {
+            let mut subs: Vec<usize> = flat
+                .iter()
+                .filter(|s| s.page == page)
+                .map(|s| s.sub)
+                .collect();
+            subs.sort_unstable();
+            subs.dedup();
+            assert_eq!(subs.len(), expected, "{page:?} sections");
+        }
+    }
+
+    #[test]
+    fn goto_resets_section_when_redirected_by_rbac() {
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.engine.set_role(Role::Stockroom);
+        app.goto(Page::Cockpit, 2);
+        app.ensure_allowed_page();
+        assert_eq!(app.subpage, 0);
+        assert!(app.can_view_page(app.page));
+    }
+
+    #[test]
+    fn goto_rejects_sections_a_page_does_not_have() {
+        let mut app = SmbCraftApp::new_headless();
+        app.goto(Page::Tasks, 7);
+        assert_eq!(app.subpage, 0);
+    }
+
+    #[test]
+    fn full_frame_renders_in_every_layout_and_skin() {
+        for layout in Layout::ALL {
+            for skin in Skin::ALL {
+                let mut app = SmbCraftApp::new_headless();
+                app.layout = layout;
+                app.ctx.set_skin(skin);
+                app.goto(Page::Dashboard, 0);
+                draw_once(&mut app);
+            }
+        }
+    }
+
+    #[test]
+    fn split_layout_renders_same_page_in_both_panes() {
+        let mut app = SmbCraftApp::new_headless();
+        app.layout = Layout::Split;
+        app.goto(Page::Invoices, 0);
+        app.split = (Page::Invoices, 0);
+        draw_once(&mut app);
+    }
+
+    #[test]
+    fn craft_navigation_requests_apply_after_the_frame() {
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.navigate(Page::Invoices, 1);
+        draw_once(&mut app);
+        assert_eq!((app.page, app.subpage), (Page::Invoices, 1));
+    }
+
+    #[test]
+    fn step_page_wraps_and_skips_pages_the_role_cannot_open() {
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.engine.set_role(Role::Stockroom);
+        app.ensure_allowed_page();
+        let n = app.visible_subpages().len();
+        let start = (app.page, app.subpage);
+        for _ in 0..n {
+            app.step_page(1);
+            assert!(app.can_view_page(app.page));
+        }
+        assert_eq!(
+            (app.page, app.subpage),
+            start,
+            "a full cycle returns to the start"
+        );
+        app.step_page(-1);
+        app.step_page(1);
+        assert_eq!((app.page, app.subpage), start);
+    }
+}
