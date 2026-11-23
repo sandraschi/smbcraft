@@ -57,11 +57,17 @@ pub enum AppLocale {
 }
 
 impl AppLocale {
-    pub fn tr(self, en: &'static str, de: &'static str) -> &'static str {
+    /// craft-i18n locale code.
+    pub fn code(self) -> &'static str {
         match self {
-            AppLocale::English => en,
-            AppLocale::Deutsch => de,
+            AppLocale::English => "en",
+            AppLocale::Deutsch => "de",
         }
+    }
+
+    /// Translate English interface text through the craft-i18n catalogs.
+    pub fn t(self, en: &'static str) -> &'static str {
+        crate::i18n::t(self.code(), en)
     }
 }
 
@@ -94,8 +100,8 @@ impl SmbContext {
         }
     }
 
-    pub fn tr(&self, en: &'static str, de: &'static str) -> &'static str {
-        self.locale.tr(en, de)
+    pub fn t(&self, en: &'static str) -> &'static str {
+        self.locale.t(en)
     }
 
     pub fn set_skin(&mut self, skin: Skin) {

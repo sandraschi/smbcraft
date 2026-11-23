@@ -10,9 +10,9 @@ use smbcraft_core::model::{format_eur, TeamMember};
 use smbcraft_core::Command;
 
 const PAGES: &[SubPage] = &[
-    sp(Page::Team, 0, "Directory", "Verzeichnis"),
-    sp(Page::Team, 1, "Onboard Employee", "Mitarbeiter anlegen"),
-    sp(Page::Team, 2, "Employee Card", "Mitarbeiterkarte"),
+    sp(Page::Team, 0, "Directory"),
+    sp(Page::Team, 1, "Onboard Employee"),
+    sp(Page::Team, 2, "Employee Card"),
 ];
 
 pub struct TeamCraft {
@@ -108,11 +108,8 @@ impl TeamCraft {
                 widgets::panel(
                     ui,
                     &pal,
-                    ro.tr("Team directory", "Teamverzeichnis"),
-                    Some(ro.tr(
-                        "Select a row to open the employee card",
-                        "Zeile wählen, um die Karte zu öffnen",
-                    )),
+                    ro.t("Team directory"),
+                    Some(ro.t("Select a row to open the employee card")),
                     |ui| {
                         egui::Grid::new("team_grid")
                             .striped(true)
@@ -180,22 +177,13 @@ impl TeamCraft {
                     actions = self.card(ui, ro, m);
                 }
                 None => {
-                    widgets::panel(
-                        ui,
-                        &pal,
-                        ro.tr("Employee card", "Mitarbeiterkarte"),
-                        None,
-                        |ui| {
-                            widgets::empty_state(
-                                ui,
-                                &pal,
-                                ro.tr(
-                                    "Select a team member to view their card.",
-                                    "Teammitglied wählen, um die Karte zu sehen.",
-                                ),
-                            );
-                        },
-                    );
+                    widgets::panel(ui, &pal, ro.t("Employee card"), None, |ui| {
+                        widgets::empty_state(
+                            ui,
+                            &pal,
+                            ro.t("Select a team member to view their card."),
+                        );
+                    });
                 }
             },
         );
@@ -225,11 +213,8 @@ impl TeamCraft {
                 .selected_member_id
                 .as_deref()
                 .and_then(|id| names.iter().find(|n| n.0 == id))
-                .map_or_else(
-                    || ctx.tr("Choose...", "Auswählen...").to_string(),
-                    |n| n.1.clone(),
-                );
-            egui::ComboBox::from_label(ctx.tr("Team member", "Teammitglied"))
+                .map_or_else(|| ctx.t("Choose...").to_string(), |n| n.1.clone());
+            egui::ComboBox::from_label(ctx.t("Team member"))
                 .selected_text(current)
                 .show_ui(ui, |ui| {
                     for (id, name) in &names {
@@ -244,19 +229,9 @@ impl TeamCraft {
                 let actions = self.card(ui, ctx, &m);
                 self.apply(ctx, actions);
             }
-            None => widgets::panel(
-                ui,
-                &pal,
-                ctx.tr("Employee card", "Mitarbeiterkarte"),
-                None,
-                |ui| {
-                    widgets::empty_state(
-                        ui,
-                        &pal,
-                        ctx.tr("No team member selected.", "Kein Teammitglied gewählt."),
-                    );
-                },
-            ),
+            None => widgets::panel(ui, &pal, ctx.t("Employee card"), None, |ui| {
+                widgets::empty_state(ui, &pal, ctx.t("No team member selected."));
+            }),
         }
     }
 
@@ -287,7 +262,7 @@ impl TeamCraft {
                             "{} · {} · {} {}",
                             m.role,
                             m.department,
-                            ctx.tr("since", "seit"),
+                            ctx.t("since"),
                             m.start_date
                         ))
                         .color(pal.muted),
@@ -321,10 +296,7 @@ impl TeamCraft {
             let role_flag = m.rbac_role.label().to_ascii_lowercase();
             ui.horizontal(|ui| {
                 ui.monospace(format!("smbcraft-app --role {role_flag}"));
-                if ui
-                    .small_button(ctx.tr("Copy Launch Cmd", "Startbefehl kopieren"))
-                    .clicked()
-                {
+                if ui.small_button(ctx.t("Copy Launch Cmd")).clicked() {
                     ui.ctx()
                         .copy_text(format!("smbcraft-app --role {role_flag}"));
                     a.copied_launch = true;
@@ -338,7 +310,7 @@ impl TeamCraft {
                 ui.label(
                     RichText::new(format!(
                         "{} ({done}/{total})",
-                        ctx.tr("Onboarding checklist", "Onboarding-Checkliste")
+                        ctx.t("Onboarding checklist")
                     ))
                     .strong(),
                 );
@@ -362,7 +334,7 @@ impl TeamCraft {
             }
 
             ui.separator();
-            ui.label(RichText::new(ctx.tr("Assigned hardware", "Zugewiesene Hardware")).strong());
+            ui.label(RichText::new(ctx.t("Assigned hardware")).strong());
             let ws = &ctx.engine.ws;
             let owned: Vec<_> = ws
                 .assets
@@ -370,14 +342,7 @@ impl TeamCraft {
                 .filter(|x| x.assigned_to.eq_ignore_ascii_case(&m.name))
                 .collect();
             if owned.is_empty() {
-                widgets::empty_state(
-                    ui,
-                    &pal,
-                    ctx.tr(
-                        "No hardware assigned yet.",
-                        "Noch keine Hardware zugewiesen.",
-                    ),
-                );
+                widgets::empty_state(ui, &pal, ctx.t("No hardware assigned yet."));
             }
             for x in owned {
                 ui.label(format!(
@@ -401,7 +366,7 @@ impl TeamCraft {
             }
 
             ui.separator();
-            ui.label(RichText::new(ctx.tr("Linked tasks", "Verknüpfte Aufgaben")).strong());
+            ui.label(RichText::new(ctx.t("Linked tasks")).strong());
             let low = m.name.to_ascii_lowercase();
             let linked: Vec<_> = ws
                 .tasks
@@ -409,11 +374,7 @@ impl TeamCraft {
                 .filter(|t| t.title.to_ascii_lowercase().contains(&low))
                 .collect();
             if linked.is_empty() {
-                widgets::empty_state(
-                    ui,
-                    &pal,
-                    ctx.tr("No linked tasks.", "Keine verknüpften Aufgaben."),
-                );
+                widgets::empty_state(ui, &pal, ctx.t("No linked tasks."));
             }
             for t in linked {
                 let mark = if t.done { "[x]" } else { "[ ]" };
@@ -421,17 +382,14 @@ impl TeamCraft {
             }
 
             ui.separator();
-            ui.label(RichText::new(ctx.tr("Notes", "Notizen")).strong());
+            ui.label(RichText::new(ctx.t("Notes")).strong());
             ui.add(
                 egui::TextEdit::multiline(&mut self.notes)
                     .desired_rows(3)
                     .desired_width(f32::INFINITY)
-                    .hint_text(ctx.tr("Employee notes...", "Notizen...")),
+                    .hint_text(ctx.t("Employee notes...")),
             );
-            if ui
-                .button(ctx.tr("Save Notes", "Notizen speichern"))
-                .clicked()
-            {
+            if ui.button(ctx.t("Save Notes")).clicked() {
                 a.save_notes = Some((m.id.clone(), self.notes.clone()));
             }
         });
@@ -477,25 +435,24 @@ impl TeamCraft {
         widgets::panel(
             ui,
             &pal,
-            ctx.tr("Onboard new employee", "Neuen Mitarbeiter anlegen"),
-            Some(ctx.tr(
-                "Creates the member, assigns access and hardware, and adds onboarding tasks",
-                "Legt Mitglied an, vergibt Zugriff und Hardware und erstellt Onboarding-Aufgaben",
-            )),
+            ctx.t("Onboard new employee"),
+            Some(
+                ctx.t("Creates the member, assigns access and hardware, and adds onboarding tasks"),
+            ),
             |ui| {
                 egui::Grid::new("onboard_form")
                     .num_columns(2)
                     .spacing([14.0, 10.0])
                     .show(ui, |ui| {
-                        let l = ui.label(ctx.tr("Full name", "Name"));
+                        let l = ui.label(ctx.t("Full name"));
                         ui.add(egui::TextEdit::singleline(&mut self.new_name).desired_width(280.0))
                             .labelled_by(l.id);
                         ui.end_row();
-                        let l = ui.label(ctx.tr("Job title", "Position"));
+                        let l = ui.label(ctx.t("Job title"));
                         ui.add(egui::TextEdit::singleline(&mut self.new_role).desired_width(280.0))
                             .labelled_by(l.id);
                         ui.end_row();
-                        let l = ui.label(ctx.tr("Department", "Abteilung"));
+                        let l = ui.label(ctx.t("Department"));
                         ui.add(egui::TextEdit::singleline(&mut self.dept).desired_width(280.0))
                             .labelled_by(l.id);
                         ui.end_row();
@@ -503,11 +460,11 @@ impl TeamCraft {
                         ui.add(egui::TextEdit::singleline(&mut self.email).desired_width(280.0))
                             .labelled_by(l.id);
                         ui.end_row();
-                        let l = ui.label(ctx.tr("Rate (EUR/h)", "Satz (EUR/h)"));
+                        let l = ui.label(ctx.t("Rate (EUR/h)"));
                         ui.add(egui::TextEdit::singleline(&mut self.new_rate).desired_width(100.0))
                             .labelled_by(l.id);
                         ui.end_row();
-                        let acc = ui.label(ctx.tr("Access role", "Zugriffsrolle"));
+                        let acc = ui.label(ctx.t("Access role"));
                         egui::ComboBox::from_id_salt("onboard_rbac")
                             .selected_text(self.rbac.label())
                             .show_ui(ui, |ui| {
@@ -518,7 +475,7 @@ impl TeamCraft {
                             .response
                             .labelled_by(acc.id);
                         ui.end_row();
-                        let hw = ui.label(ctx.tr("Hardware", "Hardware"));
+                        let hw = ui.label(ctx.t("Hardware"));
                         let assets = &ctx.engine.ws.assets;
                         let label = if self.asset_idx == 0 {
                             "No hardware".to_string()
@@ -540,9 +497,7 @@ impl TeamCraft {
                         ui.end_row();
                     });
                 ui.add_space(8.0);
-                if widgets::primary(ui, &pal, ctx.tr("Onboard Employee", "Mitarbeiter anlegen"))
-                    .clicked()
-                {
+                if widgets::primary(ui, &pal, ctx.t("Onboard Employee")).clicked() {
                     if self.new_name.trim().is_empty() {
                         ctx.status("Enter the employee's name.");
                         return;

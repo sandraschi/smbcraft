@@ -5,9 +5,11 @@
 #![deny(clippy::todo)]
 #![deny(clippy::unimplemented)]
 
+pub mod assistant;
 pub mod auth;
 pub mod db;
 pub mod error;
+pub mod insights;
 pub mod model;
 
 use crate::auth::{Permission, Role};
@@ -180,6 +182,12 @@ pub enum Command {
     ExportCsv {
         entity: String,
     },
+    /// Dashboard aggregations (monthly cash flow, aging, rollups).
+    Insights {
+        months: Option<u32>,
+    },
+    /// Role-filtered plain-text business context for an AI assistant.
+    AssistantContext,
     ResetDemoSeed,
     Undo,
     Redo,
@@ -370,7 +378,12 @@ impl SmbEngine {
 
     fn required_permission(cmd: &Command) -> Option<Permission> {
         match cmd {
-            Command::Status | Command::SearchAll { .. } | Command::Undo | Command::Redo => None,
+            Command::Status
+            | Command::SearchAll { .. }
+            | Command::Undo
+            | Command::Redo
+            | Command::AssistantContext => None,
+            Command::Insights { .. } => Some(Permission::ViewDashboard),
             Command::Summary => Some(Permission::ViewDashboard),
             Command::ExecutiveCockpit => Some(Permission::ViewCockpit),
             Command::SaveSnapshot { .. } | Command::ListSnapshots => {
@@ -1057,6 +1070,17 @@ impl SmbEngine {
                 }
             }
             Command::ExecutiveCockpit => Ok(self.compute_cockpit()),
+            Command::Insights { months } => {
+                let s = self.compute_summary();
+                Ok(insights::insights_json(
+                    &self.ws,
+                    months.unwrap_or(6) as usize,
+                    Local::now().date_naive(),
+                    s.total_cash_cents,
+                    s.total_expenses_cents,
+                ))
+            }
+            Command::AssistantContext => Ok(json!({ "context": assistant::context(self) })),
             Command::ListSnapshots => Ok(json!({ "snapshots": self.ws.snapshots })),
             Command::SaveSnapshot { note } => {
                 let cockpit = self.compute_cockpit();

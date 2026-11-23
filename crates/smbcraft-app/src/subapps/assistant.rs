@@ -1,21 +1,193 @@
-//! Assistant: chat entry point and the help reference.
+//! Assistant: chat grounded in the business data, the AI provider settings,
+//! and the help reference.
+//!
+//! Requests run on a worker thread (`smbcraft_ai::spawn_ask`); the shell
+//! calls [`AssistantCraft::poll`] every frame so an answer lands even while
+//! another page is open.
 
 use super::{sp, SubApp, SubPage};
 use crate::context::{AppLocale, Page, SmbContext};
 use crate::ui::widgets;
-use eframe::egui::{self, RichText, Ui};
+use eframe::egui::{self, Key, Modifiers, RichText, Ui};
+use smbcraft_ai::{AiSettings, KeyStatus, Preset, Turn};
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::{Duration, Instant};
 
 const PAGES: &[SubPage] = &[
-    sp(Page::Chat, 0, "Chat", "Chat"),
-    sp(Page::Help, 0, "Help", "Hilfe"),
+    sp(Page::Chat, 0, "Chat"),
+    sp(Page::Chat, 1, "AI Provider"),
+    sp(Page::Help, 0, "Help"),
 ];
+
+const SUGGESTIONS: [&str; 4] = [
+    "Which invoices are unpaid, and what is the total?",
+    "Summarise our cash position and runway in three bullet points.",
+    "What should I prioritise this week?",
+    "Which catalog items are low on stock?",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryKind {
+    User,
+    Assistant,
+    Error,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatEntry {
+    pub kind: EntryKind,
+    pub text: String,
+}
+
+/// A running request: answer channel, start time, model name.
+type Pending = (Receiver<Result<String, String>>, Instant, String);
 
 #[derive(Default)]
 pub struct AssistantCraft {
-    pub chat_model: String,
-    pub chat_prompt: String,
-    pub chat_log: Vec<String>,
+    pub settings: AiSettings,
+    saved: AiSettings,
+    settings_path: Option<PathBuf>,
+    pub log: Vec<ChatEntry>,
+    pub prompt: String,
+    pending: Option<Pending>,
+    pub models: Vec<String>,
+    models_rx: Option<Receiver<Result<Vec<String>, String>>>,
+    models_note: Option<Result<String, String>>,
+    save_note: Option<Result<String, String>>,
+    show_context: bool,
     pub help_tab: usize,
+}
+
+fn env(name: &str) -> Option<String> {
+    std::env::var(name).ok()
+}
+
+/// Host part of an endpoint, for "your data goes to ..." notes.
+fn host_of(endpoint: &str) -> &str {
+    let rest = endpoint.split_once("://").map_or(endpoint, |(_, r)| r);
+    rest.split(['/', '?', '#']).next().unwrap_or(rest)
+}
+
+impl AssistantCraft {
+    /// Load provider settings stored next to the database.
+    pub fn attach_settings(&mut self, path: PathBuf) {
+        self.settings = smbcraft_ai::load(&path);
+        self.saved = self.settings.clone();
+        self.settings_path = Some(path);
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// The conversation as model turns (errors are not sent back).
+    pub fn turns(&self) -> Vec<Turn> {
+        self.log
+            .iter()
+            .filter_map(|e| match e.kind {
+                EntryKind::User => Some(Turn::user(e.text.clone())),
+                EntryKind::Assistant => Some(Turn::assistant(e.text.clone())),
+                EntryKind::Error => None,
+            })
+            .collect()
+    }
+
+    /// Start a request. Returns false when one is already running or the
+    /// question is empty.
+    pub fn send(&mut self, question: &str, ctx: &SmbContext) -> bool {
+        let q = question.trim().to_string();
+        if q.is_empty() || self.pending.is_some() {
+            return false;
+        }
+        let history = self.turns();
+        let context = self
+            .settings
+            .ground
+            .then(|| smbcraft_core::assistant::context(&ctx.engine));
+        self.log.push(ChatEntry {
+            kind: EntryKind::User,
+            text: q.clone(),
+        });
+        let rx = smbcraft_ai::spawn_ask(self.settings.clone(), context, history, q);
+        self.pending = Some((rx, Instant::now(), self.settings.model.clone()));
+        true
+    }
+
+    /// Collect finished work. Returns a status line when something arrived.
+    pub fn poll(&mut self, ectx: &egui::Context) -> Option<String> {
+        let mut status = None;
+        if let Some((rx, _, model)) = &self.pending {
+            match rx.try_recv() {
+                Ok(Ok(answer)) => {
+                    status = Some(format!("Answer from {model}."));
+                    self.log.push(ChatEntry {
+                        kind: EntryKind::Assistant,
+                        text: answer,
+                    });
+                    self.pending = None;
+                }
+                Ok(Err(err)) => {
+                    status = Some(format!("AI request failed: {err}"));
+                    self.log.push(ChatEntry {
+                        kind: EntryKind::Error,
+                        text: err,
+                    });
+                    self.pending = None;
+                }
+                Err(TryRecvError::Empty) => ectx.request_repaint_after(Duration::from_millis(150)),
+                Err(TryRecvError::Disconnected) => {
+                    self.log.push(ChatEntry {
+                        kind: EntryKind::Error,
+                        text: "The request worker stopped without an answer.".into(),
+                    });
+                    self.pending = None;
+                }
+            }
+        }
+        if let Some(rx) = &self.models_rx {
+            match rx.try_recv() {
+                Ok(Ok(models)) => {
+                    let n = models.len();
+                    self.models = models;
+                    self.models_note = Some(Ok(format!("Reachable: {n} models offered.")));
+                    if self.settings.model.trim().is_empty() {
+                        if let Some(first) = self.models.iter().find(|m| !m.contains("embed")) {
+                            self.settings.model = first.clone();
+                        }
+                    }
+                    self.models_rx = None;
+                }
+                Ok(Err(err)) => {
+                    self.models_note = Some(Err(err));
+                    self.models_rx = None;
+                }
+                Err(TryRecvError::Empty) => ectx.request_repaint_after(Duration::from_millis(150)),
+                Err(TryRecvError::Disconnected) => self.models_rx = None,
+            }
+        }
+        status
+    }
+
+    fn load_models(&mut self) {
+        self.models_note = None;
+        self.models_rx = Some(smbcraft_ai::spawn_models(self.settings.clone()));
+    }
+
+    fn save(&mut self) {
+        self.save_note = Some(match &self.settings_path {
+            Some(p) => smbcraft_ai::save(p, &self.settings)
+                .map(|()| {
+                    self.saved = self.settings.clone();
+                    format!("Saved to {}", p.display())
+                })
+                .map_err(|e| format!("Could not save: {e}")),
+            None => {
+                self.saved = self.settings.clone();
+                Ok("Applied for this session (no database file, so nothing is written).".into())
+            }
+        });
+    }
 }
 
 impl SubApp for AssistantCraft {
@@ -26,106 +198,458 @@ impl SubApp for AssistantCraft {
         "AI"
     }
     fn title(&self, locale: AppLocale) -> &'static str {
-        locale.tr("Assistant", "Assistent")
+        locale.t("Assistant")
     }
     fn subpages(&self) -> &'static [SubPage] {
         PAGES
     }
-    fn render(&mut self, ui: &mut Ui, page: Page, _sub: usize, ctx: &mut SmbContext) {
-        if page == Page::Help {
-            self.help(ui, ctx);
-        } else {
-            self.chat(ui, ctx);
+    fn render(&mut self, ui: &mut Ui, page: Page, sub: usize, ctx: &mut SmbContext) {
+        match (page, sub) {
+            (Page::Help, _) => self.help(ui, ctx),
+            (Page::Chat, 1) => self.provider_page(ui, ctx),
+            _ => self.chat(ui, ctx),
         }
     }
 }
 
 impl AssistantCraft {
+    fn provider_strip(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
+        let pal = ctx.pal;
+        let s = self.settings.clone();
+        widgets::card(ui, &pal, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(s.preset.label()).strong().color(pal.text));
+                let model = if s.model.trim().is_empty() {
+                    ctx.t("no model selected").to_string()
+                } else {
+                    s.model.clone()
+                };
+                ui.label(RichText::new(model).monospace().color(pal.muted));
+                if s.is_local() {
+                    widgets::badge(ui, &pal, ctx.t("Local: nothing leaves this PC"), pal.good);
+                } else {
+                    widgets::badge(
+                        ui,
+                        &pal,
+                        &format!(
+                            "{} {}",
+                            ctx.t("Cloud: questions go to"),
+                            host_of(&s.endpoint)
+                        ),
+                        pal.warn,
+                    );
+                }
+                if let KeyStatus::Missing(var) = s.key_status(&env) {
+                    widgets::badge(ui, &pal, &format!("{var} {}", ctx.t("not set")), pal.bad);
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                let label = format!(
+                    "{} ({}: {})",
+                    ctx.t("Include business data"),
+                    ctx.t("role"),
+                    ctx.engine.role().label()
+                );
+                ui.checkbox(&mut self.settings.ground, label)
+                    .on_hover_text("Only sections your role may view are sent.");
+                if ui.button(ctx.t("AI settings")).clicked() {
+                    ctx.navigate(Page::Chat, 1);
+                }
+                if ui
+                    .add_enabled(
+                        !self.log.is_empty() && self.pending.is_none(),
+                        egui::Button::new(ctx.t("Clear chat")),
+                    )
+                    .clicked()
+                {
+                    self.log.clear();
+                }
+                if ui
+                    .selectable_label(self.show_context, ctx.t("What the model sees"))
+                    .clicked()
+                {
+                    self.show_context = !self.show_context;
+                }
+            });
+            if self.show_context {
+                let text = if self.settings.ground {
+                    smbcraft_core::assistant::context(&ctx.engine)
+                } else {
+                    ctx.t("Business data is not sent.").to_string()
+                };
+                egui::ScrollArea::vertical()
+                    .id_salt("ai_context_preview")
+                    .max_height(200.0)
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(RichText::new(text).monospace().size(12.0))
+                                .selectable(true),
+                        );
+                    });
+            }
+        });
+    }
+
     fn chat(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
         let pal = ctx.pal;
+        self.provider_strip(ui, ctx);
+        ui.add_space(8.0);
+
+        if self.settings.model.trim().is_empty() {
+            widgets::panel(
+                ui,
+                &pal,
+                ctx.t("Choose a model first"),
+                Some(ctx.t("Pick a provider and load its models in AI settings.")),
+                |ui| {
+                    if widgets::primary(ui, &pal, ctx.t("Open AI settings")).clicked() {
+                        ctx.navigate(Page::Chat, 1);
+                    }
+                },
+            );
+            ui.add_space(8.0);
+        }
+
+        let mut ask: Option<String> = None;
+        let log_height = (ui.available_height() - 150.0).max(220.0);
+        widgets::card(ui, &pal, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("ai_chat_log")
+                .stick_to_bottom(true)
+                .auto_shrink([false, true])
+                .max_height(log_height)
+                .show(ui, |ui| {
+                    if self.log.is_empty() {
+                        ui.label(
+                            RichText::new(
+                                ctx.t(
+                                    "Ask about invoices, cash, contracts, stock or the team. Try:",
+                                ),
+                            )
+                            .color(pal.muted),
+                        );
+                        ui.add_space(4.0);
+                        for s in SUGGESTIONS {
+                            if ui
+                                .add_enabled(
+                                    !self.settings.model.trim().is_empty(),
+                                    egui::Button::new(s),
+                                )
+                                .clicked()
+                            {
+                                ask = Some(s.to_string());
+                            }
+                        }
+                    }
+                    let width = ui.available_width();
+                    for (i, e) in self.log.iter().enumerate() {
+                        let (fill, stroke, who) = match e.kind {
+                            EntryKind::User => {
+                                (pal.tint(pal.accent, 0.16), pal.accent, ctx.t("You"))
+                            }
+                            EntryKind::Assistant => (pal.card, pal.border, "Assistant"),
+                            EntryKind::Error => (pal.tint(pal.bad, 0.12), pal.bad, ctx.t("Error")),
+                        };
+                        let layout = if e.kind == EntryKind::User {
+                            egui::Layout::top_down(egui::Align::Max)
+                        } else {
+                            egui::Layout::top_down(egui::Align::Min)
+                        };
+                        ui.with_layout(layout, |ui| {
+                            egui::Frame::new()
+                                .fill(fill)
+                                .stroke(egui::Stroke::new(1.0, stroke))
+                                .corner_radius(egui::CornerRadius::same(10))
+                                .inner_margin(egui::Margin::same(10))
+                                .show(ui, |ui| {
+                                    ui.set_max_width(width * 0.78);
+                                    ui.horizontal(|ui| {
+                                        ui.label(
+                                            RichText::new(who).size(12.0).strong().color(pal.muted),
+                                        );
+                                        if e.kind == EntryKind::Assistant
+                                            && ui.small_button(ctx.t("Copy")).clicked()
+                                        {
+                                            ui.ctx().copy_text(e.text.clone());
+                                        }
+                                    });
+                                    ui.add(
+                                        egui::Label::new(RichText::new(&e.text).color(pal.text))
+                                            .selectable(true)
+                                            .wrap(),
+                                    );
+                                    if e.kind == EntryKind::Error
+                                        && i + 1 == self.log.len()
+                                        && ui.small_button(ctx.t("Open AI settings")).clicked()
+                                    {
+                                        ctx.navigate(Page::Chat, 1);
+                                    }
+                                });
+                        });
+                        ui.add_space(6.0);
+                    }
+                    if let Some((_, started, model)) = &self.pending {
+                        ui.horizontal(|ui| {
+                            ui.add(egui::Spinner::new());
+                            ui.label(
+                                RichText::new(format!(
+                                    "{} {model}... {}s",
+                                    ctx.t("Thinking with"),
+                                    started.elapsed().as_secs()
+                                ))
+                                .color(pal.muted),
+                            );
+                        });
+                    }
+                });
+        });
+        ui.add_space(8.0);
+
+        let input_id = ui.make_persistent_id("ai_prompt_input");
+        let had_focus = ui.memory(|m| m.has_focus(input_id));
+        let enter = had_focus && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+        ui.horizontal(|ui| {
+            let hint = ctx.t("Ask a question (Enter sends, Shift+Enter for a new line)");
+            let resp = ui.add(
+                egui::TextEdit::multiline(&mut self.prompt)
+                    .id(input_id)
+                    .desired_rows(2)
+                    .desired_width(ui.available_width() - 100.0)
+                    .hint_text(hint),
+            );
+            resp.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::MultilineTextInput, true, "Question")
+            });
+            let can_send = !self.is_busy() && !self.prompt.trim().is_empty();
+            let send = ui.add_enabled(
+                can_send,
+                egui::Button::new(RichText::new(ctx.t("Send")).strong().color(pal.on_accent))
+                    .fill(pal.accent),
+            );
+            if (send.clicked() || enter) && can_send {
+                ask = Some(self.prompt.clone());
+            }
+        });
+        if let Some(q) = ask {
+            if self.send(&q, ctx) {
+                self.prompt.clear();
+                ctx.status(format!("Asking {}...", self.settings.model));
+            }
+        }
+    }
+
+    fn provider_page(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
+        let pal = ctx.pal;
+        let dirty = self.settings != self.saved;
         widgets::panel(
             ui,
             &pal,
-            "Chat",
-            Some(ctx.tr(
-                "Local-only until a model is configured",
-                "Nur lokal, bis ein Modell gesetzt ist",
-            )),
+            ctx.t("Provider"),
+            Some(
+                ctx.t(
+                    "Any OpenAI-compatible endpoint. Local providers keep everything on this PC.",
+                ),
+            ),
             |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(ctx.tr("Model:", "Modell:"));
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.chat_model)
-                            .desired_width(260.0)
-                            .hint_text("e.g. gemma4:12b"),
-                    );
-                    if self.chat_model.trim().is_empty() {
-                        widgets::badge(ui, &pal, "no model selected", pal.bad);
-                    } else {
-                        widgets::badge(
-                            ui,
-                            &pal,
-                            &format!("model: {}", self.chat_model.trim()),
-                            pal.good,
-                        );
-                    }
-                });
-                ui.add_space(6.0);
-                egui::Frame::new()
-                    .fill(ui.visuals().code_bg_color)
-                    .corner_radius(egui::CornerRadius::same(8))
-                    .inner_margin(egui::Margin::same(10))
+                egui::Grid::new("ai_provider_grid")
+                    .num_columns(2)
+                    .spacing([14.0, 10.0])
                     .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.set_min_height(180.0);
-                        if self.chat_log.is_empty() {
-                            widgets::empty_state(
-                                ui,
-                                &pal,
-                                ctx.tr("No messages yet.", "Noch keine Nachrichten."),
-                            );
+                        let l = ui.label(ctx.t("Preset"));
+                        let mut preset = self.settings.preset;
+                        egui::ComboBox::from_id_salt("ai_preset")
+                            .selected_text(preset.label())
+                            .width(260.0)
+                            .show_ui(ui, |ui| {
+                                for p in Preset::ALL {
+                                    ui.selectable_value(&mut preset, p, p.label());
+                                }
+                            })
+                            .response
+                            .labelled_by(l.id);
+                        if preset != self.settings.preset {
+                            self.settings.apply_preset(preset);
+                            self.models.clear();
+                            self.models_note = None;
                         }
-                        for line in &self.chat_log {
-                            let col = if line.starts_with('>') {
-                                pal.accent
-                            } else {
-                                pal.text
+                        ui.end_row();
+
+                        let l = ui.label(ctx.t("Endpoint"));
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.settings.endpoint)
+                                .desired_width(360.0)
+                                .hint_text("https://host/v1"),
+                        )
+                        .labelled_by(l.id);
+                        ui.end_row();
+
+                        let l = ui.label(ctx.t("API key variable"));
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.settings.key_env)
+                                    .desired_width(220.0)
+                                    .hint_text("e.g. DEEPSEEK_API_KEY"),
+                            )
+                            .labelled_by(l.id);
+                            match self.settings.key_status(&env) {
+                                KeyStatus::NotNeeded => {
+                                    widgets::badge(ui, &pal, ctx.t("No key needed"), pal.good)
+                                }
+                                KeyStatus::Present(v) => widgets::badge(
+                                    ui,
+                                    &pal,
+                                    &format!("{v} {}", ctx.t("is set")),
+                                    pal.good,
+                                ),
+                                KeyStatus::Missing(v) => widgets::badge(
+                                    ui,
+                                    &pal,
+                                    &format!("{v} {}", ctx.t("is not set")),
+                                    pal.bad,
+                                ),
                             };
-                            ui.label(RichText::new(line).color(col));
-                        }
+                        });
+                        ui.end_row();
                     });
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    let resp = ui.add(
-                        egui::TextEdit::singleline(&mut self.chat_prompt)
-                            .desired_width(ui.available_width() - 90.0)
-                            .hint_text(ctx.tr(
-                                "Ask about invoices, expenses, or contracts...",
-                                "Frage zu Rechnungen, Ausgaben oder Verträgen...",
-                            )),
+                ui.add_space(4.0);
+                ui.label(RichText::new(ctx.t("Keys are never stored by SMBCraft: name the environment variable that holds the key, set it in Windows (System > Environment Variables), then restart the app.")).size(12.0).color(pal.muted));
+                ui.add_space(4.0);
+                if self.settings.is_local() {
+                    widgets::badge(
+                        ui,
+                        &pal,
+                        ctx.t("Local: questions and business data stay on this PC"),
+                        pal.good,
                     );
-                    let enter = resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    if widgets::primary(ui, &pal, ctx.tr("Send", "Senden")).clicked() || enter {
-                        self.send();
-                    }
-                });
+                } else {
+                    widgets::badge(
+                        ui,
+                        &pal,
+                        &format!(
+                            "{} {}",
+                            ctx.t("Cloud: questions and business data are sent to"),
+                            host_of(&self.settings.endpoint)
+                        ),
+                        pal.warn,
+                    );
+                }
             },
         );
-    }
+        ui.add_space(10.0);
 
-    fn send(&mut self) {
-        if self.chat_model.trim().is_empty() {
-            self.chat_log
-                .push("Error: no model selected. Enter a model name first.".into());
-        } else if !self.chat_prompt.trim().is_empty() {
-            let prompt = self.chat_prompt.trim().to_string();
-            self.chat_log.push(format!("> {prompt}"));
-            self.chat_log.push(
-                "Not answered here: the desktop chat has no model backend yet. Use `smbcraft-mcp mcp` for LLM tool calls over MCP."
-                    .into(),
+        widgets::panel(ui, &pal, ctx.t("Model"), None, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let l = ui.label(ctx.t("Model"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.settings.model)
+                        .desired_width(300.0)
+                        .hint_text("e.g. gemma4:12b"),
+                )
+                .labelled_by(l.id);
+                let busy = self.models_rx.is_some();
+                if ui
+                    .add_enabled(!busy, egui::Button::new(ctx.t("Load models")))
+                    .on_hover_text(
+                        "Asks the endpoint which models it offers. No business data is sent.",
+                    )
+                    .clicked()
+                {
+                    self.load_models();
+                }
+                if busy {
+                    ui.add(egui::Spinner::new());
+                }
+            });
+            match &self.models_note {
+                Some(Ok(m)) => {
+                    widgets::badge(ui, &pal, m, pal.good);
+                }
+                Some(Err(e)) => {
+                    widgets::badge(ui, &pal, e, pal.bad);
+                }
+                None => {}
+            }
+            if !self.models.is_empty() {
+                ui.add_space(6.0);
+                let current = self.settings.model.clone();
+                egui::ScrollArea::vertical()
+                    .id_salt("ai_models_list")
+                    .max_height(220.0)
+                    .show(ui, |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            for m in &self.models {
+                                let cloud = m.ends_with(":cloud") || m.ends_with("-cloud");
+                                let label = if cloud {
+                                    format!("{m} (cloud)")
+                                } else {
+                                    m.clone()
+                                };
+                                if ui.selectable_label(*m == current, label).clicked() {
+                                    self.settings.model = m.clone();
+                                }
+                            }
+                        });
+                    });
+            }
+        });
+        ui.add_space(10.0);
+
+        widgets::panel(ui, &pal, ctx.t("Behaviour"), None, |ui| {
+            ui.add(
+                egui::Slider::new(&mut self.settings.temperature, 0.0..=1.5)
+                    .text(ctx.t("Temperature (lower is more factual)")),
             );
-            self.chat_prompt.clear();
-        }
+            ui.add(
+                egui::Slider::new(&mut self.settings.max_tokens, 256..=16_384)
+                    .logarithmic(true)
+                    .text(ctx.t("Max answer tokens")),
+            );
+            ui.add(
+                egui::Slider::new(&mut self.settings.history_turns, 0..=30)
+                    .text(ctx.t("Earlier turns sent with a question")),
+            );
+            ui.checkbox(
+                &mut self.settings.ground,
+                ctx.t("Include business data with questions (role-filtered)"),
+            );
+        });
+        ui.add_space(10.0);
+
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(
+                    dirty,
+                    egui::Button::new(RichText::new(ctx.t("Save")).strong().color(pal.on_accent))
+                        .fill(pal.accent),
+                )
+                .clicked()
+            {
+                self.save();
+            }
+            if ui
+                .add_enabled(dirty, egui::Button::new(ctx.t("Revert")))
+                .clicked()
+            {
+                self.settings = self.saved.clone();
+            }
+            if dirty {
+                widgets::badge(
+                    ui,
+                    &pal,
+                    ctx.t("Unsaved changes (already used for new questions)"),
+                    pal.warn,
+                );
+            }
+            match &self.save_note {
+                Some(Ok(m)) if !dirty => {
+                    widgets::badge(ui, &pal, m, pal.good);
+                }
+                Some(Err(e)) => {
+                    widgets::badge(ui, &pal, e, pal.bad);
+                }
+                _ => {}
+            }
+        });
     }
 
     fn help(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
@@ -133,6 +657,7 @@ impl AssistantCraft {
         let tabs = [
             "Get Started",
             "Modules",
+            "AI Assistant",
             "Layouts & Skins",
             "CLI & MCP",
             "Shortcuts",
@@ -169,8 +694,21 @@ impl AssistantCraft {
                 ui.label("- GainCraft + ContractCraft: Clients, Contracts.");
                 ui.label("- AssetCraft + StockCraft: Hardware Assets, Catalog & Stock.");
                 ui.label("- TaskCraft: Task Board. WikiCraft: SOPs & Checklists.");
+                ui.label("- Assistant: Chat, AI Provider, Help.");
             }
             2 => {
+                ui.strong("Providers");
+                ui.label("Ollama and LM Studio run on this PC. DeepSeek, OpenAI, OpenRouter and Anthropic are cloud services; any other OpenAI-compatible endpoint works as Custom.");
+                ui.label("Ollama models named ...:cloud are run by Ollama's servers, so they count as cloud.");
+                ui.add_space(6.0);
+                ui.strong("Keys");
+                ui.label("SMBCraft never stores API keys. Name the environment variable that holds the key (for example DEEPSEEK_API_KEY) and restart the app after setting it.");
+                ui.add_space(6.0);
+                ui.strong("Business data");
+                ui.label("With 'Include business data' on, each question carries a summary of the records your role may view, capped per list. 'What the model sees' shows it exactly.");
+                ui.label("Settings are saved next to the database as <name>.ai.json and shared with the CLI.");
+            }
+            3 => {
                 ui.strong("Layouts (View > Layout, Ctrl+Shift+L)");
                 ui.label("- Sidebar: collapsible craft tree on the left.");
                 ui.label("- Tabs: crafts across the top, pages as a second row.");
@@ -183,11 +721,11 @@ impl AssistantCraft {
                 ui.label("Midnight, Daylight, Fjord, Sakura, Ember and High Contrast. All meet WCAG AA text contrast.");
                 ui.label("Skin, layout, language and zoom are remembered next to the database.");
             }
-            3 => {
+            4 => {
                 ui.strong("CLI read & export (smbcraft-mcp)");
                 for l in [
                     ".\\start.ps1 -Smoke",
-                    ".\\start.ps1 -Cli status | summary | cockpit | snapshots",
+                    ".\\start.ps1 -Cli status | summary | cockpit | snapshots | insights",
                     ".\\start.ps1 -Cli clients | invoices | expenses | contracts | tasks",
                     ".\\start.ps1 -Cli accounts | assets | members | wiki | products",
                     ".\\start.ps1 -Cli search wien",
@@ -196,20 +734,21 @@ impl AssistantCraft {
                     ui.monospace(l);
                 }
                 ui.add_space(6.0);
-                ui.strong("CLI write commands (SQLite-persisted)");
+                ui.strong("AI from the command line");
                 for l in [
-                    ".\\start.ps1 -Cli add-client --name \"Ada\" --company \"Analytical\"",
-                    ".\\start.ps1 -Cli add-invoice --client-id cli_tuw --title \"S2\" --amount-cents 150000",
-                    ".\\start.ps1 -Cli pay-invoice inv_2026_002",
-                    ".\\start.ps1 -Cli save-snapshot --note \"Board review\"",
+                    ".\\start.ps1 -Cli ai-settings --preset ollama --model gemma4:12b",
+                    ".\\start.ps1 -Cli ai-models",
+                    ".\\start.ps1 -Cli ask \"Which invoices are unpaid?\"",
+                    ".\\start.ps1 -Cli context",
                 ] {
                     ui.monospace(l);
                 }
                 ui.add_space(6.0);
                 ui.strong("MCP server (stdio)");
                 ui.monospace(".\\start.ps1 -Mcp");
+                ui.label("Includes smb_insights and smb_assistant_context.");
             }
-            4 => {
+            5 => {
                 ui.strong("Keyboard shortcuts");
                 for l in [
                     "Ctrl + K: command palette (Enter runs the first match)",
@@ -217,6 +756,7 @@ impl AssistantCraft {
                     "Alt + Down / Alt + Up: next / previous page",
                     "Ctrl + Shift + L: next layout",
                     "Ctrl + Shift + T: next skin",
+                    "Enter in the chat box: send (Shift + Enter: new line)",
                     "Ctrl + mouse wheel, Ctrl + Plus / Minus / 0: zoom",
                     "Tab / Shift + Tab: move focus between controls",
                 ] {
@@ -225,11 +765,65 @@ impl AssistantCraft {
             }
             _ => {
                 ui.strong("Architecture & persistence");
-                ui.label("- L1 smbcraft-core: domain model, P&L rollup, SQLite store, Command::dispatch.");
+                ui.label("- L1 smbcraft-core: domain model, insights, assistant context, SQLite store, Command::dispatch.");
+                ui.label("- smbcraft-ai: provider settings and grounded prompts over craft-ai (storytold/craft-libs).");
                 ui.label("- L2 smbcraft-mcp: clap CLI and MCP stdio server.");
                 ui.label("- L3 smbcraft-app: eframe/egui 0.37 shell; each craft is a SubApp module with its own state.");
                 ui.label("- Charts are drawn with the egui painter; no plotting dependency.");
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_are_shown_but_not_sent_back_to_the_model() {
+        let a = AssistantCraft {
+            log: vec![
+                ChatEntry {
+                    kind: EntryKind::User,
+                    text: "q1".into(),
+                },
+                ChatEntry {
+                    kind: EntryKind::Error,
+                    text: "timeout".into(),
+                },
+                ChatEntry {
+                    kind: EntryKind::User,
+                    text: "q2".into(),
+                },
+                ChatEntry {
+                    kind: EntryKind::Assistant,
+                    text: "a2".into(),
+                },
+            ],
+            ..Default::default()
+        };
+        let turns = a.turns();
+        assert_eq!(turns.len(), 3);
+        assert!(turns.iter().all(|t| t.text != "timeout"));
+    }
+
+    #[test]
+    fn a_second_question_waits_for_the_first() {
+        let ctx = SmbContext::new(smbcraft_core::SmbEngine::new_with_demo());
+        let mut a = AssistantCraft::default();
+        // Unreachable endpoint: the worker fails, but only after send() returns.
+        a.settings.endpoint = "http://127.0.0.1:9/v1".into();
+        a.settings.model = "m".into();
+        assert!(a.send("first", &ctx));
+        assert!(!a.send("second", &ctx));
+        assert!(!a.send("   ", &ctx));
+        assert_eq!(a.log.len(), 1);
+        assert!(a.is_busy());
+    }
+
+    #[test]
+    fn cloud_host_is_named_for_the_privacy_note() {
+        assert_eq!(host_of("https://api.deepseek.com/v1"), "api.deepseek.com");
+        assert_eq!(host_of("http://localhost:11434/v1"), "localhost:11434");
     }
 }

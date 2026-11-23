@@ -1,0 +1,238 @@
+# Deutsch (de) interface catalog for SMBCraft.
+# Columns, separated by a TAB:  context <TAB> English source text <TAB> translation
+#   context  usually empty. `@plural`, `@id` and `@msg` mean something to the apps; any other
+#            word is a label that tells apart two meanings of the same English.
+#   escapes  \n  \t  \\  inside a column. `{name}` placeholders must appear in both columns (in any
+#            order), and a trailing "..." in one needs one in the other.
+#   Lines starting with # and blank lines are ignored. A missing entry shows in English.
+#
+# Pre-cutover app catalog (craft-i18n docs/integration.md): kept here until it is synced into
+# storytold/craft-i18n as locales/de/smbcraft.tsv.
+#
+# Clean room: every entry was written from the plain meaning of the English text in ordinary
+# business and computing vocabulary. No other product's localisation, string table or translated
+# UI was consulted or copied; add entries the same way.
+
+	+ Log Expense	+ Ausgabe erfassen
+	+ New Invoice	+ Neue Rechnung
+	Access role	Zugriffsrolle
+	Account name	Kontoname
+	Accounts	Konten
+	Active Contracts	Aktive Verträge
+	active team members	aktive Teammitglieder
+	Add a client first (GainCraft > Clients).	Zuerst einen Kunden anlegen (GainCraft > Kunden).
+	Add a client first.	Zuerst einen Kunden anlegen.
+	Add account	Konto anlegen
+	Add Account	Konto anlegen
+	Add Asset	Anlage hinzufügen
+	Add client	Kunde anlegen
+	Add Client	Kunde anlegen
+	Add Contract	Vertrag anlegen
+	Add SKU	Artikel anlegen
+	Add SOP	SOP anlegen
+	Add Task	Hinzufügen
+	Aging	Fälligkeit
+	AI Provider	KI-Anbieter
+	AI settings	KI-Einstellungen
+	All clear	Alles im grünen Bereich
+	All expenses	Alle Ausgaben
+	All invoices	Alle Rechnungen
+	Allocation	Verteilung
+	Any OpenAI-compatible endpoint. Local providers keep everything on this PC.	Jeder OpenAI-kompatible Endpunkt. Lokale Anbieter behalten alles auf diesem PC.
+	API key variable	API-Schlüssel-Variable
+	Ask a question (Enter sends, Shift+Enter for a new line)	Frage stellen (Enter sendet, Umschalt+Enter neue Zeile)
+	Ask about invoices, cash, contracts, stock or the team. Try:	Fragen zu Rechnungen, Liquidität, Verträgen, Lager oder Team. Zum Beispiel:
+	asset base	Anlagebestand
+	Asset name	Bezeichnung
+	Asset register	Anlagenverzeichnis
+	Asset Value	Anlagewert
+	Assigned hardware	Zugewiesene Hardware
+	Assistant	Assistent
+	Attention needed	Handlungsbedarf
+	Balances	Salden
+	Bank Accounts	Bankkonten
+	Bank Cash	Bankguthaben
+	Behaviour	Verhalten
+	Board briefing	Vorstandsbriefing
+	Body / steps, one per line	Inhalt / Schritte, je Zeile einer
+	Burn	Verbrauch
+	Business data is not sent.	Es werden keine Geschäftsdaten gesendet.
+	By category	Nach Kategorie
+	By client	Nach Kunde
+	Cash	Liquidität
+	Cash by account	Liquidität nach Konto
+	Cash flow, last 6 months	Cashflow, letzte 6 Monate
+	Cash Reserves	Liquiditätsreserve
+	Cash vs. burn	Liquidität vs. Verbrauch
+	Catalog	Katalog
+	Catalog & Stock	Katalog & Lager
+	Category	Kategorie
+	Choose a model first	Zuerst ein Modell wählen
+	Choose...	Auswählen...
+	Clear chat	Chat leeren
+	Client	Kunde
+	Clients	Kunden
+	clients	Kunden
+	Cloud: questions and business data are sent to	Cloud: Fragen und Daten gehen an
+	Cloud: questions go to	Cloud: Fragen gehen an
+	Company	Firma
+	Computed from receivables, tasks and cash	Berechnet aus Forderungen, Aufgaben und Liquidität
+	Contact name	Ansprechperson
+	Contract title	Vertragstitel
+	contract value	Vertragswert
+	Contracts	Verträge
+	Copy	Kopieren
+	Copy Briefing	Briefing kopieren
+	Copy Invoices CSV	Rechnungen als CSV kopieren
+	Copy Launch Cmd	Startbefehl kopieren
+	Cover at current burn	Reichweite
+	Create Invoice	Rechnung erstellen
+	Creates the member, assigns access and hardware, and adds onboarding tasks	Legt Mitglied an, vergibt Zugriff und Hardware und erstellt Onboarding-Aufgaben
+	Deductible	Absetzbar
+	Deductibles & Categories	Absetzbar & Kategorien
+	Delivery & people	Umsetzung & Team
+	Department	Abteilung
+	Directory	Verzeichnis
+	done	erledigt
+	Due	Fällig
+	Earlier turns sent with a question	Mitgesendete frühere Beiträge
+	Employee card	Mitarbeiterkarte
+	Employee Card	Mitarbeiterkarte
+	Employee notes...	Notizen...
+	Endpoint	Endpunkt
+	Error	Fehler
+	Executive risk radar	Risiko-Radar
+	Expense count	Anzahl Ausgaben
+	Expenses	Ausgaben
+	Expenses by category	Ausgaben nach Kategorie
+	Filter this page...	Diese Seite filtern...
+	From executive snapshots	Aus Snapshots
+	Full name	Name
+	Hardware Assets	Anlagen
+	HelmCraft (CEO)	HelmCraft (Führung)
+	Help	Hilfe
+	High priority	Hohe Priorität
+	in the bank	auf der Bank
+	Include business data	Geschäftsdaten mitsenden
+	Include business data with questions (role-filtered)	Geschäftsdaten mitsenden (nach Rolle gefiltert)
+	Institution	Bank
+	Invoice title	Rechnungstitel
+	Invoiced plus active contracts	Fakturiert plus aktive Verträge
+	Invoices	Rechnungen
+	Invoices by due month, expenses by date	Rechnungen nach Fälligkeit, Ausgaben nach Datum
+	is not set	fehlt
+	is set	ist gesetzt
+	Job title	Position
+	Keys are never stored by SMBCraft: name the environment variable that holds the key, set it in Windows (System > Environment Variables), then restart the app.	Schlüssel werden nie gespeichert: Namen der Umgebungsvariable angeben, sie in Windows setzen und die App neu starten.
+	Linked tasks	Verknüpfte Aufgaben
+	Load models	Modelle laden
+	Local-first backoffice	Lokale KMU-Schaltzentrale
+	Local: nothing leaves this PC	Lokal: nichts verlässt diesen PC
+	Local: questions and business data stay on this PC	Lokal: Fragen und Daten bleiben auf diesem PC
+	Log expense	Ausgabe erfassen
+	Log Expense	Erfassen
+	Low	Niedrig
+	Max answer tokens	Max. Antwort-Token
+	Medium	Mittel
+	Model	Modell
+	Monthly Burn	Monatlicher Verbrauch
+	Monthly spend	Monatliche Ausgaben
+	months	Monate
+	Net Cashflow	Netto-Cashflow
+	Net cashflow	Netto-Cashflow
+	New contract	Neuer Vertrag
+	New invoice	Neue Rechnung
+	New SOP	Neue SOP
+	New task	Neue Aufgabe
+	No burn recorded	Kein Verbrauch erfasst
+	No expenses match.	Keine passenden Ausgaben.
+	No hardware assigned yet.	Noch keine Hardware zugewiesen.
+	No invoices match.	Keine passenden Rechnungen.
+	No key needed	Kein Schlüssel nötig
+	No linked tasks.	Keine verknüpften Aufgaben.
+	no model selected	kein Modell gewählt
+	No open executive risks detected.	Keine offenen Risiken erkannt.
+	No snapshots saved yet.	Noch keine Snapshots gespeichert.
+	No SOPs match.	Keine passenden SOPs.
+	No team member selected.	Kein Teammitglied gewählt.
+	Not deductible	Nicht absetzbar
+	not set	fehlt
+	Notes	Notizen
+	Nothing outstanding.	Nichts offen.
+	Onboard Employee	Mitarbeiter anlegen
+	Onboard new employee	Neuen Mitarbeiter anlegen
+	onboarding	Onboarding
+	Onboarding checklist	Onboarding-Checkliste
+	Open AI settings	KI-Einstellungen öffnen
+	Open CEO Cockpit	CEO-Cockpit öffnen
+	Open items	Offene Posten
+	Open Risks	Offene Risiken
+	Open Tasks	Offene Aufgaben
+	Optional CEO note for snapshot...	Optionale Notiz zum Snapshot...
+	Outstanding	Offen
+	Overdue	Überfällig
+	Overview	Übersicht
+	Paid	Bezahlt
+	Paid Revenue	Bezahlter Umsatz
+	Paid to date	Bisher bezahlt
+	Paid vs. open	Bezahlt vs. offen
+	Pick a provider and load its models in AI settings.	In den KI-Einstellungen Anbieter wählen und Modelle laden.
+	Portfolio by status	Portfolio nach Status
+	Preset	Vorlage
+	Priority	Priorität
+	Product name	Produktname
+	Progress	Fortschritt
+	Project	Projekt
+	Provider	Anbieter
+	Quick actions	Schnellaktionen
+	Rate (EUR/h)	Satz (EUR/h)
+	Receivables	Forderungen
+	Receivables aging	Forderungsalter
+	Red marks items at or below the reorder level	Rot = am oder unter dem Mindestbestand
+	Register asset	Anlage erfassen
+	Reserve trend	Verlauf
+	Revert	Verwerfen
+	Right pane:	Rechte Ansicht:
+	Risk	Risiko
+	Risk Radar	Risiko-Radar
+	role	Rolle
+	Save	Speichern
+	Save Executive Snapshot	Snapshot speichern
+	Save Notes	Notizen speichern
+	Saved snapshots and the live position	Gespeicherte Snapshots und aktueller Stand
+	Select a row to open the employee card	Zeile wählen, um die Karte zu öffnen
+	Select a team member to view their card.	Teammitglied wählen, um die Karte zu sehen.
+	Send	Senden
+	Share of cash per account	Anteil je Konto
+	Show completed	Erledigte anzeigen
+	since	seit
+	SKUs in catalog	Artikel im Katalog
+	Snapshot history	Snapshot-Verlauf
+	SOP title	Titel
+	SOPs & Checklists	SOPs & Checklisten
+	Spending mix	Ausgabenmix
+	spent	ausgegeben
+	Stock levels	Lagerstand
+	Stock value	Lagerwert
+	Swap	Tauschen
+	Task Board	Aufgabenboard
+	Task title	Titel
+	tasks done	erledigt
+	Tax treatment	Steuerliche Behandlung
+	Team directory	Teamverzeichnis
+	Team member	Teammitglied
+	Temperature (lower is more factual)	Temperatur (niedriger = sachlicher)
+	Thinking with	Denkt mit
+	total	gesamt
+	Total cash	Liquidität gesamt
+	Total Expenses	Ausgaben gesamt
+	Treasury & Runway	Liquidität & Runway
+	Treasury Cash	Liquidität
+	Unpaid invoices by days past due	Offene Rechnungen nach Verzug
+	Unsaved changes (already used for new questions)	Ungespeichert (gilt schon für neue Fragen)
+	Value by category	Wert nach Kategorie
+	Value per client	Wert je Kunde
+	Vendor	Lieferant
+	What the model sees	Was das Modell sieht
+	You	Sie
+	Your role cannot open this page.	Ihre Rolle darf diese Seite nicht öffnen.

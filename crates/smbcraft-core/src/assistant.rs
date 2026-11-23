@@ -1,0 +1,243 @@
+//! Plain-text business context for the assistant (`Command::AssistantContext`).
+//!
+//! Only sections the active role may view are included, so asking a model a
+//! question as Stockroom never sends invoices or salaries anywhere. Lists are
+//! capped so the context stays a predictable size.
+
+use crate::auth::Permission;
+use crate::insights::client_name;
+use crate::model::format_eur;
+use crate::SmbEngine;
+use std::fmt::Write as _;
+
+/// Rows per list section.
+pub const MAX_ROWS: usize = 40;
+
+/// Build the context block for the active role.
+pub fn context(engine: &SmbEngine) -> String {
+    let role = engine.role();
+    let ws = &engine.ws;
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "Business: {}. Viewer role: {}. Amounts are in EUR.",
+        ws.title,
+        role.label()
+    );
+
+    if role.has(Permission::ViewDashboard) {
+        let s = engine.compute_summary();
+        let _ = writeln!(
+            out,
+            "\n## Summary\nPaid revenue {} | Outstanding {} | Expenses {} (deductible {}) | Net cashflow {} | Active contracts {} | Bank cash {} | Asset value {} | Clients {} | Open tasks {} | Active team {}",
+            format_eur(s.paid_revenue_cents),
+            format_eur(s.outstanding_cents),
+            format_eur(s.total_expenses_cents),
+            format_eur(s.deductible_expenses_cents),
+            format_eur(s.net_cashflow_cents),
+            format_eur(s.active_contract_value_cents),
+            format_eur(s.total_cash_cents),
+            format_eur(s.total_asset_value_cents),
+            s.client_count,
+            s.open_task_count,
+            s.active_member_count,
+        );
+    }
+    if role.has(Permission::ViewCockpit) {
+        let c = engine.compute_cockpit();
+        let _ = writeln!(out, "\n## Executive briefing");
+        let _ = writeln!(out, "{}", c["briefing"].as_str().unwrap_or(""));
+        if let Some(risks) = c["risks"].as_array() {
+            for r in risks.iter().filter_map(|r| r.as_str()) {
+                let _ = writeln!(out, "- Risk: {r}");
+            }
+        }
+    }
+    if role.has(Permission::ViewClients) {
+        section(&mut out, "Clients", ws.clients.len());
+        for c in ws.clients.iter().take(MAX_ROWS) {
+            let _ = writeln!(out, "- {} | {} | {} | {}", c.id, c.name, c.company, c.email);
+        }
+    }
+    if role.has(Permission::ViewInvoices) {
+        section(&mut out, "Invoices", ws.invoices.len());
+        for i in ws.invoices.iter().take(MAX_ROWS) {
+            let _ = writeln!(
+                out,
+                "- {} | {} | client {} | {} | {} | due {}",
+                i.id,
+                i.title,
+                client_name(ws, &i.client_id),
+                format_eur(i.amount_cents),
+                i.status.label(),
+                i.due_date
+            );
+        }
+    }
+    if role.has(Permission::ViewExpenses) {
+        section(&mut out, "Expenses", ws.expenses.len());
+        for e in ws.expenses.iter().take(MAX_ROWS) {
+            let _ = writeln!(
+                out,
+                "- {} | {} | {} | {} | {} | {}",
+                e.id,
+                e.date,
+                e.vendor,
+                e.category,
+                format_eur(e.amount_cents),
+                if e.deductible {
+                    "deductible"
+                } else {
+                    "not deductible"
+                }
+            );
+        }
+    }
+    if role.has(Permission::ViewContracts) {
+        section(&mut out, "Contracts", ws.contracts.len());
+        for k in ws.contracts.iter().take(MAX_ROWS) {
+            let _ = writeln!(
+                out,
+                "- {} | {} | client {} | {} | {} | renews {}",
+                k.id,
+                k.title,
+                client_name(ws, &k.client_id),
+                format_eur(k.value_cents),
+                k.status.label(),
+                k.renewal_date
+            );
+        }
+    }
+    if role.has(Permission::ViewAccounts) {
+        section(&mut out, "Bank accounts", ws.accounts.len());
+        for a in ws.accounts.iter().take(MAX_ROWS) {
+            let _ = writeln!(
+                out,
+                "- {} | {} | {} | {}",
+                a.id,
+                a.name,
+                a.institution,
+                format_eur(a.balance_cents)
+            );
+        }
+    }
+    if role.has(Permission::ViewTasks) {
+        section(&mut out, "Tasks", ws.tasks.len());
+        for t in ws.tasks.iter().take(MAX_ROWS) {
+            let _ = writeln!(
+                out,
+                "- {} | {} | {} | {} | {}",
+                t.id,
+                t.title,
+                t.project,
+                t.priority.label(),
+                if t.done { "done" } else { "open" }
+            );
+        }
+    }
+    if role.has(Permission::ViewTeam) {
+        section(&mut out, "Team", ws.members.len());
+        for m in ws.members.iter().take(MAX_ROWS) {
+            let done = m.onboarding_steps.iter().filter(|s| s.done).count();
+            let _ = writeln!(
+                out,
+                "- {} | {} | {} | {} | onboarding {}/{} | {}",
+                m.id,
+                m.name,
+                m.role,
+                m.department,
+                done,
+                m.onboarding_steps.len(),
+                if m.active { "active" } else { "inactive" }
+            );
+        }
+    }
+    if role.has(Permission::ViewAssets) {
+        section(&mut out, "Assets", ws.assets.len());
+        for a in ws.assets.iter().take(MAX_ROWS) {
+            let _ = writeln!(
+                out,
+                "- {} | {} | {} | {} | assigned to {}",
+                a.id,
+                a.name,
+                a.category,
+                format_eur(a.value_cents),
+                if a.assigned_to.trim().is_empty() {
+                    "nobody"
+                } else {
+                    &a.assigned_to
+                }
+            );
+        }
+    }
+    if role.has(Permission::ViewCatalog) {
+        section(&mut out, "Catalog", ws.products.len());
+        for p in ws.products.iter().take(MAX_ROWS) {
+            let _ = writeln!(
+                out,
+                "- {} | {} | {} | stock {}",
+                p.sku,
+                p.name,
+                format_eur(p.unit_price_cents),
+                p.stock_qty
+            );
+        }
+    }
+    if role.has(Permission::ViewWiki) {
+        section(&mut out, "SOPs", ws.wiki_pages.len());
+        for w in ws.wiki_pages.iter().take(MAX_ROWS) {
+            let _ = writeln!(out, "- {} ({})", w.title, w.category);
+        }
+    }
+    out
+}
+
+fn section(out: &mut String, title: &str, total: usize) {
+    if total > MAX_ROWS {
+        let _ = writeln!(out, "\n## {title} (first {MAX_ROWS} of {total})");
+    } else {
+        let _ = writeln!(out, "\n## {title} ({total})");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::Role;
+
+    #[test]
+    fn context_only_contains_sections_the_role_may_view() {
+        let mut engine = SmbEngine::new_with_demo();
+        let ceo = context(&engine);
+        assert!(ceo.contains("## Invoices") && ceo.contains("## Summary"));
+
+        engine.set_role(Role::Stockroom);
+        let stock = context(&engine);
+        for hidden in [
+            "## Invoices",
+            "## Summary",
+            "## Bank accounts",
+            "## Executive briefing",
+            "## Team",
+        ] {
+            assert!(!stock.contains(hidden), "stockroom context leaks {hidden}");
+        }
+        assert!(stock.contains("## Catalog"));
+        assert!(stock.len() < ceo.len());
+    }
+
+    #[test]
+    fn long_lists_are_capped() {
+        let mut engine = SmbEngine::new_with_demo();
+        let base = engine.ws.tasks[0].clone();
+        for i in 0..(MAX_ROWS + 25) {
+            let mut t = base.clone();
+            t.id = format!("t_cap_{i}");
+            engine.ws.tasks.push(t);
+        }
+        let ctx = context(&engine);
+        let listed = ctx.lines().filter(|l| l.starts_with("- t_cap_")).count();
+        assert!(listed <= MAX_ROWS);
+        assert!(ctx.contains(&format!("first {MAX_ROWS} of")));
+    }
+}

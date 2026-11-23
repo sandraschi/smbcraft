@@ -10,8 +10,8 @@ use smbcraft_core::model::format_eur;
 use smbcraft_core::Command;
 
 const PAGES: &[SubPage] = &[
-    sp(Page::Assets, 0, "Hardware Assets", "Anlagen"),
-    sp(Page::Catalog, 0, "Catalog & Stock", "Katalog & Lager"),
+    sp(Page::Assets, 0, "Hardware Assets"),
+    sp(Page::Catalog, 0, "Catalog & Stock"),
 ];
 
 /// Stock at or below this is flagged.
@@ -66,110 +66,81 @@ impl SubApp for AssetCraft {
 impl AssetCraft {
     fn hardware(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
         let pal = ctx.pal;
-        widgets::panel(
-            ui,
-            &pal,
-            ctx.tr("Register asset", "Anlage erfassen"),
-            None,
-            |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.asset_name)
-                            .hint_text(ctx.tr("Asset name", "Bezeichnung")),
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.asset_cat)
-                            .hint_text(ctx.tr("Category", "Kategorie")),
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.asset_eur)
-                            .desired_width(90.0)
-                            .hint_text("EUR"),
-                    );
-                    if widgets::primary(ui, &pal, ctx.tr("Add Asset", "Anlage hinzufügen"))
-                        .clicked()
-                    {
-                        let cmd = Command::AddAsset {
-                            id: None,
-                            name: self.asset_name.clone(),
-                            category: Some(self.asset_cat.clone()),
-                            serial: None,
-                            value_cents: parse_eur_cents(&self.asset_eur).unwrap_or(0),
-                            assigned_to: None,
-                        };
-                        if ctx.run_ok(cmd, "Added asset and saved to DB.") {
-                            self.asset_name.clear();
-                        }
+        widgets::panel(ui, &pal, ctx.t("Register asset"), None, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.asset_name).hint_text(ctx.t("Asset name")),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.asset_cat).hint_text(ctx.t("Category")),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.asset_eur)
+                        .desired_width(90.0)
+                        .hint_text("EUR"),
+                );
+                if widgets::primary(ui, &pal, ctx.t("Add Asset")).clicked() {
+                    let cmd = Command::AddAsset {
+                        id: None,
+                        name: self.asset_name.clone(),
+                        category: Some(self.asset_cat.clone()),
+                        serial: None,
+                        value_cents: parse_eur_cents(&self.asset_eur).unwrap_or(0),
+                        assigned_to: None,
+                    };
+                    if ctx.run_ok(cmd, "Added asset and saved to DB.") {
+                        self.asset_name.clear();
                     }
-                });
-            },
-        );
+                }
+            });
+        });
         ui.add_space(10.0);
         let mut del: Option<String> = None;
         let q = ctx.search_query.clone();
         widgets::two_up(
             ui,
             |ui| {
-                widgets::panel(
-                    ui,
-                    &pal,
-                    ctx.tr("Asset register", "Anlagenverzeichnis"),
-                    None,
-                    |ui| {
-                        egui::Grid::new("assets_grid")
-                            .striped(true)
-                            .min_col_width(90.0)
-                            .show(ui, |ui| {
-                                for h in ["ID", "Name", "Category", "Value", "Assigned", "Action"] {
-                                    widgets::th(ui, &pal, h);
+                widgets::panel(ui, &pal, ctx.t("Asset register"), None, |ui| {
+                    egui::Grid::new("assets_grid")
+                        .striped(true)
+                        .min_col_width(90.0)
+                        .show(ui, |ui| {
+                            for h in ["ID", "Name", "Category", "Value", "Assigned", "Action"] {
+                                widgets::th(ui, &pal, h);
+                            }
+                            ui.end_row();
+                            for a in ctx.engine.ws.assets.iter().filter(|a| {
+                                widgets::matches(
+                                    &q,
+                                    &[&a.name, &a.category, &a.assigned_to, &a.serial],
+                                )
+                            }) {
+                                ui.monospace(&a.id);
+                                ui.label(&a.name);
+                                ui.label(&a.category);
+                                ui.label(format_eur(a.value_cents));
+                                if a.assigned_to.trim().is_empty() {
+                                    widgets::badge(ui, &pal, "Unassigned", pal.muted);
+                                } else {
+                                    widgets::badge(ui, &pal, &a.assigned_to, pal.info);
+                                }
+                                if ui.button("Delete").clicked() {
+                                    del = Some(a.id.clone());
                                 }
                                 ui.end_row();
-                                for a in ctx.engine.ws.assets.iter().filter(|a| {
-                                    widgets::matches(
-                                        &q,
-                                        &[&a.name, &a.category, &a.assigned_to, &a.serial],
-                                    )
-                                }) {
-                                    ui.monospace(&a.id);
-                                    ui.label(&a.name);
-                                    ui.label(&a.category);
-                                    ui.label(format_eur(a.value_cents));
-                                    if a.assigned_to.trim().is_empty() {
-                                        widgets::badge(ui, &pal, "Unassigned", pal.muted);
-                                    } else {
-                                        widgets::badge(ui, &pal, &a.assigned_to, pal.info);
-                                    }
-                                    if ui.button("Delete").clicked() {
-                                        del = Some(a.id.clone());
-                                    }
-                                    ui.end_row();
-                                }
-                            });
-                    },
-                );
+                            }
+                        });
+                });
             },
             |ui| {
-                widgets::panel(
-                    ui,
-                    &pal,
-                    ctx.tr("Value by category", "Wert nach Kategorie"),
-                    None,
-                    |ui| {
-                        let items: Vec<_> = insights::assets_by_category(&ctx.engine.ws)
-                            .into_iter()
-                            .enumerate()
-                            .map(|(i, (l, v))| (l, euros(v), pal.series(i)))
-                            .collect();
-                        charts::donut(
-                            ui,
-                            &pal,
-                            &items,
-                            190.0,
-                            ctx.tr("asset base", "Anlagebestand"),
-                            &eur_short,
-                        );
-                    },
-                );
+                widgets::panel(ui, &pal, ctx.t("Value by category"), None, |ui| {
+                    let items: Vec<_> = insights::assets_by_category(&ctx.engine.ws)
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (l, v))| (l, euros(v), pal.series(i)))
+                        .collect();
+                    charts::donut(ui, &pal, &items, 190.0, ctx.t("asset base"), &eur_short);
+                });
             },
         );
         if let Some(id) = del {
@@ -179,7 +150,7 @@ impl AssetCraft {
 
     fn catalog(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
         let pal = ctx.pal;
-        widgets::panel(ui, &pal, ctx.tr("Add SKU", "Artikel anlegen"), None, |ui| {
+        widgets::panel(ui, &pal, ctx.t("Add SKU"), None, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.sku)
@@ -188,7 +159,7 @@ impl AssetCraft {
                 );
                 ui.add(
                     egui::TextEdit::singleline(&mut self.prod_name)
-                        .hint_text(ctx.tr("Product name", "Produktname")),
+                        .hint_text(ctx.t("Product name")),
                 );
                 ui.add(
                     egui::TextEdit::singleline(&mut self.prod_eur)
@@ -200,7 +171,7 @@ impl AssetCraft {
                         .desired_width(50.0)
                         .hint_text("Qty"),
                 );
-                if widgets::primary(ui, &pal, ctx.tr("Add SKU", "Artikel anlegen")).clicked() {
+                if widgets::primary(ui, &pal, ctx.t("Add SKU")).clicked() {
                     let cmd = Command::AddProduct {
                         id: None,
                         sku: self.sku.clone(),
@@ -221,7 +192,7 @@ impl AssetCraft {
         widgets::two_up(
             ui,
             |ui| {
-                widgets::panel(ui, &pal, ctx.tr("Catalog", "Katalog"), None, |ui| {
+                widgets::panel(ui, &pal, ctx.t("Catalog"), None, |ui| {
                     egui::Grid::new("catalog_grid")
                         .striped(true)
                         .min_col_width(80.0)
@@ -267,11 +238,8 @@ impl AssetCraft {
                 widgets::panel(
                     ui,
                     &pal,
-                    ctx.tr("Stock levels", "Lagerstand"),
-                    Some(ctx.tr(
-                        "Red marks items at or below the reorder level",
-                        "Rot = am oder unter dem Mindestbestand",
-                    )),
+                    ctx.t("Stock levels"),
+                    Some(ctx.t("Red marks items at or below the reorder level")),
                     |ui| {
                         let items: Vec<_> = ctx
                             .engine
@@ -296,11 +264,7 @@ impl AssetCraft {
                             .iter()
                             .map(|p| p.unit_price_cents * p.stock_qty.max(0))
                             .sum();
-                        ui.label(format!(
-                            "{}: {}",
-                            ctx.tr("Stock value", "Lagerwert"),
-                            format_eur(value)
-                        ));
+                        ui.label(format!("{}: {}", ctx.t("Stock value"), format_eur(value)));
                     },
                 );
             },

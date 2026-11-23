@@ -10,8 +10,8 @@ use smbcraft_core::model::{format_eur, ContractStatus};
 use smbcraft_core::Command;
 
 const PAGES: &[SubPage] = &[
-    sp(Page::Clients, 0, "Clients", "Kunden"),
-    sp(Page::Contracts, 0, "Contracts", "Verträge"),
+    sp(Page::Clients, 0, "Clients"),
+    sp(Page::Contracts, 0, "Contracts"),
 ];
 
 pub struct GainCraft {
@@ -61,46 +61,40 @@ impl SubApp for GainCraft {
 impl GainCraft {
     fn clients(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
         let pal = ctx.pal;
-        widgets::panel(
-            ui,
-            &pal,
-            ctx.tr("Add client", "Kunde anlegen"),
-            None,
-            |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.client_name)
-                            .hint_text(ctx.tr("Contact name", "Ansprechperson")),
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.client_company)
-                            .hint_text(ctx.tr("Company", "Firma")),
-                    );
-                    ui.add(egui::TextEdit::singleline(&mut self.client_email).hint_text("Email"));
-                    if widgets::primary(ui, &pal, ctx.tr("Add Client", "Kunde anlegen")).clicked() {
-                        let cmd = Command::AddClient {
-                            id: None,
-                            name: self.client_name.clone(),
-                            company: Some(self.client_company.clone()),
-                            email: Some(self.client_email.clone()),
-                            notes: None,
-                        };
-                        if ctx.run_ok(cmd, "Added client and saved to DB.") {
-                            self.client_name.clear();
-                            self.client_company.clear();
-                            self.client_email.clear();
-                        }
+        widgets::panel(ui, &pal, ctx.t("Add client"), None, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.client_name)
+                        .hint_text(ctx.t("Contact name")),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.client_company)
+                        .hint_text(ctx.t("Company")),
+                );
+                ui.add(egui::TextEdit::singleline(&mut self.client_email).hint_text("Email"));
+                if widgets::primary(ui, &pal, ctx.t("Add Client")).clicked() {
+                    let cmd = Command::AddClient {
+                        id: None,
+                        name: self.client_name.clone(),
+                        company: Some(self.client_company.clone()),
+                        email: Some(self.client_email.clone()),
+                        notes: None,
+                    };
+                    if ctx.run_ok(cmd, "Added client and saved to DB.") {
+                        self.client_name.clear();
+                        self.client_company.clear();
+                        self.client_email.clear();
                     }
-                });
-            },
-        );
+                }
+            });
+        });
         ui.add_space(10.0);
         let q = ctx.search_query.clone();
         let rev = insights::client_revenue(&ctx.engine.ws);
         widgets::two_up(
             ui,
             |ui| {
-                widgets::panel(ui, &pal, ctx.tr("Clients", "Kunden"), None, |ui| {
+                widgets::panel(ui, &pal, ctx.t("Clients"), None, |ui| {
                     egui::Grid::new("clients_grid")
                         .striped(true)
                         .min_col_width(100.0)
@@ -125,11 +119,8 @@ impl GainCraft {
                 widgets::panel(
                     ui,
                     &pal,
-                    ctx.tr("Value per client", "Wert je Kunde"),
-                    Some(ctx.tr(
-                        "Invoiced plus active contracts",
-                        "Fakturiert plus aktive Verträge",
-                    )),
+                    ctx.t("Value per client"),
+                    Some(ctx.t("Invoiced plus active contracts")),
                     |ui| {
                         let items: Vec<_> = rev
                             .iter()
@@ -145,71 +136,58 @@ impl GainCraft {
 
     fn contracts(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
         let pal = ctx.pal;
-        widgets::panel(
-            ui,
-            &pal,
-            ctx.tr("New contract", "Neuer Vertrag"),
-            None,
-            |ui| {
-                if ctx.engine.ws.clients.is_empty() {
-                    widgets::empty_state(
-                        ui,
-                        &pal,
-                        ctx.tr("Add a client first.", "Zuerst einen Kunden anlegen."),
-                    );
-                    return;
-                }
-                if self.ctr_client_idx >= ctx.engine.ws.clients.len() {
-                    self.ctr_client_idx = 0;
-                }
-                ui.horizontal_wrapped(|ui| {
-                    egui::ComboBox::from_label(ctx.tr("Client", "Kunde"))
-                        .selected_text(&ctx.engine.ws.clients[self.ctr_client_idx].company)
-                        .show_ui(ui, |ui| {
-                            for (idx, c) in ctx.engine.ws.clients.iter().enumerate() {
-                                ui.selectable_value(&mut self.ctr_client_idx, idx, &c.company);
-                            }
-                        });
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.ctr_title)
-                            .hint_text(ctx.tr("Contract title", "Vertragstitel")),
-                    );
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.ctr_eur)
-                            .desired_width(90.0)
-                            .hint_text("EUR"),
-                    );
-                    if widgets::primary(ui, &pal, ctx.tr("Add Contract", "Vertrag anlegen"))
-                        .clicked()
-                    {
-                        match parse_eur_cents(&self.ctr_eur) {
-                            Some(cents) => {
-                                let client_id =
-                                    ctx.engine.ws.clients[self.ctr_client_idx].id.clone();
-                                let cmd = Command::AddContract {
-                                    id: None,
-                                    client_id,
-                                    title: self.ctr_title.clone(),
-                                    value_cents: cents,
-                                    renewal_date: None,
-                                };
-                                if ctx.run_ok(cmd, "Added contract and saved to DB.") {
-                                    self.ctr_title.clear();
-                                }
-                            }
-                            None => ctx.status("Enter a valid positive EUR amount."),
+        widgets::panel(ui, &pal, ctx.t("New contract"), None, |ui| {
+            if ctx.engine.ws.clients.is_empty() {
+                widgets::empty_state(ui, &pal, ctx.t("Add a client first."));
+                return;
+            }
+            if self.ctr_client_idx >= ctx.engine.ws.clients.len() {
+                self.ctr_client_idx = 0;
+            }
+            ui.horizontal_wrapped(|ui| {
+                egui::ComboBox::from_label(ctx.t("Client"))
+                    .selected_text(&ctx.engine.ws.clients[self.ctr_client_idx].company)
+                    .show_ui(ui, |ui| {
+                        for (idx, c) in ctx.engine.ws.clients.iter().enumerate() {
+                            ui.selectable_value(&mut self.ctr_client_idx, idx, &c.company);
                         }
+                    });
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.ctr_title)
+                        .hint_text(ctx.t("Contract title")),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.ctr_eur)
+                        .desired_width(90.0)
+                        .hint_text("EUR"),
+                );
+                if widgets::primary(ui, &pal, ctx.t("Add Contract")).clicked() {
+                    match parse_eur_cents(&self.ctr_eur) {
+                        Some(cents) => {
+                            let client_id = ctx.engine.ws.clients[self.ctr_client_idx].id.clone();
+                            let cmd = Command::AddContract {
+                                id: None,
+                                client_id,
+                                title: self.ctr_title.clone(),
+                                value_cents: cents,
+                                renewal_date: None,
+                            };
+                            if ctx.run_ok(cmd, "Added contract and saved to DB.") {
+                                self.ctr_title.clear();
+                            }
+                        }
+                        None => ctx.status("Enter a valid positive EUR amount."),
                     }
-                });
-            },
-        );
+                }
+            });
+        });
         ui.add_space(10.0);
         let mut complete: Option<String> = None;
         let q = ctx.search_query.clone();
         widgets::two_up(
             ui,
             |ui| {
-                widgets::panel(ui, &pal, ctx.tr("Contracts", "Verträge"), None, |ui| {
+                widgets::panel(ui, &pal, ctx.t("Contracts"), None, |ui| {
                     let ws = &ctx.engine.ws;
                     egui::Grid::new("contracts_grid")
                         .striped(true)
@@ -251,27 +229,14 @@ impl GainCraft {
                 });
             },
             |ui| {
-                widgets::panel(
-                    ui,
-                    &pal,
-                    ctx.tr("Portfolio by status", "Portfolio nach Status"),
-                    None,
-                    |ui| {
-                        let items: Vec<_> = insights::contracts_by_status(&ctx.engine.ws)
-                            .into_iter()
-                            .enumerate()
-                            .map(|(i, (l, v))| (l, euros(v), pal.series(i)))
-                            .collect();
-                        charts::donut(
-                            ui,
-                            &pal,
-                            &items,
-                            190.0,
-                            ctx.tr("contract value", "Vertragswert"),
-                            &eur_short,
-                        );
-                    },
-                );
+                widgets::panel(ui, &pal, ctx.t("Portfolio by status"), None, |ui| {
+                    let items: Vec<_> = insights::contracts_by_status(&ctx.engine.ws)
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (l, v))| (l, euros(v), pal.series(i)))
+                        .collect();
+                    charts::donut(ui, &pal, &items, 190.0, ctx.t("contract value"), &eur_short);
+                });
             },
         );
         if let Some(id) = complete {

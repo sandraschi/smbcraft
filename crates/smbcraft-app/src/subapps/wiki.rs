@@ -6,7 +6,7 @@ use crate::ui::widgets;
 use eframe::egui::{self, RichText, Ui};
 use smbcraft_core::Command;
 
-const PAGES: &[SubPage] = &[sp(Page::Wiki, 0, "SOPs & Checklists", "SOPs & Checklisten")];
+const PAGES: &[SubPage] = &[sp(Page::Wiki, 0, "SOPs & Checklists")];
 
 pub struct WikiCraft {
     pub title: String,
@@ -39,28 +39,22 @@ impl SubApp for WikiCraft {
     }
     fn render(&mut self, ui: &mut Ui, _page: Page, _sub: usize, ctx: &mut SmbContext) {
         let pal = ctx.pal;
-        widgets::panel(ui, &pal, ctx.tr("New SOP", "Neue SOP"), None, |ui| {
+        widgets::panel(ui, &pal, ctx.t("New SOP"), None, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.title)
-                        .hint_text(ctx.tr("SOP title", "Titel")),
-                );
+                ui.add(egui::TextEdit::singleline(&mut self.title).hint_text(ctx.t("SOP title")));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.category)
                         .desired_width(120.0)
-                        .hint_text(ctx.tr("Category", "Kategorie")),
+                        .hint_text(ctx.t("Category")),
                 );
             });
             ui.add(
                 egui::TextEdit::multiline(&mut self.body)
                     .desired_rows(4)
                     .desired_width(f32::INFINITY)
-                    .hint_text(ctx.tr(
-                        "Body / steps, one per line",
-                        "Inhalt / Schritte, je Zeile einer",
-                    )),
+                    .hint_text(ctx.t("Body / steps, one per line")),
             );
-            if widgets::primary(ui, &pal, ctx.tr("Add SOP", "SOP anlegen")).clicked() {
+            if widgets::primary(ui, &pal, ctx.t("Add SOP")).clicked() {
                 let cmd = Command::AddWikiPage {
                     id: None,
                     title: self.title.clone(),
@@ -84,7 +78,7 @@ impl SubApp for WikiCraft {
             .filter(|w| widgets::matches(&q, &[&w.title, &w.category, &w.body]))
             .collect();
         if pages.is_empty() {
-            widgets::empty_state(ui, &pal, ctx.tr("No SOPs match.", "Keine passenden SOPs."));
+            widgets::empty_state(ui, &pal, ctx.t("No SOPs match."));
         }
         let cols = if ui.available_width() > 900.0 { 2 } else { 1 };
         ui.columns(cols, |c| {

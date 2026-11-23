@@ -81,6 +81,9 @@ impl SmbCraftApp {
         app.apply_prefs(&p);
         app.saved_prefs = Some(p);
         app.prefs_path = Some(path);
+        app.crafts
+            .assistant
+            .attach_settings(smbcraft_ai::settings_path(&db_path));
         app.ensure_allowed_page();
         cc.egui_ctx.set_zoom_factor(app.zoom);
         theme::apply(&cc.egui_ctx, &app.ctx.pal);
@@ -292,6 +295,9 @@ impl SmbCraftApp {
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let ectx = ui.ctx().clone();
         self.handle_input(&ectx);
+        if let Some(msg) = self.crafts.assistant.poll(&ectx) {
+            self.ctx.status(msg);
+        }
         if self.applied_skin != Some(self.ctx.skin) {
             theme::apply(&ectx, &self.ctx.pal);
             self.applied_skin = Some(self.ctx.skin);
@@ -590,7 +596,7 @@ impl SmbCraftApp {
     }
 
     fn search_box(&mut self, ui: &mut egui::Ui, width: f32) {
-        let hint = self.ctx.tr("Filter this page...", "Diese Seite filtern...");
+        let hint = self.ctx.t("Filter this page...");
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.ctx.search_query)
@@ -612,12 +618,9 @@ impl SmbCraftApp {
                 .color(pal.accent),
         );
         ui.label(
-            RichText::new(
-                self.ctx
-                    .tr("Local-first backoffice", "Lokale KMU-Schaltzentrale"),
-            )
-            .size(12.0)
-            .color(pal.muted),
+            RichText::new(self.ctx.t("Local-first backoffice"))
+                .size(12.0)
+                .color(pal.muted),
         );
         ui.add_space(8.0);
         self.search_box(ui, ui.available_width() - 60.0);
@@ -803,9 +806,7 @@ impl SmbCraftApp {
         let options = self.visible_subpages();
         let locale = self.ctx.locale;
         ui.horizontal(|ui| {
-            let pick = ui.label(
-                RichText::new(self.ctx.tr("Right pane:", "Rechte Ansicht:")).color(pal.muted),
-            );
+            let pick = ui.label(RichText::new(self.ctx.t("Right pane:")).color(pal.muted));
             let (c, t) = self.crafts.titles(self.split.0, self.split.1, locale);
             egui::ComboBox::from_id_salt("split_pick")
                 .selected_text(format!("{c} / {t}"))
@@ -818,7 +819,7 @@ impl SmbCraftApp {
                 })
                 .response
                 .labelled_by(pick.id);
-            if ui.button(self.ctx.tr("Swap", "Tauschen")).clicked() {
+            if ui.button(self.ctx.t("Swap")).clicked() {
                 let left = (self.page, self.subpage);
                 let (p, s) = self.split;
                 self.goto(p, s);
@@ -856,14 +857,7 @@ impl SmbCraftApp {
         let accent = pal.series(self.crafts.owner_index(page));
         widgets::page_header(ui, &pal, craft, title, accent);
         if !self.ctx.can_view(page) {
-            widgets::empty_state(
-                ui,
-                &pal,
-                self.ctx.tr(
-                    "Your role cannot open this page.",
-                    "Ihre Rolle darf diese Seite nicht öffnen.",
-                ),
-            );
+            widgets::empty_state(ui, &pal, self.ctx.t("Your role cannot open this page."));
             return;
         }
         self.crafts
@@ -1084,7 +1078,7 @@ mod tests {
         let mut app = SmbCraftApp::new_headless();
         app.ctx.locale = AppLocale::Deutsch;
         app.goto(Page::Help, 0);
-        for tab in 0..6 {
+        for tab in 0..7 {
             app.crafts.assistant.help_tab = tab;
             let mut harness = Harness::new_ui(|ui| {
                 theme::apply(ui.ctx(), &app.ctx.pal);
@@ -1178,8 +1172,15 @@ mod tests {
     #[test]
     fn headless_egui_kittest_chat_with_model_renders() {
         let mut app = SmbCraftApp::new_headless();
-        app.crafts.assistant.chat_model = "gemma4:12b".into();
-        app.crafts.assistant.chat_log.push("> status".into());
+        app.crafts.assistant.settings.model = "gemma4:12b".into();
+        app.crafts.assistant.log.push(crate::subapps::ChatEntry {
+            kind: crate::subapps::EntryKind::User,
+            text: "status".into(),
+        });
+        app.crafts.assistant.log.push(crate::subapps::ChatEntry {
+            kind: crate::subapps::EntryKind::Error,
+            text: "provider unreachable".into(),
+        });
         app.goto(Page::Chat, 0);
         render_page_once(&mut app);
     }

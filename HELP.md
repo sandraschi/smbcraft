@@ -58,3 +58,24 @@ Launch with `.\start.ps1` (or `start.bat`), or from `mcp-central-docs\starts\smb
 ## Other Crafts
 
 SMBCraft sits alongside `helmcraft` (CEO & CFO Executive Cockpit reading backoffice telemetry), `graphcraft` (knowledge-graph & brainstorming studio), `gamecraft`, `djcraft`, and `sdrcraft` in the Pure-Rust ArtCraft ecosystem.
+
+## AI Assistant
+
+Open **Assistant -> Chat** to ask questions about the business. With *Include business data* on, each question carries a summary of the records your role may view (capped per list); *What the model sees* shows it exactly.
+
+**Assistant -> AI Provider** picks the provider:
+
+- **Ollama** (`http://localhost:11434/v1`) and **LM Studio** (`http://localhost:1234/v1`) run on this PC; nothing leaves it. Ollama models named `...:cloud` run on Ollama's servers and count as cloud.
+- **DeepSeek**, **OpenAI**, **OpenRouter** and **Anthropic** are cloud services. Any other OpenAI-compatible endpoint works as **Custom**.
+- API keys are never stored. Enter the *name* of the environment variable that holds the key (for example `DEEPSEEK_API_KEY`), set it in Windows, and restart SMBCraft.
+- **Load models** asks the endpoint which models it offers; no business data is sent.
+
+Settings are saved next to the database as `<name>.ai.json` and shared with the CLI:
+
+```
+.\start.ps1 -Cli ai-settings --preset ollama --model gemma4:12b
+.\start.ps1 -Cli ai-models
+.\start.ps1 -Cli ask "Which invoices are unpaid?"
+.\start.ps1 -Cli context
+.\start.ps1 -Cli insights --months 6
+```

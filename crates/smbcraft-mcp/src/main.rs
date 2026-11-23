@@ -191,8 +191,161 @@ enum CliCommand {
         #[arg(long)]
         note: Option<String>,
     },
+    /// Dashboard insights: monthly cash flow, receivables aging, rollups
+    Insights {
+        #[arg(long, default_value_t = 6)]
+        months: u32,
+    },
+    /// Print the role-filtered business context the assistant sends to a model
+    Context,
+    /// Ask the configured AI provider a question about the business
+    Ask {
+        question: String,
+        /// Do not send business data with the question
+        #[arg(long, default_value_t = false)]
+        no_context: bool,
+    },
+    /// List the models the configured AI provider offers
+    AiModels,
+    /// Show AI provider settings, or change them when any option is given
+    AiSettings {
+        /// ollama, lmstudio, deepseek, openai, openrouter, anthropic, custom
+        #[arg(long)]
+        preset: Option<String>,
+        #[arg(long)]
+        endpoint: Option<String>,
+        #[arg(long)]
+        model: Option<String>,
+        /// Name of the environment variable that holds the API key
+        #[arg(long)]
+        key_env: Option<String>,
+        /// Send business data with questions (true/false)
+        #[arg(long)]
+        ground: Option<bool>,
+    },
     /// Run pure JSON-RPC MCP 2026-07-28 server over stdio
     Mcp,
+}
+
+fn parse_preset(raw: &str) -> Option<smbcraft_ai::Preset> {
+    use smbcraft_ai::Preset;
+    match raw
+        .trim()
+        .to_ascii_lowercase()
+        .replace(['-', '_', ' '], "")
+        .as_str()
+    {
+        "ollama" => Some(Preset::Ollama),
+        "lmstudio" => Some(Preset::LmStudio),
+        "deepseek" => Some(Preset::DeepSeek),
+        "openai" => Some(Preset::OpenAi),
+        "openrouter" => Some(Preset::OpenRouter),
+        "anthropic" | "claude" => Some(Preset::Anthropic),
+        "custom" => Some(Preset::Custom),
+        _ => None,
+    }
+}
+
+fn print_value(v: &Value, compact: bool) {
+    let text = if compact {
+        serde_json::to_string(v)
+    } else {
+        serde_json::to_string_pretty(v)
+    };
+    if let Ok(t) = text {
+        println!("{t}");
+    }
+}
+
+/// AI commands talk to a provider, not the command bus. Returns the exit code.
+fn run_ai_command(cmd: &CliCommand, engine: &SmbEngine, db_path: &Path, compact: bool) -> i32 {
+    let path = smbcraft_ai::settings_path(db_path);
+    let mut settings = smbcraft_ai::load(&path);
+    let env = |n: &str| std::env::var(n).ok();
+    let res = match cmd {
+        CliCommand::Ask {
+            question,
+            no_context,
+        } => {
+            let context = (!no_context).then(|| smbcraft_core::assistant::context(engine));
+            smbcraft_ai::ask(&settings, context.as_deref(), &[], question, &env).map(|answer| {
+                json!({
+                    "answer": answer,
+                    "model": settings.model,
+                    "endpoint": settings.endpoint,
+                    "local": settings.is_local(),
+                    "grounded": settings.ground && !no_context,
+                })
+            })
+        }
+        CliCommand::AiModels => smbcraft_ai::list_models(&settings, &env)
+            .map(|models| json!({ "endpoint": settings.endpoint, "models": models })),
+        CliCommand::AiSettings {
+            preset,
+            endpoint,
+            model,
+            key_env,
+            ground,
+        } => {
+            let changing = preset.is_some()
+                || endpoint.is_some()
+                || model.is_some()
+                || key_env.is_some()
+                || ground.is_some();
+            let mut outcome = Ok(());
+            if let Some(raw) = preset {
+                match parse_preset(raw) {
+                    Some(p) => settings.apply_preset(p),
+                    None => outcome = Err(format!("Unknown preset '{raw}'")),
+                }
+            }
+            if let Some(v) = endpoint {
+                settings.endpoint = v.clone();
+            }
+            if let Some(v) = model {
+                settings.model = v.clone();
+            }
+            if let Some(v) = key_env {
+                settings.key_env = v.clone();
+            }
+            if let Some(v) = ground {
+                settings.ground = *v;
+            }
+            outcome
+                .and_then(|()| {
+                    if changing {
+                        smbcraft_ai::save(&path, &settings)
+                    } else {
+                        Ok(())
+                    }
+                })
+                .map(|()| {
+                    let key = match settings.key_status(&env) {
+                        smbcraft_ai::KeyStatus::NotNeeded => "not needed".to_string(),
+                        smbcraft_ai::KeyStatus::Present(v) => format!("{v} is set"),
+                        smbcraft_ai::KeyStatus::Missing(v) => format!("{v} is NOT set"),
+                    };
+                    json!({
+                        "settings": settings,
+                        "settings_file": path.display().to_string(),
+                        "api_key": key,
+                        "local": settings.is_local(),
+                        "saved": changing,
+                    })
+                })
+        }
+        _ => Err("not an AI command".to_string()),
+    };
+    match res {
+        Ok(data) => {
+            print_value(&json!({ "ok": true, "data": data }), compact);
+            0
+        }
+        Err(error) => {
+            print_value(&json!({ "ok": false, "error": error }), compact);
+            1
+        }
+    }
 }
 
 fn mcp_tools_list() -> Value {
@@ -412,6 +565,19 @@ fn mcp_tools_list() -> Value {
                 "inputSchema": { "type": "object", "properties": {} }
             },
             {
+                "name": "smb_insights",
+                "description": "Dashboard insights: monthly cash flow (paid, due, expenses), receivables aging, expense/asset/contract rollups, value per client, cash trend and task/onboarding completion.",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": { "months": { "type": "integer", "minimum": 1, "maximum": 120 } }
+                }
+            },
+            {
+                "name": "smb_assistant_context",
+                "description": "Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model.",
+                "inputSchema": { "type": "object", "properties": {} }
+            },
+            {
                 "name": "smb_save_snapshot",
                 "description": "Save a timestamped CEO executive snapshot to SQLite.",
                 "inputSchema": {
@@ -594,6 +760,10 @@ fn call_mcp_tool(engine: &mut SmbEngine, name: &str, args: &Value) -> Value {
             stock_qty: args["stock_qty"].as_i64().unwrap_or(0),
         },
         "smb_executive_cockpit" => Command::ExecutiveCockpit,
+        "smb_insights" => Command::Insights {
+            months: args["months"].as_u64().map(|m| m.min(120) as u32),
+        },
+        "smb_assistant_context" => Command::AssistantContext,
         "smb_save_snapshot" => Command::SaveSnapshot {
             note: args["note"].as_str().map(str::to_string),
         },
@@ -736,6 +906,13 @@ fn main() {
                 std::process::exit(2);
             }
         }
+    }
+
+    if matches!(
+        cli.command,
+        CliCommand::Ask { .. } | CliCommand::AiModels | CliCommand::AiSettings { .. }
+    ) {
+        std::process::exit(run_ai_command(&cli.command, &engine, &db_path, cli.json));
     }
 
     if let CliCommand::Mcp = cli.command {
@@ -908,7 +1085,14 @@ fn main() {
         },
         CliCommand::AdjustStock { id, delta_qty } => Command::AdjustStock { id, delta_qty },
         CliCommand::SaveSnapshot { note } => Command::SaveSnapshot { note },
-        CliCommand::Mcp => return,
+        CliCommand::Insights { months } => Command::Insights {
+            months: Some(months),
+        },
+        CliCommand::Context => Command::AssistantContext,
+        CliCommand::Mcp
+        | CliCommand::Ask { .. }
+        | CliCommand::AiModels
+        | CliCommand::AiSettings { .. } => return,
     };
 
     let res = dispatch(&mut engine, core_cmd);
@@ -947,8 +1131,44 @@ mod tests {
         assert!(list_resp.is_some());
         if let Some(v) = list_resp {
             let count = v["result"]["tools"].as_array().map(Vec::len).unwrap_or(0);
-            assert_eq!(count, 34);
+            assert_eq!(count, 36);
         }
+    }
+
+    #[test]
+    fn mcp_insights_and_context_respect_the_role() {
+        let mut engine = SmbEngine::new_with_demo();
+        let call = |name: &str| {
+            format!(
+                r#"{{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{{"name":"{name}","arguments":{{"months":3}}}}}}"#
+            )
+        };
+        let ins = process_jsonrpc_line(&mut engine, &call("smb_insights")).unwrap_or_default();
+        assert_eq!(ins["result"]["isError"], false);
+        let text = ins["result"]["content"][0]["text"].as_str().unwrap_or("");
+        assert!(text.contains("receivables_aging") && text.contains("monthly_flow"));
+
+        engine.set_role(Role::Stockroom);
+        let denied = process_jsonrpc_line(&mut engine, &call("smb_insights")).unwrap_or_default();
+        assert_eq!(denied["result"]["isError"], true);
+        let ctx =
+            process_jsonrpc_line(&mut engine, &call("smb_assistant_context")).unwrap_or_default();
+        let ctx_text = ctx["result"]["content"][0]["text"].as_str().unwrap_or("");
+        assert!(ctx_text.contains("Catalog") && !ctx_text.contains("## Invoices"));
+    }
+
+    #[test]
+    fn ai_preset_names_parse_loosely() {
+        assert_eq!(
+            parse_preset("LM Studio"),
+            Some(smbcraft_ai::Preset::LmStudio)
+        );
+        assert_eq!(
+            parse_preset("open-router"),
+            Some(smbcraft_ai::Preset::OpenRouter)
+        );
+        assert_eq!(parse_preset("claude"), Some(smbcraft_ai::Preset::Anthropic));
+        assert_eq!(parse_preset("nope"), None);
     }
 
     #[test]

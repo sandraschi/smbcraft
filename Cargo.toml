@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/smbcraft-core",
+    "crates/smbcraft-ai",
     "crates/smbcraft-mcp",
     "crates/smbcraft-app",
     "xtask",
@@ -33,4 +34,7 @@ eframe = "0.37"
 egui_kittest = "0.37"
 chrono = "0.4"
 uuid = { version = "1", features = ["v4"] }
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+# storytold/craft-libs: every crate at one rev merged on main (AGENTS.md rule 10).
+craft-ai = { git = "https://github.com/storytold/craft-libs", rev = "249a41bd9306a1b34330ac94e596a1a8b881378a" }
+craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "249a41bd9306a1b34330ac94e596a1a8b881378a" }

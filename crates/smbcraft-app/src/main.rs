@@ -7,6 +7,7 @@
 
 mod app;
 mod context;
+mod i18n;
 mod insights;
 mod prefs;
 mod subapps;

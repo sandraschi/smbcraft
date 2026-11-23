@@ -9,7 +9,7 @@ use eframe::egui::{self, RichText, Ui};
 use smbcraft_core::model::TaskPriority;
 use smbcraft_core::Command;
 
-const PAGES: &[SubPage] = &[sp(Page::Tasks, 0, "Task Board", "Aufgabenboard")];
+const PAGES: &[SubPage] = &[sp(Page::Tasks, 0, "Task Board")];
 
 pub struct TaskCraft {
     pub title: String,
@@ -54,18 +54,18 @@ impl TaskCraft {
         widgets::two_up(
             ui,
             |ui| {
-                widgets::panel(ui, &pal, ctx.tr("New task", "Neue Aufgabe"), None, |ui| {
+                widgets::panel(ui, &pal, ctx.t("New task"), None, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.add(
                             egui::TextEdit::singleline(&mut self.title)
-                                .hint_text(ctx.tr("Task title", "Titel")),
+                                .hint_text(ctx.t("Task title")),
                         );
                         ui.add(
                             egui::TextEdit::singleline(&mut self.project)
                                 .desired_width(120.0)
-                                .hint_text(ctx.tr("Project", "Projekt")),
+                                .hint_text(ctx.t("Project")),
                         );
-                        egui::ComboBox::from_label(ctx.tr("Priority", "Priorität"))
+                        egui::ComboBox::from_label(ctx.t("Priority"))
                             .selected_text(self.priority.label())
                             .show_ui(ui, |ui| {
                                 for p in
@@ -74,18 +74,15 @@ impl TaskCraft {
                                     ui.selectable_value(&mut self.priority, p, p.label());
                                 }
                             });
-                        if widgets::primary(ui, &pal, ctx.tr("Add Task", "Hinzufügen")).clicked() {
+                        if widgets::primary(ui, &pal, ctx.t("Add Task")).clicked() {
                             add = true;
                         }
                     });
-                    ui.checkbox(
-                        &mut self.show_done,
-                        ctx.tr("Show completed", "Erledigte anzeigen"),
-                    );
+                    ui.checkbox(&mut self.show_done, ctx.t("Show completed"));
                 });
             },
             |ui| {
-                widgets::panel(ui, &pal, ctx.tr("Progress", "Fortschritt"), None, |ui| {
+                widgets::panel(ui, &pal, ctx.t("Progress"), None, |ui| {
                     ui.horizontal(|ui| {
                         charts::ring(
                             ui,
@@ -93,7 +90,7 @@ impl TaskCraft {
                             insights::task_completion(&ctx.engine.ws),
                             pal.accent,
                             110.0,
-                            ctx.tr("done", "erledigt"),
+                            ctx.t("done"),
                         );
                         ui.vertical(|ui| {
                             let by = insights::tasks_by_priority(&ctx.engine.ws);
@@ -129,13 +126,9 @@ impl TaskCraft {
         let q = ctx.search_query.clone();
         let show_done = self.show_done;
         let lanes = [
-            (
-                TaskPriority::High,
-                ctx.tr("High priority", "Hohe Priorität"),
-                pal.bad,
-            ),
-            (TaskPriority::Medium, ctx.tr("Medium", "Mittel"), pal.warn),
-            (TaskPriority::Low, ctx.tr("Low", "Niedrig"), pal.good),
+            (TaskPriority::High, ctx.t("High priority"), pal.bad),
+            (TaskPriority::Medium, ctx.t("Medium"), pal.warn),
+            (TaskPriority::Low, ctx.t("Low"), pal.good),
         ];
         let ws = &ctx.engine.ws;
         ui.columns(3, |cols| {

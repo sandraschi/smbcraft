@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- Desktop shell rebuilt around per-craft modules (`SubApp`): hierarchical navigation, six WCAG-checked skins (Midnight, Daylight, Fjord, Sakura, Ember, High Contrast), four layouts (Sidebar, Tabs, Rail, Split), painter-drawn charts, and view settings saved as `<db>.ui.json`.
+- AI assistant: grounded chat in the desktop app plus an AI Provider page (Ollama, LM Studio, DeepSeek, OpenAI, OpenRouter, Anthropic or any OpenAI-compatible endpoint) over `craft-ai` from storytold/craft-libs. Keys are read from a named environment variable and never stored; settings live in `<db>.ai.json`, shared with the CLI.
+- `smbcraft-ai` crate (provider presets, settings, prompt grounding, worker threads).
+- Core `Command::Insights` (monthly cash flow, receivables aging, rollups) and `Command::AssistantContext` (role-filtered business context), with CLI `insights`, `context`, `ask`, `ai-models`, `ai-settings` and MCP tools `smb_insights`, `smb_assistant_context` (36 tools).
+- Interface translations through `craft-i18n`: German moved from inline strings to the pre-cutover catalog `i18n/de.tsv` (223 rows); `build.rs` embeds a craft-i18n checkout when `CRAFT_I18N_DIR` is set.
+
+### Changed
+- `rusqlite` 0.40 -> 0.43 (bundled SQLite 3.54, fixes RUSTSEC-2026-0459).
+- `deny.toml`: `unmaintained` takes a scope in cargo-deny 0.18+; chrono's unmaintained advisory is ignored with a reason (AGENTS.md rule 12 requires chrono).
+
 ## [0.1.0] - 2026-11-22
 
 ### Added

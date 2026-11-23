@@ -14,6 +14,9 @@ mod task;
 mod team;
 mod wiki;
 
+#[cfg(test)]
+pub use assistant::{ChatEntry, EntryKind};
+
 use crate::context::{AppLocale, Page, SmbContext};
 use eframe::egui::Ui;
 
@@ -22,18 +25,18 @@ use eframe::egui::Ui;
 pub struct SubPage {
     pub page: Page,
     pub sub: usize,
+    /// English label; translated through the catalogs.
     pub en: &'static str,
-    pub de: &'static str,
 }
 
 impl SubPage {
     pub fn label(&self, locale: AppLocale) -> &'static str {
-        locale.tr(self.en, self.de)
+        locale.t(self.en)
     }
 }
 
-pub const fn sp(page: Page, sub: usize, en: &'static str, de: &'static str) -> SubPage {
-    SubPage { page, sub, en, de }
+pub const fn sp(page: Page, sub: usize, en: &'static str) -> SubPage {
+    SubPage { page, sub, en }
 }
 
 pub trait SubApp {

@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 smbcraft-core = { path = "../smbcraft-core" }
+smbcraft-ai = { path = "../smbcraft-ai" }
+craft-i18n.workspace = true
 eframe.workspace = true
 serde.workspace = true
 serde_json.workspace = true
