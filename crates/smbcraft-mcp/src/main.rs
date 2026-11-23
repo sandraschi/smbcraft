@@ -38,6 +38,12 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum CliCommand {
+    /// Print the MCP tool reference (arguments, roles, examples)
+    Tools {
+        /// Emit a Markdown table instead of plain text
+        #[arg(long, default_value_t = false)]
+        markdown: bool,
+    },
     /// Print workspace status
     Status,
     /// Print financial & operational P&L summary
@@ -349,320 +355,7 @@ fn run_ai_command(cmd: &CliCommand, engine: &SmbEngine, db_path: &Path, compact:
 }
 
 fn mcp_tools_list() -> Value {
-    json!({
-        "tools": [
-            {
-                "name": "smb_status",
-                "description": "Get SMBCraft workspace status and entity counts.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_summary",
-                "description": "Compute P&L cashflow summary (paid revenue, outstanding, expenses, net, active contracts, open tasks).",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_add_client",
-                "description": "Add a client to SMBCraft.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["name"],
-                    "properties": {
-                        "name": { "type": "string" },
-                        "company": { "type": "string" },
-                        "email": { "type": "string" },
-                        "notes": { "type": "string" }
-                    }
-                }
-            },
-            {
-                "name": "smb_add_invoice",
-                "description": "Create an invoice linked to a client_id (amount in cents).",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["client_id", "title", "amount_cents"],
-                    "properties": {
-                        "client_id": { "type": "string" },
-                        "title": { "type": "string" },
-                        "amount_cents": { "type": "integer" },
-                        "due_date": { "type": "string" }
-                    }
-                }
-            },
-            {
-                "name": "smb_mark_invoice_paid",
-                "description": "Mark an invoice as Paid by id.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["id"],
-                    "properties": { "id": { "type": "string" } }
-                }
-            },
-            {
-                "name": "smb_add_expense",
-                "description": "Log a business expense (amount in cents).",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["vendor", "category", "amount_cents"],
-                    "properties": {
-                        "vendor": { "type": "string" },
-                        "category": { "type": "string" },
-                        "amount_cents": { "type": "integer" },
-                        "deductible": { "type": "boolean" }
-                    }
-                }
-            },
-            {
-                "name": "smb_add_contract",
-                "description": "Create an active contract linked to a client_id (value in cents).",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["client_id", "title", "value_cents"],
-                    "properties": {
-                        "client_id": { "type": "string" },
-                        "title": { "type": "string" },
-                        "value_cents": { "type": "integer" }
-                    }
-                }
-            },
-            {
-                "name": "smb_add_task",
-                "description": "Add an operational task.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["title"],
-                    "properties": {
-                        "title": { "type": "string" },
-                        "project": { "type": "string" },
-                        "priority": { "type": "string", "enum": ["low", "medium", "high"] }
-                    }
-                }
-            },
-            {
-                "name": "smb_send_invoice",
-                "description": "Transition a Draft invoice to Sent.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["id"],
-                    "properties": { "id": { "type": "string" } }
-                }
-            },
-            {
-                "name": "smb_complete_contract",
-                "description": "Mark an Active contract as Completed.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["id"],
-                    "properties": { "id": { "type": "string" } }
-                }
-            },
-            {
-                "name": "smb_delete_expense",
-                "description": "Delete an expense by id.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["id"],
-                    "properties": { "id": { "type": "string" } }
-                }
-            },
-            {
-                "name": "smb_delete_client",
-                "description": "Delete an unreferenced client by id.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["id"],
-                    "properties": { "id": { "type": "string" } }
-                }
-            },
-            {
-                "name": "smb_search",
-                "description": "Search across clients, invoices, expenses, contracts, and tasks.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["query"],
-                    "properties": { "query": { "type": "string" } }
-                }
-            },
-            {
-                "name": "smb_export_csv",
-                "description": "Export clients, invoices, expenses, contracts, or tasks as CSV.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["entity"],
-                    "properties": { "entity": { "type": "string", "enum": ["clients", "invoices", "expenses", "contracts", "tasks", "accounts", "assets", "members", "wiki", "products"] } }
-                }
-            },
-            {
-                "name": "smb_add_account",
-                "description": "Add a bank or cash account (balance in cents).",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["name", "balance_cents"],
-                    "properties": {
-                        "name": { "type": "string" },
-                        "institution": { "type": "string" },
-                        "balance_cents": { "type": "integer" }
-                    }
-                }
-            },
-            {
-                "name": "smb_add_asset",
-                "description": "Register a company asset or hardware item (value in cents).",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["name", "value_cents"],
-                    "properties": {
-                        "name": { "type": "string" },
-                        "category": { "type": "string" },
-                        "serial": { "type": "string" },
-                        "value_cents": { "type": "integer" }
-                    }
-                }
-            },
-            {
-                "name": "smb_add_member",
-                "description": "Add a team member or contractor.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["name", "hourly_rate_cents"],
-                    "properties": {
-                        "name": { "type": "string" },
-                        "role": { "type": "string" },
-                        "hourly_rate_cents": { "type": "integer" }
-                    }
-                }
-            },
-            {
-                "name": "smb_add_wiki_page",
-                "description": "Add an internal SOP or wiki playbook page.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["title", "body"],
-                    "properties": {
-                        "title": { "type": "string" },
-                        "category": { "type": "string" },
-                        "body": { "type": "string" }
-                    }
-                }
-            },
-            {
-                "name": "smb_add_product",
-                "description": "Add a product/SKU to the catalog.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["sku", "name", "unit_price_cents", "stock_qty"],
-                    "properties": {
-                        "sku": { "type": "string" },
-                        "name": { "type": "string" },
-                        "unit_price_cents": { "type": "integer" },
-                        "stock_qty": { "type": "integer" }
-                    }
-                }
-            },
-            {
-                "name": "smb_executive_cockpit",
-                "description": "Compute CEO & CFO Executive Cockpit (treasury cash, burn, runway, open risks, and board briefing).",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_insights",
-                "description": "Dashboard insights: monthly cash flow (paid, due, expenses), receivables aging, expense/asset/contract rollups, value per client, cash trend and task/onboarding completion.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": { "months": { "type": "integer", "minimum": 1, "maximum": 120 } }
-                }
-            },
-            {
-                "name": "smb_assistant_context",
-                "description": "Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_save_snapshot",
-                "description": "Save a timestamped CEO executive snapshot to SQLite.",
-                "inputSchema": {
-                    "type": "object",
-                    "properties": { "note": { "type": "string" } }
-                }
-            },
-            {
-                "name": "smb_list_clients",
-                "description": "List all clients in SMBCraft.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_list_invoices",
-                "description": "List all invoices in SMBCraft.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_list_expenses",
-                "description": "List all expenses in SMBCraft.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_list_contracts",
-                "description": "List all contracts in SMBCraft.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_list_tasks",
-                "description": "List all operational tasks in SMBCraft.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_list_accounts",
-                "description": "List all bank and cash accounts in SMBCraft.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_list_assets",
-                "description": "List all registered company assets in SMBCraft.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_list_members",
-                "description": "List all team members and contractors in SMBCraft.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_list_wiki_pages",
-                "description": "List all internal wiki SOP pages in SMBCraft.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_list_products",
-                "description": "List all catalog products and stock levels in SMBCraft.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_list_snapshots",
-                "description": "List all saved CEO executive snapshots in SMBCraft.",
-                "inputSchema": { "type": "object", "properties": {} }
-            },
-            {
-                "name": "smb_toggle_task",
-                "description": "Toggle a task done/open state by id.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["id"],
-                    "properties": { "id": { "type": "string" } }
-                }
-            },
-            {
-                "name": "smb_adjust_stock",
-                "description": "Adjust a catalog product stock_qty by delta_qty.",
-                "inputSchema": {
-                    "type": "object",
-                    "required": ["id", "delta_qty"],
-                    "properties": {
-                        "id": { "type": "string" },
-                        "delta_qty": { "type": "integer" }
-                    }
-                }
-            }
-        ]
-    })
+    smbcraft_core::tools::tools_list_json()
 }
 
 fn call_mcp_tool(engine: &mut SmbEngine, name: &str, args: &Value) -> Value {
@@ -915,6 +608,17 @@ fn main() {
         std::process::exit(run_ai_command(&cli.command, &engine, &db_path, cli.json));
     }
 
+    if let CliCommand::Tools { markdown } = cli.command {
+        if cli.json {
+            println!("{}", smbcraft_core::tools::tools_list_json());
+        } else if markdown {
+            print!("{}", smbcraft_core::tools::markdown_reference());
+        } else {
+            print!("{}", smbcraft_core::tools::text_reference());
+        }
+        return;
+    }
+
     if let CliCommand::Mcp = cli.command {
         if let Err(err) = run_mcp_stdio(&mut engine, Some(db_path.as_path())) {
             eprintln!("MCP stdio error: {err}");
@@ -1092,7 +796,8 @@ fn main() {
         CliCommand::Mcp
         | CliCommand::Ask { .. }
         | CliCommand::AiModels
-        | CliCommand::AiSettings { .. } => return,
+        | CliCommand::AiSettings { .. }
+        | CliCommand::Tools { .. } => return,
     };
 
     let res = dispatch(&mut engine, core_cmd);
@@ -1672,5 +1377,101 @@ mod tests {
         if let Some(v) = process_jsonrpc_line(&mut engine, &stock) {
             assert_eq!(v["result"]["isError"], false);
         }
+    }
+
+    fn call_catalog_example(role: Role, tool: &smbcraft_core::tools::Tool) -> Value {
+        let mut engine = SmbEngine::new_with_demo();
+        engine.set_role(Role::Ceo);
+        let mut args: Value = serde_json::from_str(tool.example).unwrap_or_default();
+        if tool.name == "smb_delete_client" {
+            let add = json!({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": { "name": "smb_add_client", "arguments": { "name": "Unreferenced" } }
+            })
+            .to_string();
+            let _ = process_jsonrpc_line(&mut engine, &add);
+            args["id"] = json!(engine.ws.clients.last().map(|c| c.id.clone()));
+        }
+        engine.set_role(role);
+        let req = json!({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": { "name": tool.name, "arguments": args }
+        })
+        .to_string();
+        process_jsonrpc_line(&mut engine, &req).unwrap_or_default()
+    }
+
+    #[test]
+    fn every_documented_example_succeeds_for_the_ceo() {
+        for tool in smbcraft_core::tools::TOOLS {
+            let v = call_catalog_example(Role::Ceo, tool);
+            assert_eq!(
+                v["result"]["isError"], false,
+                "{} example failed: {v}",
+                tool.name
+            );
+        }
+    }
+
+    #[test]
+    fn documented_roles_match_what_the_server_enforces() {
+        for tool in smbcraft_core::tools::TOOLS
+            .iter()
+            .filter(|t| t.permission.is_some())
+        {
+            let allowed = tool.roles();
+            for role in Role::all() {
+                let v = call_catalog_example(*role, tool);
+                let denied = v["result"]["isError"] == true;
+                assert_eq!(
+                    denied,
+                    !allowed.contains(role),
+                    "{} as {:?}: {v}",
+                    tool.name,
+                    role
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bundle_manifest_and_help_list_every_tool() {
+        let manifest: Value =
+            serde_json::from_str(include_str!("../../../mcpb/manifest.json")).unwrap_or_default();
+        let listed: Vec<(&str, &str)> = manifest["tools"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|t| {
+                        (
+                            t["name"].as_str().unwrap_or(""),
+                            t["description"].as_str().unwrap_or(""),
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let catalog: Vec<(&str, &str)> = smbcraft_core::tools::TOOLS
+            .iter()
+            .map(|t| (t.name, t.description))
+            .collect();
+        assert_eq!(
+            listed, catalog,
+            "regenerate mcpb/manifest.json tools from the catalog"
+        );
+        let help = include_str!("../../../HELP.md");
+        for t in smbcraft_core::tools::TOOLS {
+            assert!(help.contains(t.name), "HELP.md lacks {}", t.name);
+        }
+        let block = help
+            .split("<!-- mcp-tools:begin -->")
+            .nth(1)
+            .and_then(|rest| rest.split("<!-- mcp-tools:end -->").next())
+            .unwrap_or("");
+        assert_eq!(
+            block.trim(),
+            smbcraft_core::tools::markdown_reference().trim(),
+            "HELP.md tool reference is stale: regenerate it from smbcraft-mcp tools --markdown"
+        );
     }
 }

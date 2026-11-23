@@ -46,8 +46,126 @@ Launch with `.\start.ps1` (or `start.bat`), or from `mcp-central-docs\starts\smb
   - `.\start.ps1 -Cli add-expense --vendor "Conrad" --category Hardware --amount-cents 4900`
   - `.\start.ps1 -Cli add-task --title "File VAT" --priority high` / `toggle-task tsk_001`
   - `.\start.ps1 -Cli save-snapshot --note "Monthly close"`
-- **MCP Stdio Server (34 tools, protocol `2026-07-28`)**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
+- **MCP Stdio Server (36 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
 - **Shortcuts**: `Ctrl + K` Command Palette, `F1` Help, `Ctrl + Mouse Wheel` zoom.
+
+## MCP Server
+
+`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 36 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
+
+### Connect a client
+
+- **Claude Desktop (bundle)**: install the `.mcpb` bundle built from `mcpb/manifest.json`; it starts `smbcraft-mcp.exe mcp`.
+- **Claude Desktop (manual)**: add to `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "smbcraft": {
+      "command": "D:\\Dev\\repos\\smbcraft\\target\\release\\smbcraft-mcp.exe",
+      "args": ["--role", "finance", "mcp"]
+    }
+  }
+}
+```
+
+- **Any MCP client**: run `smbcraft-mcp [--db PATH] [--role ROLE] mcp`. From the repo, `.\start.ps1 -Mcp`.
+
+### Database and role
+
+- Without `--db` the server opens the default database (`%LOCALAPPDATA%\smbcraft\smbcraft.db`), the same one the desktop app uses, and seeds the demo studio on first start.
+- `--role` (or the `SMBCRAFT_ROLE` environment variable) sets who the agent acts as: `ceo`, `finance`, `ops`, `stockroom` or `viewer`. Tools outside the role return `isError: true`. Give an agent the narrowest role that does the job.
+- Money is always integer euro cents: `150000` is EUR 1,500.00.
+- Ids come from the list tools (`cli_tuw`, `inv_2026_003`, ...).
+
+### Calling a tool
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"smb_add_invoice","arguments":{"client_id":"cli_tuw","title":"Sprint 2","amount_cents":150000}}}
+```
+
+The result is one text content block holding the JSON response; `isError` is true when the command failed (validation, missing record, or role).
+
+### Typical agent sequences
+
+- **Bill a client**: `smb_list_clients` -> `smb_add_invoice` -> `smb_send_invoice` -> later `smb_mark_invoice_paid`.
+- **Month-end look**: `smb_insights` (cash flow, aging) + `smb_executive_cockpit` (runway, risks) -> `smb_save_snapshot`.
+- **Ground a model**: `smb_assistant_context` returns the same role-filtered text the in-app assistant sends.
+- **Hand data to a spreadsheet**: `smb_export_csv`.
+
+### Tool reference
+
+Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp tools` prints the same with examples, and the desktop app shows it under **Help -> MCP Server**.
+
+<!-- mcp-tools:begin -->
+### Overview & executive
+
+| Tool | What it does | Arguments | Roles |
+|---|---|---|---|
+| `smb_status` | Get SMBCraft workspace status and entity counts. | none | all roles |
+| `smb_summary` | Compute P&L cashflow summary (paid revenue, outstanding, expenses, net, active contracts, open tasks). | none | ceo, finance |
+| `smb_executive_cockpit` | Compute CEO & CFO Executive Cockpit (treasury cash, burn, runway, open risks, and board briefing). | none | ceo |
+| `smb_insights` | Dashboard insights: monthly cash flow (paid, due, expenses), receivables aging, expense/asset/contract rollups, value per client, cash trend and task/onboarding completion. | `months`? integer (1-120) | ceo, finance |
+| `smb_assistant_context` | Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model. | none | all roles |
+| `smb_save_snapshot` (writes) | Save a timestamped CEO executive snapshot to SQLite. | `note`? string | ceo |
+| `smb_list_snapshots` | List all saved CEO executive snapshots in SMBCraft. | none | ceo |
+
+### Clients, invoices & contracts
+
+| Tool | What it does | Arguments | Roles |
+|---|---|---|---|
+| `smb_list_clients` | List all clients in SMBCraft. | none | ceo, finance, ops |
+| `smb_add_client` (writes) | Add a client to SMBCraft. | `name` string, `company`? string, `email`? string, `notes`? string | ceo, ops |
+| `smb_delete_client` (writes) | Delete an unreferenced client by id (fails while invoices or contracts point at it). | `id` string | ceo, ops |
+| `smb_list_invoices` | List all invoices in SMBCraft. | none | ceo, finance |
+| `smb_add_invoice` (writes) | Create a Draft invoice linked to a client_id (amount in cents). | `client_id` string, `title` string, `amount_cents` integer, `due_date`? string | ceo, finance |
+| `smb_send_invoice` (writes) | Transition a Draft invoice to Sent. | `id` string | ceo, finance |
+| `smb_mark_invoice_paid` (writes) | Mark an invoice as Paid by id. | `id` string | ceo, finance |
+| `smb_list_contracts` | List all contracts in SMBCraft. | none | ceo, finance, ops |
+| `smb_add_contract` (writes) | Create an active contract linked to a client_id (value in cents). | `client_id` string, `title` string, `value_cents` integer | ceo, ops |
+| `smb_complete_contract` (writes) | Mark an Active contract as Completed. | `id` string | ceo, ops |
+
+### Expenses & accounts
+
+| Tool | What it does | Arguments | Roles |
+|---|---|---|---|
+| `smb_list_expenses` | List all expenses in SMBCraft. | none | ceo, finance |
+| `smb_add_expense` (writes) | Log a business expense (amount in cents). | `vendor` string, `category` string, `amount_cents` integer, `deductible`? boolean | ceo, finance |
+| `smb_delete_expense` (writes) | Delete an expense by id. | `id` string | ceo, finance |
+| `smb_list_accounts` | List all bank and cash accounts in SMBCraft. | none | ceo, finance |
+| `smb_add_account` (writes) | Add a bank or cash account (balance in cents). | `name` string, `institution`? string, `balance_cents` integer | ceo, finance |
+
+### Tasks, assets & catalog
+
+| Tool | What it does | Arguments | Roles |
+|---|---|---|---|
+| `smb_list_tasks` | List all operational tasks in SMBCraft. | none | ceo, ops, stockroom, viewer |
+| `smb_add_task` (writes) | Add an operational task. | `title` string, `project`? string, `priority`? string (low/medium/high) | ceo, ops, stockroom |
+| `smb_toggle_task` (writes) | Toggle a task done/open state by id. | `id` string | ceo, ops, stockroom |
+| `smb_list_assets` | List all registered company assets in SMBCraft. | none | ceo, ops, stockroom, viewer |
+| `smb_add_asset` (writes) | Register a company asset or hardware item (value in cents). | `name` string, `category`? string, `serial`? string, `value_cents` integer | ceo, ops, stockroom |
+| `smb_list_products` | List all catalog products and stock levels in SMBCraft. | none | ceo, ops, stockroom, viewer |
+| `smb_add_product` (writes) | Add a product/SKU to the catalog. | `sku` string, `name` string, `unit_price_cents` integer, `stock_qty` integer | ceo, ops, stockroom |
+| `smb_adjust_stock` (writes) | Adjust a catalog product stock_qty by delta_qty. | `id` string, `delta_qty` integer | ceo, ops, stockroom |
+
+### Team & knowledge
+
+| Tool | What it does | Arguments | Roles |
+|---|---|---|---|
+| `smb_list_members` | List all team members and contractors in SMBCraft. | none | ceo |
+| `smb_add_member` (writes) | Add a team member or contractor. | `name` string, `role`? string, `hourly_rate_cents` integer | ceo |
+| `smb_list_wiki_pages` | List all internal wiki SOP pages in SMBCraft. | none | all roles |
+| `smb_add_wiki_page` (writes) | Add an internal SOP or wiki playbook page. | `title` string, `category`? string, `body` string | ceo, ops |
+
+### Search & export
+
+| Tool | What it does | Arguments | Roles |
+|---|---|---|---|
+| `smb_search` | Search across clients, invoices, expenses, contracts, and tasks. | `query` string | all roles |
+| `smb_export_csv` | Export one entity as RFC 4180 CSV (the role needs view access to that entity). | `entity` string (clients/invoices/expenses/contracts/tasks/accounts/assets/members/wiki/products) | all roles |
+
+`?` marks an optional argument. Amounts are integer euro cents.
+<!-- mcp-tools:end -->
 
 ## Tips
 

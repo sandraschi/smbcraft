@@ -11,6 +11,7 @@ pub mod db;
 pub mod error;
 pub mod insights;
 pub mod model;
+pub mod tools;
 
 use crate::auth::{Permission, Role};
 

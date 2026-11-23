@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- MCP tool catalog (`smbcraft_core::tools`) as the single source for the server's `tools/list` schema, the new `smbcraft-mcp tools [--markdown]` reference, the HELP.md MCP Server section, the `.mcpb` manifest (now all 36 tools) and a new Help > MCP Server tab with setup, roles, filter, per-tool arguments, role badges and copyable examples. Tests run every documented example and check documented roles against enforcement, so the docs cannot drift.
 - Desktop shell rebuilt around per-craft modules (`SubApp`): hierarchical navigation, six WCAG-checked skins (Midnight, Daylight, Fjord, Sakura, Ember, High Contrast), four layouts (Sidebar, Tabs, Rail, Split), painter-drawn charts, and view settings saved as `<db>.ui.json`.
 - AI assistant: grounded chat in the desktop app plus an AI Provider page (Ollama, LM Studio, DeepSeek, OpenAI, OpenRouter, Anthropic or any OpenAI-compatible endpoint) over `craft-ai` from storytold/craft-libs. Keys are read from a named environment variable and never stored; settings live in `<db>.ai.json`, shared with the CLI.
 - `smbcraft-ai` crate (provider presets, settings, prompt grounding, worker threads).

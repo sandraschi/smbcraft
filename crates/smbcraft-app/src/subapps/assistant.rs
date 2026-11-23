@@ -7,9 +7,11 @@
 
 use super::{sp, SubApp, SubPage};
 use crate::context::{AppLocale, Page, SmbContext};
+use crate::ui::theme::Palette;
 use crate::ui::widgets;
 use eframe::egui::{self, Key, Modifiers, RichText, Ui};
 use smbcraft_ai::{AiSettings, KeyStatus, Preset, Turn};
+use smbcraft_core::auth::Role;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
@@ -57,6 +59,7 @@ pub struct AssistantCraft {
     save_note: Option<Result<String, String>>,
     show_context: bool,
     pub help_tab: usize,
+    pub mcp_filter: String,
 }
 
 fn env(name: &str) -> Option<String> {
@@ -654,12 +657,14 @@ impl AssistantCraft {
 
     fn help(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
         let pal = ctx.pal;
+        let role = ctx.engine.role();
         let tabs = [
             "Get Started",
             "Modules",
             "AI Assistant",
             "Layouts & Skins",
-            "CLI & MCP",
+            "CLI",
+            "MCP Server",
             "Shortcuts",
             "Technical Info",
         ];
@@ -744,11 +749,15 @@ impl AssistantCraft {
                     ui.monospace(l);
                 }
                 ui.add_space(6.0);
-                ui.strong("MCP server (stdio)");
+                ui.strong("Tool reference and MCP server");
+                ui.monospace(".\\start.ps1 -Cli tools");
                 ui.monospace(".\\start.ps1 -Mcp");
-                ui.label("Includes smb_insights and smb_assistant_context.");
+                ui.label(
+                    "The MCP Server tab documents every tool, its arguments, roles and an example.",
+                );
             }
-            5 => {
+            5 => self.mcp_help(ui, &pal, role),
+            6 => {
                 ui.strong("Keyboard shortcuts");
                 for l in [
                     "Ctrl + K: command palette (Enter runs the first match)",
@@ -772,6 +781,136 @@ impl AssistantCraft {
                 ui.label("- Charts are drawn with the egui painter; no plotting dependency.");
             }
         });
+    }
+
+    fn mcp_help(&mut self, ui: &mut Ui, pal: &Palette, role: Role) {
+        use smbcraft_core::tools::{role_arg, roles_text, Group, TOOLS};
+        ui.strong("What it is");
+        ui.label(format!(
+            "smbcraft-mcp runs a Model Context Protocol server over stdio (protocol 2026-07-28) with {} tools. It uses the same command bus and database as this app, so an agent sees the same records and obeys the same role rules, and its changes appear here.",
+            TOOLS.len()
+        ));
+        ui.add_space(6.0);
+        ui.strong("Connect Claude Desktop or another client");
+        ui.label("Install the .mcpb bundle, or add this entry to claude_desktop_config.json (the path points next to this app):");
+        let exe = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("smbcraft-mcp.exe")))
+            .map(|p| p.display().to_string().replace('\\', "\\\\"))
+            .unwrap_or_else(|| "smbcraft-mcp.exe".into());
+        let snippet = format!(
+            "{{\n  \"mcpServers\": {{\n    \"smbcraft\": {{\n      \"command\": \"{exe}\",\n      \"args\": [\"--role\", \"{}\", \"mcp\"]\n    }}\n  }}\n}}",
+            role_arg(role)
+        );
+        ui.monospace(&snippet);
+        if ui.button("Copy config").clicked() {
+            ui.ctx().copy_text(snippet.clone());
+        }
+        ui.label("Any other client: smbcraft-mcp [--db PATH] [--role ROLE] mcp. From the repo: .\\start.ps1 -Mcp.");
+        ui.add_space(6.0);
+        ui.strong("Database, roles, money");
+        ui.label("- Without --db the server opens %LOCALAPPDATA%\\smbcraft\\smbcraft.db, the database this app uses.");
+        ui.label("- --role or SMBCRAFT_ROLE: ceo, finance, ops, stockroom or viewer. Calls outside the role return isError. Give an agent the narrowest role that does the job.");
+        ui.label("- Amounts are integer euro cents: 150000 is EUR 1,500.00. Ids come from the list tools.");
+        ui.label(format!(
+            "- Badges below are for your current role ({}).",
+            role_arg(role)
+        ));
+        ui.add_space(6.0);
+        ui.strong("Typical sequences");
+        ui.label("- Bill a client: smb_list_clients, smb_add_invoice, smb_send_invoice, later smb_mark_invoice_paid.");
+        ui.label("- Month-end: smb_insights and smb_executive_cockpit, then smb_save_snapshot.");
+        ui.label(
+            "- Ground a model: smb_assistant_context returns what the in-app assistant sends.",
+        );
+        ui.add_space(8.0);
+        let filtering = !self.mcp_filter.trim().is_empty();
+        ui.horizontal(|ui| {
+            let l = ui.label("Filter tools");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.mcp_filter)
+                    .hint_text("name, argument or text")
+                    .desired_width(260.0),
+            )
+            .labelled_by(l.id);
+        });
+        let mut shown = 0;
+        for g in Group::ALL {
+            let tools: Vec<_> = TOOLS
+                .iter()
+                .filter(|t| t.group == g)
+                .filter(|t| {
+                    let args = t.args.iter().map(|a| a.name).collect::<Vec<_>>().join(" ");
+                    widgets::matches(&self.mcp_filter, &[t.name, t.description, &args])
+                })
+                .collect();
+            if tools.is_empty() {
+                continue;
+            }
+            shown += tools.len();
+            let mut header =
+                egui::CollapsingHeader::new(format!("{} ({})", g.label(), tools.len()))
+                    .id_salt(g.label())
+                    .default_open(true);
+            if filtering {
+                header = header.open(Some(true));
+            }
+            header.show(ui, |ui| {
+                for t in tools {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.monospace(RichText::new(t.name).strong());
+                        if t.writes {
+                            widgets::badge(ui, pal, "writes", pal.warn);
+                        } else {
+                            widgets::badge(ui, pal, "read", pal.info);
+                        }
+                        if t.permission.is_none_or(|p| role.has(p)) {
+                            widgets::badge(ui, pal, "your role", pal.good);
+                        } else {
+                            widgets::badge(ui, pal, "not for your role", pal.bad);
+                        }
+                    });
+                    ui.label(t.description);
+                    for a in t.args {
+                        let mut line = format!(
+                            "  {} ({}{}): {}",
+                            a.name,
+                            a.kind.json_type(),
+                            if a.required { ", required" } else { "" },
+                            a.help
+                        );
+                        if !a.choices.is_empty() {
+                            line.push_str(&format!(" One of: {}.", a.choices.join(", ")));
+                        }
+                        if let Some((lo, hi)) = a.range {
+                            line.push_str(&format!(" Range {lo} to {hi}."));
+                        }
+                        ui.label(line);
+                    }
+                    if t.args.is_empty() {
+                        ui.label("  No arguments.");
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.small(format!("Roles: {}. Example:", roles_text(t)));
+                        ui.monospace(t.example);
+                        if ui
+                            .small_button("Copy")
+                            .on_hover_text("Copy a tools/call request with this example")
+                            .clicked()
+                        {
+                            ui.ctx().copy_text(format!(
+                                "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"{}\",\"arguments\":{}}}}}",
+                                t.name, t.example
+                            ));
+                        }
+                    });
+                    ui.separator();
+                }
+            });
+        }
+        if shown == 0 {
+            widgets::empty_state(ui, pal, "No tool matches the filter.");
+        }
     }
 }
 

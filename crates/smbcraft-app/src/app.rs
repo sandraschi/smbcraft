@@ -1078,7 +1078,7 @@ mod tests {
         let mut app = SmbCraftApp::new_headless();
         app.ctx.locale = AppLocale::Deutsch;
         app.goto(Page::Help, 0);
-        for tab in 0..7 {
+        for tab in 0..8 {
             app.crafts.assistant.help_tab = tab;
             let mut harness = Harness::new_ui(|ui| {
                 theme::apply(ui.ctx(), &app.ctx.pal);

@@ -29,7 +29,7 @@ SMBCraft consolidates core small-business workflows into a single native desktop
 ## Architecture (3-Tier Workspace Seam)
 
 - **L1 (`smbcraft-core`)**: Pure-Rust domain models, SQLite store (`db.rs`), P&L/ledger summary, and `Command::dispatch`.
-- **L2 (`smbcraft-mcp`)**: CLI-first `clap` binary (full read/write/search/CSV across all 11 pillars) and `mcp` JSON-RPC `2026-07-28` stdio server (`34` tools, `mcpb/manifest.json`).
+- **L2 (`smbcraft-mcp`)**: CLI-first `clap` binary (full read/write/search/CSV across all 11 pillars) and `mcp` JSON-RPC `2026-07-28` stdio server (`36` tools, `mcpb/manifest.json`; reference in HELP.md and `smbcraft-mcp tools`).
 - **L3 (`smbcraft-app`)**: Native `eframe`/`egui` GPU desktop suite calling `smbcraft-core` directly in-process.
 
 ## Quick Start
