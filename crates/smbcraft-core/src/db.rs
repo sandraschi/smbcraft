@@ -123,8 +123,38 @@ fn ensure_schema(conn: &Connection) -> Result<(), SmbError> {
             open_risks INTEGER NOT NULL,
             briefing TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS workflows (
+            id TEXT PRIMARY KEY,
+            json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS workflow_runs (
+            id TEXT PRIMARY KEY,
+            workflow_id TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            status TEXT NOT NULL,
+            json TEXT NOT NULL
+        );
         ",
     )?;
+    for (col, ddl) in [
+        (
+            "reminder_count",
+            "ALTER TABLE invoices ADD COLUMN reminder_count INTEGER NOT NULL DEFAULT 0",
+        ),
+        (
+            "last_reminder",
+            "ALTER TABLE invoices ADD COLUMN last_reminder TEXT NOT NULL DEFAULT ''",
+        ),
+    ] {
+        let mut stmt = conn.prepare("PRAGMA table_info(invoices)")?;
+        let exists = stmt
+            .query_map([], |r| r.get::<_, String>(1))?
+            .filter_map(Result::ok)
+            .any(|c| c == col);
+        if !exists {
+            conn.execute_batch(ddl)?;
+        }
+    }
     // Migrate existing members table if opened from an earlier v0.1 db
     for (col, ddl) in [
         (
@@ -186,6 +216,8 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
     tx.execute("DELETE FROM wiki_pages", [])?;
     tx.execute("DELETE FROM products", [])?;
     tx.execute("DELETE FROM snapshots", [])?;
+    tx.execute("DELETE FROM workflows", [])?;
+    tx.execute("DELETE FROM workflow_runs", [])?;
 
     tx.execute(
         "INSERT INTO workspace_meta (id, title) VALUES (1, ?1)",
@@ -202,7 +234,7 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
     }
     {
         let mut s = tx.prepare(
-            "INSERT INTO invoices (id, client_id, title, amount_cents, currency, status, due_date) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO invoices (id, client_id, title, amount_cents, currency, status, due_date, reminder_count, last_reminder) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         )?;
         for i in &ws.invoices {
             s.execute(params![
@@ -213,6 +245,8 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
                 i.currency,
                 i.status.label(),
                 i.due_date,
+                i.reminder_count,
+                i.last_reminder,
             ])?;
         }
     }
@@ -353,6 +387,29 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
         }
     }
 
+    {
+        let mut s = tx.prepare("INSERT INTO workflows (id, json) VALUES (?1, ?2)")?;
+        for w in &ws.workflows {
+            let j = serde_json::to_string(w).map_err(|e| SmbError::Io(e.to_string()))?;
+            s.execute(params![w.id, j])?;
+        }
+    }
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO workflow_runs (id, workflow_id, started_at, status, json) VALUES (?1, ?2, ?3, ?4, ?5)",
+        )?;
+        for r in &ws.workflow_runs {
+            let j = serde_json::to_string(r).map_err(|e| SmbError::Io(e.to_string()))?;
+            s.execute(params![
+                r.id,
+                r.workflow_id,
+                r.started_at,
+                r.status.label(),
+                j
+            ])?;
+        }
+    }
+
     tx.commit()?;
     Ok(())
 }
@@ -394,7 +451,7 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
     let mut invoices = Vec::new();
     {
         let mut s = conn.prepare(
-            "SELECT id, client_id, title, amount_cents, currency, status, due_date FROM invoices ORDER BY rowid",
+            "SELECT id, client_id, title, amount_cents, currency, status, due_date, reminder_count, last_reminder FROM invoices ORDER BY rowid",
         )?;
         let rows = s.query_map([], |r| {
             let status_str: String = r.get(5)?;
@@ -406,6 +463,8 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
                 currency: r.get(4)?,
                 status: InvoiceStatus::from_str_lossy(&status_str),
                 due_date: r.get(6)?,
+                reminder_count: r.get(7)?,
+                last_reminder: r.get(8)?,
             })
         })?;
         for r in rows {
@@ -608,6 +667,29 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         }
     }
 
+    // Workflows and runs are stored as JSON; a row that no longer parses
+    // (written by a newer version) is skipped rather than failing the load.
+    let mut workflows = Vec::new();
+    {
+        let mut s = conn.prepare("SELECT json FROM workflows ORDER BY rowid")?;
+        let rows = s.query_map([], |r| r.get::<_, String>(0))?;
+        for r in rows {
+            if let Ok(w) = serde_json::from_str(&r?) {
+                workflows.push(w);
+            }
+        }
+    }
+    let mut workflow_runs = Vec::new();
+    {
+        let mut s = conn.prepare("SELECT json FROM workflow_runs ORDER BY rowid")?;
+        let rows = s.query_map([], |r| r.get::<_, String>(0))?;
+        for r in rows {
+            if let Ok(w) = serde_json::from_str(&r?) {
+                workflow_runs.push(w);
+            }
+        }
+    }
+
     Ok(Some(SmbWorkspace {
         title,
         clients,
@@ -621,5 +703,7 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         wiki_pages,
         products,
         snapshots,
+        workflows,
+        workflow_runs,
     }))
 }

@@ -236,3 +236,62 @@
 	What the model sees	Was das Modell sieht
 	You	Sie
 	Your role cannot open this page.	Ihre Rolle darf diese Seite nicht öffnen.
+	Add step:	Schritt hinzufügen:
+	Add to my workflows	Zu meinen Workflows hinzufügen
+	Answer into	Antwort speichern unter
+	Approve	Freigeben
+	Ask	Frage
+	Ask the AI	KI fragen
+	Asking...	Frage läuft ...
+	Check the outputs below first. Nothing has been written yet.	Prüfen Sie zuerst die Ergebnisse unten. Noch wurde nichts gespeichert.
+	Delete	Löschen
+	Description	Beschreibung
+	Details are shown to roles that can do everything this run's role can.	Details sehen nur Rollen, die alles dürfen, was die Rolle dieses Laufs darf.
+	Each runs as a role; anything that changes data waits for approval.	Jeder Workflow läuft unter einer Rolle; alles, was Daten ändert, wartet auf Freigabe.
+	Edit workflow	Workflow bearbeiten
+	Editor	Editor
+	Event	Ereignis
+	Every (days)	Alle (Tage)
+	Filter	Filter
+	Hand in my answers	Meine Antworten übernehmen
+	Into	Speichern unter
+	Join with	Verbinden mit
+	Load	Laden
+	Log	Protokoll
+	Name	Name
+	New workflow	Neuer Workflow
+	Newest first. Waiting runs need you.	Neueste zuerst. Wartende Läufe brauchen Sie.
+	No outputs yet.	Noch keine Ergebnisse.
+	No runs yet.	Noch keine Läufe.
+	No workflows yet. Start from a template.	Noch keine Workflows. Beginnen Sie mit einer Vorlage.
+	Outputs	Ergebnisse
+	Overdue by at least (days)	Mindestens überfällig seit (Tagen)
+	Page	Seite
+	Pick a workflow to edit it, start a new one, or add one from Templates.	Wählen Sie einen Workflow zum Bearbeiten, beginnen Sie einen neuen oder fügen Sie einen aus den Vorlagen hinzu.
+	Prompt	Prompt
+	Ready to save.	Bereit zum Speichern.
+	Ready-made workflows by role. Adding one gives you a copy to adjust.	Fertige Workflows nach Rolle. Beim Hinzufügen erhalten Sie eine Kopie zum Anpassen.
+	Reject	Ablehnen
+	Renewing within (days)	Verlängerung innerhalb von (Tagen)
+	Run	Ausführen
+	Run due now	Fällige jetzt ausführen
+	Runs	Läufe
+	Runs as	Läuft als
+	Select a run.	Wählen Sie einen Lauf.
+	Show JSON	JSON anzeigen
+	Skip if reminded within (days)	Überspringen, wenn gemahnt innerhalb von (Tagen)
+	Steps	Schritte
+	Stock at most	Bestand höchstens
+	Template	Vorlage
+	Templates	Vorlagen
+	Threshold	Schwelle
+	Tool	Werkzeug
+	Trigger	Auslöser
+	Trigger enabled	Auslöser aktiv
+	Value	Wert
+	Values: {{today}}, {{company}}, {{context}}, {{metrics.runway_months}}, {{list.count}}, and {{item.field}} inside a for-each step.	Werte: {{today}}, {{company}}, {{context}}, {{metrics.runway_months}}, {{list.count}} und {{item.field}} in einem Schritt pro Element.
+	Waiting for approval	Wartet auf Freigabe
+	Waiting for the AI	Wartet auf die KI
+	When	Wenn
+	Workflows	Workflows
+	is	ist

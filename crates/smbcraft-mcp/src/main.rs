@@ -37,7 +37,64 @@ struct Cli {
 }
 
 #[derive(Subcommand, Debug)]
+enum FlowAction {
+    /// List workflows with trigger, role, due state and last run
+    List,
+    /// Show one workflow and its steps
+    Show { id: String },
+    /// List the ready-made templates
+    Templates,
+    /// Add a workflow from a template
+    Add { template: String },
+    /// Create or replace a workflow from a JSON file
+    Save { file: PathBuf },
+    /// Delete a workflow (its runs stay in the history)
+    Delete { id: String },
+    /// Turn a workflow's trigger on
+    Enable { id: String },
+    /// Turn a workflow's trigger off (manual runs still work)
+    Disable { id: String },
+    /// Run a workflow; AI steps are answered by the configured provider
+    Run {
+        id: String,
+        /// Approvals pass through and writing tools are only listed
+        #[arg(long, default_value_t = false)]
+        dry_run: bool,
+        /// Leave AI steps waiting instead of calling the provider
+        #[arg(long, default_value_t = false)]
+        no_ai: bool,
+    },
+    /// Approve a run waiting for approval (not possible over MCP)
+    Approve {
+        run: String,
+        #[arg(long, default_value_t = false)]
+        no_ai: bool,
+    },
+    /// Reject a waiting run
+    Reject { run: String },
+    /// Answer a run waiting at an AI step with the configured provider
+    Answer { run: String },
+    /// Recent runs, newest first
+    Runs {
+        #[arg(long)]
+        workflow: Option<String>,
+    },
+    /// One run with its log, waiting approval, prompts and outputs
+    ShowRun { run: String },
+    /// Start every due workflow
+    Due {
+        #[arg(long, default_value_t = false)]
+        no_ai: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 enum CliCommand {
+    /// Workflows: list, show, templates, add, save, delete, run, approve, reject, runs
+    Flows {
+        #[command(subcommand)]
+        action: FlowAction,
+    },
     /// Print the MCP tool reference (arguments, roles, examples)
     Tools {
         /// Emit a Markdown table instead of plain text
@@ -264,6 +321,138 @@ fn print_value(v: &Value, compact: bool) {
 }
 
 /// AI commands talk to a provider, not the command bus. Returns the exit code.
+/// Leave out the bulky grounding text when showing a run.
+fn run_report(run: &Value) -> Value {
+    let mut r = run.clone();
+    if let Some(ctx) = r.get_mut("context").and_then(Value::as_object_mut) {
+        ctx.remove("context");
+    }
+    r
+}
+
+/// Answer AI steps with the configured provider until the run moves past them.
+fn drive_ai(engine: &mut SmbEngine, db_path: &Path, mut run: Value) -> Value {
+    let settings = smbcraft_ai::load(&smbcraft_ai::settings_path(db_path));
+    for _ in 0..20 {
+        if run["status"] != "awaiting_ai" {
+            break;
+        }
+        let prompts: Vec<String> = run["prompts"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|p| p.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        eprintln!(
+            "Asking {} for {} prompt(s)...",
+            settings.model,
+            prompts.len()
+        );
+        match smbcraft_ai::complete_all_env(&settings, &prompts) {
+            Ok(answers) => {
+                let id = run["id"].as_str().unwrap_or_default().to_string();
+                let res = dispatch(engine, Command::AnswerRun { id, answers });
+                if res["ok"] != true {
+                    eprintln!("{}", res["error"]);
+                    break;
+                }
+                run = res["data"]["run"].clone();
+            }
+            Err(e) => {
+                eprintln!("AI step left waiting: {e}");
+                break;
+            }
+        }
+    }
+    run
+}
+
+fn run_flow_command(
+    action: &FlowAction,
+    engine: &mut SmbEngine,
+    db_path: &Path,
+    compact: bool,
+) -> i32 {
+    let cmd = match action {
+        FlowAction::List => Command::ListWorkflows,
+        FlowAction::Show { id } => Command::GetWorkflow { id: id.clone() },
+        FlowAction::Templates => Command::WorkflowTemplates,
+        FlowAction::Add { template } => Command::AddWorkflowFromTemplate {
+            template: template.clone(),
+        },
+        FlowAction::Save { file } => {
+            let parsed = std::fs::read_to_string(file)
+                .map_err(|e| e.to_string())
+                .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()));
+            match parsed {
+                Ok(workflow) => Command::SaveWorkflow { workflow },
+                Err(e) => {
+                    eprintln!("Cannot read workflow {}: {e}", file.display());
+                    return 1;
+                }
+            }
+        }
+        FlowAction::Delete { id } => Command::DeleteWorkflow { id: id.clone() },
+        FlowAction::Enable { id } => Command::SetWorkflowEnabled {
+            id: id.clone(),
+            enabled: true,
+        },
+        FlowAction::Disable { id } => Command::SetWorkflowEnabled {
+            id: id.clone(),
+            enabled: false,
+        },
+        FlowAction::Run { id, dry_run, .. } => Command::RunWorkflow {
+            id: id.clone(),
+            dry_run: *dry_run,
+        },
+        FlowAction::Approve { run, .. } => Command::ApproveRun { id: run.clone() },
+        FlowAction::Reject { run } => Command::RejectRun { id: run.clone() },
+        FlowAction::Answer { run } | FlowAction::ShowRun { run } => {
+            Command::GetRun { id: run.clone() }
+        }
+        FlowAction::Runs { workflow } => Command::ListRuns {
+            workflow_id: workflow.clone(),
+        },
+        FlowAction::Due { .. } => Command::RunDueWorkflows,
+    };
+    let mut res = dispatch(engine, cmd);
+    let use_ai = match action {
+        FlowAction::Run { no_ai, .. }
+        | FlowAction::Approve { no_ai, .. }
+        | FlowAction::Due { no_ai } => !no_ai,
+        FlowAction::Answer { .. } => true,
+        _ => false,
+    };
+    if res["ok"] == true && use_ai {
+        if let Some(run) = res["data"].get("run").cloned() {
+            res["data"]["run"] = drive_ai(engine, db_path, run);
+        }
+        if let Some(started) = res["data"]["started"].as_array().cloned() {
+            let mut done = Vec::new();
+            for s in started {
+                let id = s["id"].as_str().unwrap_or_default().to_string();
+                let full = dispatch(engine, Command::GetRun { id });
+                done.push(drive_ai(engine, db_path, full["data"]["run"].clone())["status"].clone());
+            }
+            res["data"]["statuses_after_ai"] = Value::Array(done);
+        }
+    }
+    if let Some(run) = res["data"].get("run").cloned() {
+        res["data"]["run"] = run_report(&run);
+    }
+    if let Err(e) = engine.save_db(db_path) {
+        eprintln!("Failed to persist db {}: {e}", db_path.display());
+    }
+    print_value(&res, compact);
+    if res["ok"] == true {
+        0
+    } else {
+        1
+    }
+}
+
 fn run_ai_command(cmd: &CliCommand, engine: &SmbEngine, db_path: &Path, compact: bool) -> i32 {
     let path = smbcraft_ai::settings_path(db_path);
     let mut settings = smbcraft_ai::load(&path);
@@ -359,129 +548,12 @@ fn mcp_tools_list() -> Value {
 }
 
 fn call_mcp_tool(engine: &mut SmbEngine, name: &str, args: &Value) -> Value {
-    let cmd = match name {
-        "smb_status" => Command::Status,
-        "smb_summary" => Command::Summary,
-        "smb_add_client" => Command::AddClient {
-            id: None,
-            name: args["name"].as_str().unwrap_or_default().to_string(),
-            company: args["company"].as_str().map(str::to_string),
-            email: args["email"].as_str().map(str::to_string),
-            notes: args["notes"].as_str().map(str::to_string),
-        },
-        "smb_add_invoice" => Command::AddInvoice {
-            id: None,
-            client_id: args["client_id"].as_str().unwrap_or_default().to_string(),
-            title: args["title"].as_str().unwrap_or_default().to_string(),
-            amount_cents: args["amount_cents"].as_i64().unwrap_or(0),
-            due_date: args["due_date"].as_str().map(str::to_string),
-        },
-        "smb_mark_invoice_paid" => Command::MarkInvoicePaid {
-            id: args["id"].as_str().unwrap_or_default().to_string(),
-        },
-        "smb_add_expense" => Command::AddExpense {
-            id: None,
-            vendor: args["vendor"].as_str().unwrap_or_default().to_string(),
-            category: args["category"].as_str().unwrap_or("General").to_string(),
-            amount_cents: args["amount_cents"].as_i64().unwrap_or(0),
-            date: None,
-            deductible: args["deductible"].as_bool(),
-            notes: None,
-        },
-        "smb_add_contract" => Command::AddContract {
-            id: None,
-            client_id: args["client_id"].as_str().unwrap_or_default().to_string(),
-            title: args["title"].as_str().unwrap_or_default().to_string(),
-            value_cents: args["value_cents"].as_i64().unwrap_or(0),
-            renewal_date: None,
-        },
-        "smb_add_task" => Command::AddTask {
-            id: None,
-            title: args["title"].as_str().unwrap_or_default().to_string(),
-            project: args["project"].as_str().map(str::to_string),
-            priority: args["priority"].as_str().map(TaskPriority::from_str_lossy),
-        },
-        "smb_send_invoice" => Command::SendInvoice {
-            id: args["id"].as_str().unwrap_or_default().to_string(),
-        },
-        "smb_complete_contract" => Command::CompleteContract {
-            id: args["id"].as_str().unwrap_or_default().to_string(),
-        },
-        "smb_delete_expense" => Command::DeleteExpense {
-            id: args["id"].as_str().unwrap_or_default().to_string(),
-        },
-        "smb_delete_client" => Command::DeleteClient {
-            id: args["id"].as_str().unwrap_or_default().to_string(),
-        },
-        "smb_search" => Command::SearchAll {
-            query: args["query"].as_str().unwrap_or_default().to_string(),
-        },
-        "smb_export_csv" => Command::ExportCsv {
-            entity: args["entity"].as_str().unwrap_or_default().to_string(),
-        },
-        "smb_add_account" => Command::AddAccount {
-            id: None,
-            name: args["name"].as_str().unwrap_or_default().to_string(),
-            institution: args["institution"].as_str().map(str::to_string),
-            balance_cents: args["balance_cents"].as_i64().unwrap_or(0),
-        },
-        "smb_add_asset" => Command::AddAsset {
-            id: None,
-            name: args["name"].as_str().unwrap_or_default().to_string(),
-            category: args["category"].as_str().map(str::to_string),
-            serial: args["serial"].as_str().map(str::to_string),
-            value_cents: args["value_cents"].as_i64().unwrap_or(0),
-            assigned_to: None,
-        },
-        "smb_add_member" => Command::AddMember {
-            id: None,
-            name: args["name"].as_str().unwrap_or_default().to_string(),
-            role: args["role"].as_str().map(str::to_string),
-            hourly_rate_cents: args["hourly_rate_cents"].as_i64().unwrap_or(0),
-        },
-        "smb_add_wiki_page" => Command::AddWikiPage {
-            id: None,
-            title: args["title"].as_str().unwrap_or_default().to_string(),
-            category: args["category"].as_str().map(str::to_string),
-            body: args["body"].as_str().unwrap_or_default().to_string(),
-        },
-        "smb_add_product" => Command::AddProduct {
-            id: None,
-            sku: args["sku"].as_str().unwrap_or_default().to_string(),
-            name: args["name"].as_str().unwrap_or_default().to_string(),
-            unit_price_cents: args["unit_price_cents"].as_i64().unwrap_or(0),
-            stock_qty: args["stock_qty"].as_i64().unwrap_or(0),
-        },
-        "smb_executive_cockpit" => Command::ExecutiveCockpit,
-        "smb_insights" => Command::Insights {
-            months: args["months"].as_u64().map(|m| m.min(120) as u32),
-        },
-        "smb_assistant_context" => Command::AssistantContext,
-        "smb_save_snapshot" => Command::SaveSnapshot {
-            note: args["note"].as_str().map(str::to_string),
-        },
-        "smb_list_clients" => Command::ListClients,
-        "smb_list_invoices" => Command::ListInvoices,
-        "smb_list_expenses" => Command::ListExpenses,
-        "smb_list_contracts" => Command::ListContracts,
-        "smb_list_tasks" => Command::ListTasks,
-        "smb_list_accounts" => Command::ListAccounts,
-        "smb_list_assets" => Command::ListAssets,
-        "smb_list_members" => Command::ListMembers,
-        "smb_list_wiki_pages" => Command::ListWikiPages,
-        "smb_list_products" => Command::ListProducts,
-        "smb_list_snapshots" => Command::ListSnapshots,
-        "smb_toggle_task" => Command::ToggleTask {
-            id: args["id"].as_str().unwrap_or_default().to_string(),
-        },
-        "smb_adjust_stock" => Command::AdjustStock {
-            id: args["id"].as_str().unwrap_or_default().to_string(),
-            delta_qty: args["delta_qty"].as_i64().unwrap_or(0),
-        },
-        other => {
+    let cmd = match smbcraft_core::tools::command_for(name, args) {
+        Ok(cmd) => cmd,
+        Err(msg) => {
             return json!({
                 "isError": true,
-                "content": [{ "type": "text", "text": format!("Unknown tool: {other}") }]
+                "content": [{ "type": "text", "text": msg }]
             });
         }
     };
@@ -606,6 +678,10 @@ fn main() {
         CliCommand::Ask { .. } | CliCommand::AiModels | CliCommand::AiSettings { .. }
     ) {
         std::process::exit(run_ai_command(&cli.command, &engine, &db_path, cli.json));
+    }
+
+    if let CliCommand::Flows { action } = &cli.command {
+        std::process::exit(run_flow_command(action, &mut engine, &db_path, cli.json));
     }
 
     if let CliCommand::Tools { markdown } = cli.command {
@@ -797,7 +873,8 @@ fn main() {
         | CliCommand::Ask { .. }
         | CliCommand::AiModels
         | CliCommand::AiSettings { .. }
-        | CliCommand::Tools { .. } => return,
+        | CliCommand::Tools { .. }
+        | CliCommand::Flows { .. } => return,
     };
 
     let res = dispatch(&mut engine, core_cmd);
@@ -836,7 +913,7 @@ mod tests {
         assert!(list_resp.is_some());
         if let Some(v) = list_resp {
             let count = v["result"]["tools"].as_array().map(Vec::len).unwrap_or(0);
-            assert_eq!(count, 36);
+            assert_eq!(count, smbcraft_core::tools::TOOLS.len());
         }
     }
 
@@ -1392,6 +1469,41 @@ mod tests {
             let _ = process_jsonrpc_line(&mut engine, &add);
             args["id"] = json!(engine.ws.clients.last().map(|c| c.id.clone()));
         }
+        // Run tools act on a run started for the purpose.
+        if matches!(tool.name, "smb_reject_run" | "smb_get_run") {
+            let _ = dispatch(
+                &mut engine,
+                Command::RunWorkflow {
+                    id: "wf_sop".into(),
+                    dry_run: false,
+                },
+            );
+            args["id"] = json!(engine.ws.workflow_runs.last().map(|r| r.id.clone()));
+        }
+        if tool.name == "smb_answer_run" {
+            let wf = serde_json::from_value::<smbcraft_core::workflows::Workflow>(json!({
+                "name": "Ask once", "run_as": "viewer", "trigger": { "kind": "manual" },
+                "steps": [{ "kind": "ai", "prompt": "Say hi to {{company}}", "into": "hi" }]
+            }));
+            assert!(wf.is_ok(), "test workflow parses");
+            if let Ok(workflow) = wf {
+                let _ = dispatch(&mut engine, Command::SaveWorkflow { workflow });
+            }
+            let wid = engine
+                .ws
+                .workflows
+                .last()
+                .map(|w| w.id.clone())
+                .unwrap_or_default();
+            let _ = dispatch(
+                &mut engine,
+                Command::RunWorkflow {
+                    id: wid,
+                    dry_run: false,
+                },
+            );
+            args["id"] = json!(engine.ws.workflow_runs.last().map(|r| r.id.clone()));
+        }
         engine.set_role(role);
         let req = json!({
             "jsonrpc": "2.0", "id": 2, "method": "tools/call",
@@ -1423,6 +1535,11 @@ mod tests {
             for role in Role::all() {
                 let v = call_catalog_example(*role, tool);
                 let denied = v["result"]["isError"] == true;
+                if tool.extra.is_some() && allowed.contains(role) {
+                    // A further per-call check may still refuse; the base
+                    // permission must not.
+                    continue;
+                }
                 assert_eq!(
                     denied,
                     !allowed.contains(role),

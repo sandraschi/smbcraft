@@ -294,6 +294,36 @@ pub fn ask(
         .map_err(|e| e.to_string())
 }
 
+/// Send one prompt exactly as given (workflow AI steps write their own
+/// prompts, grounding included). Blocking.
+pub fn complete(
+    s: &AiSettings,
+    prompt: &str,
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> Result<String, String> {
+    if s.model.trim().is_empty() {
+        return Err("No model selected. Choose one in AI settings (Load models lists what the provider offers).".into());
+    }
+    let mut provider = s.provider(lookup)?;
+    let opts = GenOpts {
+        max_tokens: s.max_tokens,
+        temperature: s.temperature,
+    };
+    provider
+        .complete(prompt, &opts)
+        .map(|a| a.trim().to_string())
+        .map_err(|e| e.to_string())
+}
+
+/// Answer every prompt in order; the first failure stops the batch.
+pub fn complete_all(
+    s: &AiSettings,
+    prompts: &[String],
+    lookup: &dyn Fn(&str) -> Option<String>,
+) -> Result<Vec<String>, String> {
+    prompts.iter().map(|p| complete(s, p, lookup)).collect()
+}
+
 fn env_lookup(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
@@ -305,6 +335,23 @@ pub fn spawn_models(s: AiSettings) -> mpsc::Receiver<Result<Vec<String>, String>
         let _ = tx.send(list_models(&s, &env_lookup));
     });
     rx
+}
+
+/// [`complete_all`] on a worker thread, reading the key from the environment.
+pub fn spawn_complete_all(
+    s: AiSettings,
+    prompts: Vec<String>,
+) -> mpsc::Receiver<Result<Vec<String>, String>> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(complete_all(&s, &prompts, &env_lookup));
+    });
+    rx
+}
+
+/// Answers from the configured provider, reading the key from the environment.
+pub fn complete_all_env(s: &AiSettings, prompts: &[String]) -> Result<Vec<String>, String> {
+    complete_all(s, prompts, &env_lookup)
 }
 
 /// [`ask`] on a worker thread, reading the key from the environment.
@@ -502,5 +549,23 @@ mod tests {
         let _ = ask(&s, Some("SECRET-LEDGER"), &[], "hello", &no_env);
         let body: String = seen.try_iter().collect();
         assert!(!body.is_empty() && !body.contains("SECRET-LEDGER"));
+    }
+
+    #[test]
+    fn complete_sends_the_prompt_as_given_and_needs_a_model() {
+        let (endpoint, seen) = mock_server(1);
+        let mut s = AiSettings {
+            preset: Preset::Custom,
+            endpoint,
+            model: "alpha".into(),
+            key_env: String::new(),
+            ..AiSettings::default()
+        };
+        let out = complete_all(&s, &["WF-PROMPT-9".to_string()], &no_env);
+        assert!(out.is_ok_and(|a| a.len() == 1));
+        let body: String = seen.try_iter().collect();
+        assert!(body.contains("WF-PROMPT-9"));
+        s.model.clear();
+        assert!(complete(&s, "x", &no_env).is_err());
     }
 }

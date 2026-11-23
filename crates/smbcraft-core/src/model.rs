@@ -100,6 +100,12 @@ pub struct Invoice {
     pub currency: String,
     pub status: InvoiceStatus,
     pub due_date: String,
+    /// Payment reminders recorded so far (the dunning level).
+    #[serde(default)]
+    pub reminder_count: u32,
+    /// Date of the last recorded reminder, YYYY-MM-DD or empty.
+    #[serde(default)]
+    pub last_reminder: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -244,7 +250,7 @@ pub struct LedgerSummary {
     pub product_count: usize,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SmbWorkspace {
     pub title: String,
     pub clients: Vec<Client>,
@@ -264,6 +270,10 @@ pub struct SmbWorkspace {
     pub products: Vec<ProductItem>,
     #[serde(default)]
     pub snapshots: Vec<ExecutiveSnapshot>,
+    #[serde(default)]
+    pub workflows: Vec<crate::workflows::Workflow>,
+    #[serde(default)]
+    pub workflow_runs: Vec<crate::workflows::WorkflowRun>,
 }
 
 pub fn format_eur(cents: i64) -> String {
@@ -307,6 +317,8 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
                 currency: "EUR".into(),
                 status: InvoiceStatus::Paid,
                 due_date: "2026-11-10".into(),
+                reminder_count: 0,
+                last_reminder: String::new(),
             },
             Invoice {
                 id: "inv_2026_002".into(),
@@ -316,6 +328,8 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
                 currency: "EUR".into(),
                 status: InvoiceStatus::Sent,
                 due_date: "2026-12-05".into(),
+                reminder_count: 0,
+                last_reminder: String::new(),
             },
             Invoice {
                 id: "inv_2026_003".into(),
@@ -325,6 +339,8 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
                 currency: "EUR".into(),
                 status: InvoiceStatus::Draft,
                 due_date: "2026-12-15".into(),
+                reminder_count: 0,
+                last_reminder: String::new(),
             },
         ],
         expenses: vec![
@@ -504,5 +520,7 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
             briefing: "Initial baseline snapshot: cash EUR 24650.00, net cashflow EUR 3646.00."
                 .into(),
         }],
+        workflows: crate::workflows::demo_workflows(),
+        workflow_runs: Vec::new(),
     }
 }

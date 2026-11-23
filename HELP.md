@@ -49,9 +49,90 @@ Launch with `.\start.ps1` (or `start.bat`), or from `mcp-central-docs\starts\smb
 - **MCP Stdio Server (36 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
 - **Shortcuts**: `Ctrl + K` Command Palette, `F1` Help, `Ctrl + Mouse Wheel` zoom.
 
+## Workflows
+
+A workflow is a stored automation under **FlowCraft > Workflows**: a trigger, the role it runs as, and a list of steps built from the same tools as the MCP server. Anything that changes data waits for a person to approve it.
+
+### Triggers
+
+| Trigger | When it is due |
+|---|---|
+| Manual | Only when someone runs it. |
+| Schedule | Every N days after the last real run. |
+| Condition | When a metric crosses a threshold (runway months, cash, outstanding, overdue invoices, products at 5 or fewer, top client share %), at most once a day. |
+| Event | When another craft sends that event, e.g. `order.paid` from ShopCraft. |
+
+Nothing runs in the background. Due workflows start with **Run due now**, `smbcraft-mcp flows due`, `smb_run_due_workflows`, or a scheduled task that calls one of those. A workflow with a run still waiting is not started again.
+
+### Steps
+
+| Step | Does |
+|---|---|
+| `query` | Loads records into a named list: `overdue_invoices` (sent and past due, skipping those reminded recently), `draft_invoices`, `low_stock`, `renewing_contracts`, `open_tasks`, `wiki_lines` (one item per line or numbered step of a page), `open_onboarding`. |
+| `condition` | Stops the run (status Stopped) unless `value op threshold` holds, e.g. `{{overdue.count}} > 0`. |
+| `ai` | Asks the configured model, once or once per item; the answer is stored under `into`. The run waits until answers arrive. |
+| `compose` | Fills a text template, or joins one line per item. |
+| `approval` | Waits for a person. Every step that changes data must come after one; saving refuses anything else. |
+| `tool` | Calls any SMBCraft tool (not the workflow tools), once or once per item. |
+
+Values in `{{...}}`: `today`, `company`, `context` (the business summary the run's role may see), `metrics.runway_months` and the other metrics (roles with dashboard access only), `<list>.count`, `<list>.items`, `event.<field>`, and `item.<field>` inside a per-item step. A value that is exactly one `{{...}}` keeps its type, so `{"id": "{{item.id}}"}` passes a string and `{"delta_qty": "{{item.n}}"}` a number.
+
+### Approval, AI and roles
+
+- A run stops at each approval step and writes nothing until someone approves it (**FlowCraft > Runs**, or `smbcraft-mcp flows approve <run>`). The run page shows everything the run produced, such as reminder drafts, before you decide.
+- AI steps are answered by the provider under **Assistant > AI Provider** on a worker thread, or you type the answers yourself. Over MCP the calling agent answers with `smb_answer_run`.
+- Agents over MCP can start, answer and reject runs, but there is no MCP tool to approve one.
+- Only a role that can do everything the workflow's role can do may save, run, approve or delete it. Run details are shown to such roles only.
+- A dry run lets approvals pass and only lists the writing tool calls.
+
+### Templates
+
+| Template | For | Runs as | Trigger | What it does |
+|---|---|---|---|---|
+| `payment_reminders` | Bookkeeper | Finance | Every 7 days | Drafts a reminder per overdue invoice, firmer with each reminder already sent, and records them as sent on approval. SMBCraft does not send email; copy the drafts. |
+| `month_end_close` | Bookkeeper | Finance | Every 30 days | AI checklist from draft and overdue invoices. Read-only. |
+| `weekly_briefing` | CEO | CEO | Every 7 days | AI briefing saved as a snapshot and a wiki page. |
+| `runway_alarm` | CEO | CEO | Runway under 4 months | AI cost-cut list, a high-priority task and a wiki page. |
+| `low_stock_reorder` | Task supervisor | Stockroom | Products at 5 or fewer | A reorder task per low product. |
+| `sop_to_tasks` | Task supervisor | Operations | Manual | A task per step of a wiki SOP. |
+| `standup_digest` | Task supervisor | Operations | Every day | Open tasks posted to the wiki. |
+| `contract_renewals` | Task supervisor | Operations | Every 7 days | A task per contract renewing within 30 days. |
+| `onboarding_tasks` | HR | CEO | Every day | A task per unfinished onboarding step (team records are CEO-only). |
+
+The demo workspace starts with payment reminders, SOP to tasks and the stand-up digest.
+
+### Command line
+
+```powershell
+.\start.ps1 -Cli flows list            # workflows, trigger, role, due, last run
+.\start.ps1 -Cli flows templates
+.\start.ps1 -Cli flows add payment_reminders
+.\start.ps1 -Cli flows run wf_reminders --dry-run
+.\start.ps1 -Cli flows run wf_reminders  # AI steps use the configured provider; --no-ai leaves them waiting
+.\start.ps1 -Cli flows approve run_1a2b3c4d
+.\start.ps1 -Cli flows due             # start every due workflow
+.\start.ps1 -Cli flows save my-flow.json
+```
+
+A workflow file is the JSON shown under **Show JSON** in the editor, for example:
+
+```json
+{
+  "name": "Open tasks to wiki",
+  "run_as": "ops",
+  "trigger": { "kind": "schedule", "every_days": 1 },
+  "steps": [
+    { "kind": "query", "source": { "kind": "open_tasks" }, "into": "open" },
+    { "kind": "compose", "template": "- {{item.title}}", "into": "list", "for_each": "open", "separator": "\n" },
+    { "kind": "approval", "message": "Post {{open.count}} tasks?" },
+    { "kind": "tool", "tool": "smb_add_wiki_page", "args": { "title": "Open tasks {{today}}", "body": "{{list}}" } }
+  ]
+}
+```
+
 ## MCP Server
 
-`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 36 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
+`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 51 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
 
 ### Connect a client
 
@@ -121,6 +202,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_add_invoice` (writes) | Create a Draft invoice linked to a client_id (amount in cents). | `client_id` string, `title` string, `amount_cents` integer, `due_date`? string | ceo, finance |
 | `smb_send_invoice` (writes) | Transition a Draft invoice to Sent. | `id` string | ceo, finance |
 | `smb_mark_invoice_paid` (writes) | Mark an invoice as Paid by id. | `id` string | ceo, finance |
+| `smb_record_reminder` (writes) | Record a payment reminder for a Sent invoice: raises its reminder level and dates it today. | `id` string | ceo, finance |
 | `smb_list_contracts` | List all contracts in SMBCraft. | none | ceo, finance, ops |
 | `smb_add_contract` (writes) | Create an active contract linked to a client_id (value in cents). | `client_id` string, `title` string, `value_cents` integer | ceo, ops |
 | `smb_complete_contract` (writes) | Mark an Active contract as Completed. | `id` string | ceo, ops |
@@ -156,6 +238,25 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_add_member` (writes) | Add a team member or contractor. | `name` string, `role`? string, `hourly_rate_cents` integer | ceo |
 | `smb_list_wiki_pages` | List all internal wiki SOP pages in SMBCraft. | none | all roles |
 | `smb_add_wiki_page` (writes) | Add an internal SOP or wiki playbook page. | `title` string, `category`? string, `body` string | ceo, ops |
+
+### Workflows
+
+| Tool | What it does | Arguments | Roles |
+|---|---|---|---|
+| `smb_list_workflows` | List workflows with their trigger, run-as role, whether the caller may run them, whether they are due, and the last run. | none | all roles |
+| `smb_get_workflow` | Get one workflow with its steps in JSON and in words. | `id` string | all roles |
+| `smb_workflow_templates` | List the ready-made workflows: payment reminders, month-end close, weekly briefing, runway alarm, low-stock reorder, SOP to tasks, stand-up digest, contract renewals, onboarding tasks. | none | all roles |
+| `smb_add_workflow_from_template` (writes) | Add a workflow from a template; edit it afterwards with smb_save_workflow. | `template` string (payment_reminders/month_end_close/weekly_briefing/runway_alarm/low_stock_reorder/sop_to_tasks/standup_digest/contract_renewals/onboarding_tasks) | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
+| `smb_save_workflow` (writes) | Create or replace a workflow. An empty or unknown id creates one; a known id replaces it. Writing tool steps must follow an approval step. | `workflow` object | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
+| `smb_delete_workflow` (writes) | Delete a workflow. Its past runs stay in the run history. | `id` string | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
+| `smb_set_workflow_enabled` (writes) | Turn a workflow's trigger on or off (manual runs still work). | `id` string, `enabled` boolean | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
+| `smb_run_workflow` (writes) | Start a run. It goes on until it ends, or waits at an approval step (a person approves in SMBCraft or with the CLI; agents cannot approve) or at an AI step (answer with smb_answer_run). | `id` string, `dry_run`? boolean | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
+| `smb_answer_run` (writes) | Hand in the answers for a run waiting at an AI step, one per prompt in order; the run then continues. | `id` string, `answers` array | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
+| `smb_reject_run` (writes) | Stop a waiting run; nothing after the current step happens. | `id` string | ceo, finance, ops, stockroom |
+| `smb_list_runs` | Recent runs, newest first, optionally for one workflow. | `workflow_id`? string | all roles |
+| `smb_get_run` | One run with its log, waiting approval or prompts, and the values it produced. | `id` string | all roles, full details only when the caller's role covers the run-as role, else a summary |
+| `smb_run_due_workflows` (writes) | Start every enabled workflow whose schedule or condition is due. | none | ceo, finance, ops, stockroom, runs only workflows the caller's role covers; the rest are listed as skipped |
+| `smb_workflow_event` (writes) | Start the workflows that listen for an event, as another craft (e.g. ShopCraft) would send it. | `event` string, `payload`? object | ceo, finance, ops, stockroom, starts only workflows the caller's role covers |
 
 ### Search & export
 

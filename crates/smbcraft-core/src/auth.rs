@@ -58,6 +58,8 @@ impl Role {
                     | Permission::ViewContracts
                     | Permission::ViewClients
                     | Permission::ViewWiki
+                    | Permission::ViewWorkflows
+                    | Permission::EditWorkflows
             ),
             Self::Ops => matches!(
                 perm,
@@ -73,6 +75,8 @@ impl Role {
                     | Permission::EditCatalog
                     | Permission::ViewWiki
                     | Permission::EditWiki
+                    | Permission::ViewWorkflows
+                    | Permission::EditWorkflows
             ),
             Self::Stockroom => matches!(
                 perm,
@@ -83,6 +87,8 @@ impl Role {
                     | Permission::ViewTasks
                     | Permission::EditTasks
                     | Permission::ViewWiki
+                    | Permission::ViewWorkflows
+                    | Permission::EditWorkflows
             ),
             Self::Viewer => matches!(
                 perm,
@@ -90,6 +96,7 @@ impl Role {
                     | Permission::ViewAssets
                     | Permission::ViewCatalog
                     | Permission::ViewWiki
+                    | Permission::ViewWorkflows
             ),
         }
     }
@@ -120,5 +127,38 @@ pub enum Permission {
     EditWiki,
     ViewCatalog,
     EditCatalog,
+    ViewWorkflows,
+    EditWorkflows,
     AdminReset,
+}
+
+impl Permission {
+    pub const ALL: [Permission; 26] = [
+        Permission::ViewDashboard,
+        Permission::ViewCockpit,
+        Permission::ManageSnapshots,
+        Permission::ViewInvoices,
+        Permission::EditInvoices,
+        Permission::ViewExpenses,
+        Permission::EditExpenses,
+        Permission::ViewAccounts,
+        Permission::EditAccounts,
+        Permission::ViewContracts,
+        Permission::EditContracts,
+        Permission::ViewClients,
+        Permission::EditClients,
+        Permission::ViewTasks,
+        Permission::EditTasks,
+        Permission::ViewTeam,
+        Permission::EditTeam,
+        Permission::ViewAssets,
+        Permission::EditAssets,
+        Permission::ViewWiki,
+        Permission::EditWiki,
+        Permission::ViewCatalog,
+        Permission::EditCatalog,
+        Permission::ViewWorkflows,
+        Permission::EditWorkflows,
+        Permission::AdminReset,
+    ];
 }

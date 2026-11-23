@@ -12,6 +12,7 @@ pub mod error;
 pub mod insights;
 pub mod model;
 pub mod tools;
+pub mod workflows;
 
 use crate::auth::{Permission, Role};
 
@@ -22,6 +23,21 @@ use crate::model::{
     SmbWorkspace, TaskItem, TaskPriority, TeamMember, WikiPage,
 };
 use chrono::Local;
+
+/// Payment term used when an invoice is created without a due date.
+pub const DEFAULT_PAYMENT_DAYS: i64 = 30;
+
+/// Today in the local time zone as YYYY-MM-DD.
+pub fn today_iso() -> String {
+    Local::now().format("%Y-%m-%d").to_string()
+}
+
+/// The local date `days` from today as YYYY-MM-DD.
+pub fn days_from_today(days: i64) -> String {
+    (Local::now().date_naive() + chrono::Duration::days(days))
+        .format("%Y-%m-%d")
+        .to_string()
+}
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -189,6 +205,59 @@ pub enum Command {
     },
     /// Role-filtered plain-text business context for an AI assistant.
     AssistantContext,
+    /// Record a payment reminder for a Sent invoice (raises its level).
+    RecordReminder {
+        id: String,
+    },
+    ListWorkflows,
+    GetWorkflow {
+        id: String,
+    },
+    /// Create (empty or unknown id) or replace a workflow.
+    SaveWorkflow {
+        workflow: workflows::Workflow,
+    },
+    DeleteWorkflow {
+        id: String,
+    },
+    SetWorkflowEnabled {
+        id: String,
+        enabled: bool,
+    },
+    WorkflowTemplates,
+    AddWorkflowFromTemplate {
+        template: String,
+    },
+    RunWorkflow {
+        id: String,
+        #[serde(default)]
+        dry_run: bool,
+    },
+    ApproveRun {
+        id: String,
+    },
+    RejectRun {
+        id: String,
+    },
+    /// Hand in the model's answers for a run waiting on an AI step.
+    AnswerRun {
+        id: String,
+        answers: Vec<String>,
+    },
+    ListRuns {
+        #[serde(default)]
+        workflow_id: Option<String>,
+    },
+    GetRun {
+        id: String,
+    },
+    RunDueWorkflows,
+    /// Start the workflows that listen for an event from another craft.
+    WorkflowEvent {
+        event: String,
+        #[serde(default)]
+        payload: Value,
+    },
     ResetDemoSeed,
     Undo,
     Redo,
@@ -200,6 +269,7 @@ pub struct SmbEngine {
     active_role: Role,
     undo_stack: Vec<SmbWorkspace>,
     redo_stack: Vec<SmbWorkspace>,
+    today_override: Option<chrono::NaiveDate>,
 }
 
 impl Default for SmbEngine {
@@ -215,11 +285,22 @@ impl SmbEngine {
             active_role: Role::Ceo,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            today_override: None,
         }
     }
 
     pub fn role(&self) -> Role {
         self.active_role
+    }
+
+    /// The local date, unless a fixed date was set (tests, replays).
+    pub fn today(&self) -> chrono::NaiveDate {
+        self.today_override
+            .unwrap_or_else(|| Local::now().date_naive())
+    }
+
+    pub fn set_today(&mut self, day: Option<chrono::NaiveDate>) {
+        self.today_override = day;
     }
 
     pub fn set_role(&mut self, role: Role) {
@@ -233,6 +314,7 @@ impl SmbEngine {
                 active_role: Role::Ceo,
                 undo_stack: Vec::new(),
                 redo_stack: Vec::new(),
+                today_override: None,
             })
         } else {
             let engine = Self::new_with_demo();
@@ -443,6 +525,22 @@ impl SmbEngine {
                 "products" => Some(Permission::ViewCatalog),
                 _ => None,
             },
+            Command::RecordReminder { .. } => Some(Permission::EditInvoices),
+            Command::ListWorkflows
+            | Command::GetWorkflow { .. }
+            | Command::WorkflowTemplates
+            | Command::ListRuns { .. }
+            | Command::GetRun { .. } => Some(Permission::ViewWorkflows),
+            Command::SaveWorkflow { .. }
+            | Command::DeleteWorkflow { .. }
+            | Command::SetWorkflowEnabled { .. }
+            | Command::AddWorkflowFromTemplate { .. }
+            | Command::RunWorkflow { .. }
+            | Command::ApproveRun { .. }
+            | Command::RejectRun { .. }
+            | Command::AnswerRun { .. }
+            | Command::RunDueWorkflows
+            | Command::WorkflowEvent { .. } => Some(Permission::EditWorkflows),
             Command::ResetDemoSeed => Some(Permission::AdminReset),
         }
     }
@@ -547,7 +645,9 @@ impl SmbEngine {
                     amount_cents,
                     currency: "EUR".into(),
                     status: InvoiceStatus::Draft,
-                    due_date: due_date.unwrap_or_else(|| "2026-12-31".into()),
+                    due_date: due_date.unwrap_or_else(|| days_from_today(DEFAULT_PAYMENT_DAYS)),
+                    reminder_count: 0,
+                    last_reminder: String::new(),
                 };
                 let val = json!({ "invoice": inv });
                 self.ws.invoices.push(inv);
@@ -614,7 +714,7 @@ impl SmbEngine {
                     },
                     amount_cents,
                     currency: "EUR".into(),
-                    date: date.unwrap_or_else(|| "2026-11-22".into()),
+                    date: date.unwrap_or_else(today_iso),
                     deductible: deductible.unwrap_or(true),
                     notes: notes.unwrap_or_default(),
                 };
@@ -1186,6 +1286,41 @@ impl SmbEngine {
                 let csv = export_csv(&self.ws, &entity)?;
                 Ok(json!({ "entity": entity, "csv": csv }))
             }
+            Command::RecordReminder { id } => {
+                let today = self.today().format("%Y-%m-%d").to_string();
+                let pos = self
+                    .ws
+                    .invoices
+                    .iter()
+                    .position(|i| i.id == id)
+                    .ok_or_else(|| SmbError::NotFound(format!("invoice:{id}")))?;
+                if self.ws.invoices[pos].status != InvoiceStatus::Sent {
+                    return Err(SmbError::Validation(format!(
+                        "Invoice {id} is {}; reminders are for Sent invoices",
+                        self.ws.invoices[pos].status.label()
+                    )));
+                }
+                self.snapshot_for_undo();
+                let inv = &mut self.ws.invoices[pos];
+                inv.reminder_count += 1;
+                inv.last_reminder = today;
+                Ok(json!({ "invoice": inv }))
+            }
+            cmd @ (Command::ListWorkflows
+            | Command::GetWorkflow { .. }
+            | Command::SaveWorkflow { .. }
+            | Command::DeleteWorkflow { .. }
+            | Command::SetWorkflowEnabled { .. }
+            | Command::WorkflowTemplates
+            | Command::AddWorkflowFromTemplate { .. }
+            | Command::RunWorkflow { .. }
+            | Command::ApproveRun { .. }
+            | Command::RejectRun { .. }
+            | Command::AnswerRun { .. }
+            | Command::ListRuns { .. }
+            | Command::GetRun { .. }
+            | Command::RunDueWorkflows
+            | Command::WorkflowEvent { .. }) => self.workflow_command(cmd),
             Command::ResetDemoSeed => {
                 self.snapshot_for_undo();
                 self.ws = seed_demo_workspace();
@@ -2458,7 +2593,10 @@ mod tests {
             },
         );
         assert_eq!(res["data"]["invoice"]["status"], "draft");
-        assert_eq!(res["data"]["invoice"]["due_date"], "2026-12-31");
+        assert_eq!(
+            res["data"]["invoice"]["due_date"],
+            days_from_today(DEFAULT_PAYMENT_DAYS)
+        );
     }
 
     #[test]

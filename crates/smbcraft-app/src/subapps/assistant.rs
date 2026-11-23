@@ -665,6 +665,7 @@ impl AssistantCraft {
             "Layouts & Skins",
             "CLI",
             "MCP Server",
+            "Workflows",
             "Shortcuts",
             "Technical Info",
         ];
@@ -758,6 +759,43 @@ impl AssistantCraft {
             }
             5 => self.mcp_help(ui, &pal, role),
             6 => {
+                ui.strong("What a workflow is");
+                ui.label("A stored automation under FlowCraft > Workflows: a trigger, a role it runs as, and steps. It uses the same tools as the MCP server, so it sees only what its role may see.");
+                ui.add_space(6.0);
+                ui.strong("Triggers");
+                ui.label("- Manual: only when someone presses Run.");
+                ui.label("- Schedule: due every N days after the last real run.");
+                ui.label("- Condition: due when a number crosses a line (runway, cash, outstanding, overdue invoices, low stock, top client share), at most once a day.");
+                ui.label(
+                    "- Event: started by another craft's event, e.g. order.paid from ShopCraft.",
+                );
+                ui.label("Nothing runs in the background: due workflows start with Run due now, smbcraft-mcp flows due, or a scheduled task that calls it.");
+                ui.add_space(6.0);
+                ui.strong("Steps");
+                ui.label("- Query: load records into a list (overdue invoices, drafts, low stock, renewals, open tasks, wiki lines, onboarding).");
+                ui.label("- Condition: stop unless a value holds, e.g. {{overdue.count}} > 0.");
+                ui.label("- AI: ask the configured model, once or per item; the answer is stored under a name.");
+                ui.label("- Compose: fill a text template, or join one line per item.");
+                ui.label("- Approval: wait for a person. Every step that changes data must come after one.");
+                ui.label("- Tool: call any SMBCraft tool, once or per item.");
+                ui.label("Values in {{...}}: today, company, context (the role's business summary), metrics.runway_months and the other metrics, a list's count, and item.field inside a per-item step.");
+                ui.add_space(6.0);
+                ui.strong("Approval and roles");
+                ui.label("A run stops at each approval step and writes nothing until someone approves it under FlowCraft > Runs (or smbcraft-mcp flows approve). Agents over MCP can start, answer and reject runs, but never approve.");
+                ui.label("Only a role that can do everything the workflow's role can do may save, run or approve it.");
+                ui.add_space(6.0);
+                ui.strong("Command line");
+                for l in [
+                    ".\\start.ps1 -Cli flows list | templates | runs",
+                    ".\\start.ps1 -Cli flows add payment_reminders",
+                    ".\\start.ps1 -Cli flows run wf_reminders [--dry-run] [--no-ai]",
+                    ".\\start.ps1 -Cli flows approve run_1a2b3c4d",
+                    ".\\start.ps1 -Cli flows due",
+                ] {
+                    ui.monospace(l);
+                }
+            }
+            7 => {
                 ui.strong("Keyboard shortcuts");
                 for l in [
                     "Ctrl + K: command palette (Enter runs the first match)",

@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 ### Added
+- Workflows (FlowCraft): stored automations that run as a role, with manual, schedule, condition and event triggers and query, condition, AI, compose, approval and tool steps. A run pauses at approval steps (nothing writes before a person approves; agents over MCP cannot approve) and at AI steps (answered by the configured provider on a worker thread, by hand, or by the calling agent). Nine templates for CEO, bookkeeper, task supervisor and HR. Desktop pages for workflows (editor), runs (review, approve, answer) and templates; `smbcraft-mcp flows ...`; 14 MCP tools; HELP.md Workflows section; German labels.
+- Payment reminder level and date per invoice (`RecordReminder`, `smb_record_reminder`).
+### Fixed
+- New expenses were always dated 2026-11-22 and invoices without a due date got 2026-12-31; they now use today and today + 30 days.
 - MCP tool catalog (`smbcraft_core::tools`) as the single source for the server's `tools/list` schema, the new `smbcraft-mcp tools [--markdown]` reference, the HELP.md MCP Server section, the `.mcpb` manifest (now all 36 tools) and a new Help > MCP Server tab with setup, roles, filter, per-tool arguments, role badges and copyable examples. Tests run every documented example and check documented roles against enforcement, so the docs cannot drift.
 - Desktop shell rebuilt around per-craft modules (`SubApp`): hierarchical navigation, six WCAG-checked skins (Midnight, Daylight, Fjord, Sakura, Ember, High Contrast), four layouts (Sidebar, Tabs, Rail, Split), painter-drawn charts, and view settings saved as `<db>.ui.json`.
 - AI assistant: grounded chat in the desktop app plus an AI Provider page (Ollama, LM Studio, DeepSeek, OpenAI, OpenRouter, Anthropic or any OpenAI-compatible endpoint) over `craft-ai` from storytold/craft-libs. Keys are read from a named environment variable and never stored; settings live in `<db>.ai.json`, shared with the CLI.

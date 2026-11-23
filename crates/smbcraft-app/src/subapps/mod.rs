@@ -6,6 +6,7 @@
 mod assets;
 mod assistant;
 mod bill;
+mod flows;
 mod gain;
 mod helm;
 mod money;
@@ -62,12 +63,13 @@ pub struct Crafts {
     pub assets: assets::AssetCraft,
     pub task: task::TaskCraft,
     pub wiki: wiki::WikiCraft,
+    pub flows: flows::FlowCraft,
     pub assistant: assistant::AssistantCraft,
 }
 
 impl Crafts {
     /// Sidebar order.
-    pub fn list(&self) -> [&dyn SubApp; 10] {
+    pub fn list(&self) -> [&dyn SubApp; 11] {
         [
             &self.helm,
             &self.bill,
@@ -78,6 +80,7 @@ impl Crafts {
             &self.assets,
             &self.task,
             &self.wiki,
+            &self.flows,
             &self.assistant,
         ]
     }
@@ -94,6 +97,7 @@ impl Crafts {
             Page::Assets | Page::Catalog => &mut self.assets,
             Page::Tasks => &mut self.task,
             Page::Wiki => &mut self.wiki,
+            Page::Workflows => &mut self.flows,
             Page::Chat | Page::Help => &mut self.assistant,
         }
     }

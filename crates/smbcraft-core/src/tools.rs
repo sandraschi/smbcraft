@@ -3,6 +3,8 @@
 //! desktop Help page, so documentation cannot drift from the server.
 
 use crate::auth::{Permission, Role};
+use crate::model::TaskPriority;
+use crate::Command;
 use serde_json::{json, Map, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,6 +12,8 @@ pub enum ArgKind {
     Str,
     Int,
     Bool,
+    Object,
+    StrList,
 }
 
 impl ArgKind {
@@ -18,6 +22,8 @@ impl ArgKind {
             ArgKind::Str => "string",
             ArgKind::Int => "integer",
             ArgKind::Bool => "boolean",
+            ArgKind::Object => "object",
+            ArgKind::StrList => "array",
         }
     }
 }
@@ -51,15 +57,17 @@ pub enum Group {
     Operations,
     People,
     Data,
+    Workflows,
 }
 
 impl Group {
-    pub const ALL: [Group; 6] = [
+    pub const ALL: [Group; 7] = [
         Group::Overview,
         Group::Sales,
         Group::Money,
         Group::Operations,
         Group::People,
+        Group::Workflows,
         Group::Data,
     ];
 
@@ -71,6 +79,7 @@ impl Group {
             Group::Operations => "Tasks, assets & catalog",
             Group::People => "Team & knowledge",
             Group::Data => "Search & export",
+            Group::Workflows => "Workflows",
         }
     }
 }
@@ -84,6 +93,8 @@ pub struct Tool {
     /// What the active role needs; `None` means every role may call it
     /// (export_csv checks per entity).
     pub permission: Option<Permission>,
+    /// A further check the server makes at call time, in words.
+    pub extra: Option<&'static str>,
     /// Changes data (and is persisted to the database).
     pub writes: bool,
     /// Example `arguments` object that works on the demo workspace.
@@ -109,6 +120,9 @@ impl Tool {
             if !a.choices.is_empty() {
                 p.insert("enum".into(), json!(a.choices));
             }
+            if a.kind == ArgKind::StrList {
+                p.insert("items".into(), json!({ "type": "string" }));
+            }
             if let Some((lo, hi)) = a.range {
                 p.insert("minimum".into(), json!(lo));
                 p.insert("maximum".into(), json!(hi));
@@ -129,7 +143,7 @@ impl Tool {
     }
 }
 
-use ArgKind::{Bool, Int, Str};
+use ArgKind::{Bool, Int, Object, Str, StrList};
 use Permission as P;
 
 const ID: Arg = arg(
@@ -141,48 +155,230 @@ const ID: Arg = arg(
 
 pub const TOOLS: &[Tool] = &[
     // Overview & executive
-    Tool { name: "smb_status", group: Group::Overview, description: "Get SMBCraft workspace status and entity counts.", args: &[], permission: None, writes: false, example: "{}" },
-    Tool { name: "smb_summary", group: Group::Overview, description: "Compute P&L cashflow summary (paid revenue, outstanding, expenses, net, active contracts, open tasks).", args: &[], permission: Some(P::ViewDashboard), writes: false, example: "{}" },
-    Tool { name: "smb_executive_cockpit", group: Group::Overview, description: "Compute CEO & CFO Executive Cockpit (treasury cash, burn, runway, open risks, and board briefing).", args: &[], permission: Some(P::ViewCockpit), writes: false, example: "{}" },
-    Tool { name: "smb_insights", group: Group::Overview, description: "Dashboard insights: monthly cash flow (paid, due, expenses), receivables aging, expense/asset/contract rollups, value per client, cash trend and task/onboarding completion.", args: &[Arg { name: "months", kind: Int, required: false, help: "Months of monthly cash flow to return (default 6).", choices: &[], range: Some((1, 120)) }], permission: Some(P::ViewDashboard), writes: false, example: r#"{"months": 6}"# },
-    Tool { name: "smb_assistant_context", group: Group::Overview, description: "Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model.", args: &[], permission: None, writes: false, example: "{}" },
-    Tool { name: "smb_save_snapshot", group: Group::Overview, description: "Save a timestamped CEO executive snapshot to SQLite.", args: &[arg("note", Str, false, "Optional note stored with the snapshot.")], permission: Some(P::ManageSnapshots), writes: true, example: r#"{"note": "Board review"}"# },
-    Tool { name: "smb_list_snapshots", group: Group::Overview, description: "List all saved CEO executive snapshots in SMBCraft.", args: &[], permission: Some(P::ManageSnapshots), writes: false, example: "{}" },
+    Tool { name: "smb_status", group: Group::Overview, description: "Get SMBCraft workspace status and entity counts.", args: &[], permission: None, extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_summary", group: Group::Overview, description: "Compute P&L cashflow summary (paid revenue, outstanding, expenses, net, active contracts, open tasks).", args: &[], permission: Some(P::ViewDashboard), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_executive_cockpit", group: Group::Overview, description: "Compute CEO & CFO Executive Cockpit (treasury cash, burn, runway, open risks, and board briefing).", args: &[], permission: Some(P::ViewCockpit), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_insights", group: Group::Overview, description: "Dashboard insights: monthly cash flow (paid, due, expenses), receivables aging, expense/asset/contract rollups, value per client, cash trend and task/onboarding completion.", args: &[Arg { name: "months", kind: Int, required: false, help: "Months of monthly cash flow to return (default 6).", choices: &[], range: Some((1, 120)) }], permission: Some(P::ViewDashboard), extra: None, writes: false, example: r#"{"months": 6}"# },
+    Tool { name: "smb_assistant_context", group: Group::Overview, description: "Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model.", args: &[], permission: None, extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_save_snapshot", group: Group::Overview, description: "Save a timestamped CEO executive snapshot to SQLite.", args: &[arg("note", Str, false, "Optional note stored with the snapshot.")], permission: Some(P::ManageSnapshots), extra: None, writes: true, example: r#"{"note": "Board review"}"# },
+    Tool { name: "smb_list_snapshots", group: Group::Overview, description: "List all saved CEO executive snapshots in SMBCraft.", args: &[], permission: Some(P::ManageSnapshots), extra: None, writes: false, example: "{}" },
     // Clients, invoices & contracts
-    Tool { name: "smb_list_clients", group: Group::Sales, description: "List all clients in SMBCraft.", args: &[], permission: Some(P::ViewClients), writes: false, example: "{}" },
-    Tool { name: "smb_add_client", group: Group::Sales, description: "Add a client to SMBCraft.", args: &[arg("name", Str, true, "Contact name."), arg("company", Str, false, "Company name."), arg("email", Str, false, "Contact email."), arg("notes", Str, false, "Free-text notes.")], permission: Some(P::EditClients), writes: true, example: r#"{"name": "Ada Lovelace", "company": "Analytical Engines", "email": "ada@example.com"}"# },
-    Tool { name: "smb_delete_client", group: Group::Sales, description: "Delete an unreferenced client by id (fails while invoices or contracts point at it).", args: &[ID], permission: Some(P::EditClients), writes: true, example: r#"{"id": "cli_example"}"# },
-    Tool { name: "smb_list_invoices", group: Group::Sales, description: "List all invoices in SMBCraft.", args: &[], permission: Some(P::ViewInvoices), writes: false, example: "{}" },
-    Tool { name: "smb_add_invoice", group: Group::Sales, description: "Create a Draft invoice linked to a client_id (amount in cents).", args: &[arg("client_id", Str, true, "Client id from smb_list_clients."), arg("title", Str, true, "Invoice title."), arg("amount_cents", Int, true, "Amount in euro cents (150000 = EUR 1500.00)."), arg("due_date", Str, false, "Due date as YYYY-MM-DD (default 2026-12-31).")], permission: Some(P::EditInvoices), writes: true, example: r#"{"client_id": "cli_tuw", "title": "Sprint 2", "amount_cents": 150000, "due_date": "2026-12-31"}"# },
-    Tool { name: "smb_send_invoice", group: Group::Sales, description: "Transition a Draft invoice to Sent.", args: &[ID], permission: Some(P::EditInvoices), writes: true, example: r#"{"id": "inv_2026_003"}"# },
-    Tool { name: "smb_mark_invoice_paid", group: Group::Sales, description: "Mark an invoice as Paid by id.", args: &[ID], permission: Some(P::EditInvoices), writes: true, example: r#"{"id": "inv_2026_002"}"# },
-    Tool { name: "smb_list_contracts", group: Group::Sales, description: "List all contracts in SMBCraft.", args: &[], permission: Some(P::ViewContracts), writes: false, example: "{}" },
-    Tool { name: "smb_add_contract", group: Group::Sales, description: "Create an active contract linked to a client_id (value in cents).", args: &[arg("client_id", Str, true, "Client id from smb_list_clients."), arg("title", Str, true, "Contract title."), arg("value_cents", Int, true, "Contract value in euro cents.")], permission: Some(P::EditContracts), writes: true, example: r#"{"client_id": "cli_storytold", "title": "Support retainer 2027", "value_cents": 600000}"# },
-    Tool { name: "smb_complete_contract", group: Group::Sales, description: "Mark an Active contract as Completed.", args: &[ID], permission: Some(P::EditContracts), writes: true, example: r#"{"id": "ctr_002"}"# },
+    Tool { name: "smb_list_clients", group: Group::Sales, description: "List all clients in SMBCraft.", args: &[], permission: Some(P::ViewClients), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_add_client", group: Group::Sales, description: "Add a client to SMBCraft.", args: &[arg("name", Str, true, "Contact name."), arg("company", Str, false, "Company name."), arg("email", Str, false, "Contact email."), arg("notes", Str, false, "Free-text notes.")], permission: Some(P::EditClients), extra: None, writes: true, example: r#"{"name": "Ada Lovelace", "company": "Analytical Engines", "email": "ada@example.com"}"# },
+    Tool { name: "smb_delete_client", group: Group::Sales, description: "Delete an unreferenced client by id (fails while invoices or contracts point at it).", args: &[ID], permission: Some(P::EditClients), extra: None, writes: true, example: r#"{"id": "cli_example"}"# },
+    Tool { name: "smb_list_invoices", group: Group::Sales, description: "List all invoices in SMBCraft.", args: &[], permission: Some(P::ViewInvoices), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_add_invoice", group: Group::Sales, description: "Create a Draft invoice linked to a client_id (amount in cents).", args: &[arg("client_id", Str, true, "Client id from smb_list_clients."), arg("title", Str, true, "Invoice title."), arg("amount_cents", Int, true, "Amount in euro cents (150000 = EUR 1500.00)."), arg("due_date", Str, false, "Due date as YYYY-MM-DD (default 30 days from today).")], permission: Some(P::EditInvoices), extra: None, writes: true, example: r#"{"client_id": "cli_tuw", "title": "Sprint 2", "amount_cents": 150000, "due_date": "2026-12-31"}"# },
+    Tool { name: "smb_send_invoice", group: Group::Sales, description: "Transition a Draft invoice to Sent.", args: &[ID], permission: Some(P::EditInvoices), extra: None, writes: true, example: r#"{"id": "inv_2026_003"}"# },
+    Tool { name: "smb_mark_invoice_paid", group: Group::Sales, description: "Mark an invoice as Paid by id.", args: &[ID], permission: Some(P::EditInvoices), extra: None, writes: true, example: r#"{"id": "inv_2026_002"}"# },
+    Tool { name: "smb_record_reminder", group: Group::Sales, description: "Record a payment reminder for a Sent invoice: raises its reminder level and dates it today.", args: &[ID], permission: Some(P::EditInvoices), extra: None, writes: true, example: r#"{"id": "inv_2026_002"}"# },
+    Tool { name: "smb_list_contracts", group: Group::Sales, description: "List all contracts in SMBCraft.", args: &[], permission: Some(P::ViewContracts), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_add_contract", group: Group::Sales, description: "Create an active contract linked to a client_id (value in cents).", args: &[arg("client_id", Str, true, "Client id from smb_list_clients."), arg("title", Str, true, "Contract title."), arg("value_cents", Int, true, "Contract value in euro cents.")], permission: Some(P::EditContracts), extra: None, writes: true, example: r#"{"client_id": "cli_storytold", "title": "Support retainer 2027", "value_cents": 600000}"# },
+    Tool { name: "smb_complete_contract", group: Group::Sales, description: "Mark an Active contract as Completed.", args: &[ID], permission: Some(P::EditContracts), extra: None, writes: true, example: r#"{"id": "ctr_002"}"# },
     // Expenses & accounts
-    Tool { name: "smb_list_expenses", group: Group::Money, description: "List all expenses in SMBCraft.", args: &[], permission: Some(P::ViewExpenses), writes: false, example: "{}" },
-    Tool { name: "smb_add_expense", group: Group::Money, description: "Log a business expense (amount in cents).", args: &[arg("vendor", Str, true, "Who was paid."), arg("category", Str, true, "Category, e.g. Infrastructure or Compliance & Tax."), arg("amount_cents", Int, true, "Amount in euro cents."), arg("deductible", Bool, false, "Tax-deductible (default true).")], permission: Some(P::EditExpenses), writes: true, example: r#"{"vendor": "Hetzner", "category": "Infrastructure", "amount_cents": 4900, "deductible": true}"# },
-    Tool { name: "smb_delete_expense", group: Group::Money, description: "Delete an expense by id.", args: &[ID], permission: Some(P::EditExpenses), writes: true, example: r#"{"id": "exp_001"}"# },
-    Tool { name: "smb_list_accounts", group: Group::Money, description: "List all bank and cash accounts in SMBCraft.", args: &[], permission: Some(P::ViewAccounts), writes: false, example: "{}" },
-    Tool { name: "smb_add_account", group: Group::Money, description: "Add a bank or cash account (balance in cents).", args: &[arg("name", Str, true, "Account name."), arg("institution", Str, false, "Bank or institution."), arg("balance_cents", Int, true, "Opening balance in euro cents.")], permission: Some(P::EditAccounts), writes: true, example: r#"{"name": "Reserve", "institution": "Erste Bank", "balance_cents": 500000}"# },
+    Tool { name: "smb_list_expenses", group: Group::Money, description: "List all expenses in SMBCraft.", args: &[], permission: Some(P::ViewExpenses), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_add_expense", group: Group::Money, description: "Log a business expense (amount in cents).", args: &[arg("vendor", Str, true, "Who was paid."), arg("category", Str, true, "Category, e.g. Infrastructure or Compliance & Tax."), arg("amount_cents", Int, true, "Amount in euro cents."), arg("deductible", Bool, false, "Tax-deductible (default true).")], permission: Some(P::EditExpenses), extra: None, writes: true, example: r#"{"vendor": "Hetzner", "category": "Infrastructure", "amount_cents": 4900, "deductible": true}"# },
+    Tool { name: "smb_delete_expense", group: Group::Money, description: "Delete an expense by id.", args: &[ID], permission: Some(P::EditExpenses), extra: None, writes: true, example: r#"{"id": "exp_001"}"# },
+    Tool { name: "smb_list_accounts", group: Group::Money, description: "List all bank and cash accounts in SMBCraft.", args: &[], permission: Some(P::ViewAccounts), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_add_account", group: Group::Money, description: "Add a bank or cash account (balance in cents).", args: &[arg("name", Str, true, "Account name."), arg("institution", Str, false, "Bank or institution."), arg("balance_cents", Int, true, "Opening balance in euro cents.")], permission: Some(P::EditAccounts), extra: None, writes: true, example: r#"{"name": "Reserve", "institution": "Erste Bank", "balance_cents": 500000}"# },
     // Tasks, assets & catalog
-    Tool { name: "smb_list_tasks", group: Group::Operations, description: "List all operational tasks in SMBCraft.", args: &[], permission: Some(P::ViewTasks), writes: false, example: "{}" },
-    Tool { name: "smb_add_task", group: Group::Operations, description: "Add an operational task.", args: &[arg("title", Str, true, "What needs doing."), arg("project", Str, false, "Project or area (default General)."), Arg { name: "priority", kind: Str, required: false, help: "low, medium or high (default medium).", choices: &["low", "medium", "high"], range: None }], permission: Some(P::EditTasks), writes: true, example: r#"{"title": "Renew domain", "project": "IT", "priority": "high"}"# },
-    Tool { name: "smb_toggle_task", group: Group::Operations, description: "Toggle a task done/open state by id.", args: &[ID], permission: Some(P::EditTasks), writes: true, example: r#"{"id": "tsk_001"}"# },
-    Tool { name: "smb_list_assets", group: Group::Operations, description: "List all registered company assets in SMBCraft.", args: &[], permission: Some(P::ViewAssets), writes: false, example: "{}" },
-    Tool { name: "smb_add_asset", group: Group::Operations, description: "Register a company asset or hardware item (value in cents).", args: &[arg("name", Str, true, "Asset name."), arg("category", Str, false, "Category, e.g. Hardware (default Equipment)."), arg("serial", Str, false, "Serial or inventory number."), arg("value_cents", Int, true, "Value in euro cents.")], permission: Some(P::EditAssets), writes: true, example: r#"{"name": "Label printer", "category": "Hardware", "serial": "LP-0042", "value_cents": 18900}"# },
-    Tool { name: "smb_list_products", group: Group::Operations, description: "List all catalog products and stock levels in SMBCraft.", args: &[], permission: Some(P::ViewCatalog), writes: false, example: "{}" },
-    Tool { name: "smb_add_product", group: Group::Operations, description: "Add a product/SKU to the catalog.", args: &[arg("sku", Str, true, "Stock-keeping unit code."), arg("name", Str, true, "Product name."), arg("unit_price_cents", Int, true, "Unit price in euro cents."), arg("stock_qty", Int, true, "Units in stock.")], permission: Some(P::EditCatalog), writes: true, example: r#"{"sku": "KIT-02", "name": "Starter kit v2", "unit_price_cents": 4900, "stock_qty": 25}"# },
-    Tool { name: "smb_adjust_stock", group: Group::Operations, description: "Adjust a catalog product stock_qty by delta_qty.", args: &[ID, arg("delta_qty", Int, true, "Units to add (negative to remove).")], permission: Some(P::EditCatalog), writes: true, example: r#"{"id": "prd_kit", "delta_qty": -1}"# },
+    Tool { name: "smb_list_tasks", group: Group::Operations, description: "List all operational tasks in SMBCraft.", args: &[], permission: Some(P::ViewTasks), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_add_task", group: Group::Operations, description: "Add an operational task.", args: &[arg("title", Str, true, "What needs doing."), arg("project", Str, false, "Project or area (default General)."), Arg { name: "priority", kind: Str, required: false, help: "low, medium or high (default medium).", choices: &["low", "medium", "high"], range: None }], permission: Some(P::EditTasks), extra: None, writes: true, example: r#"{"title": "Renew domain", "project": "IT", "priority": "high"}"# },
+    Tool { name: "smb_toggle_task", group: Group::Operations, description: "Toggle a task done/open state by id.", args: &[ID], permission: Some(P::EditTasks), extra: None, writes: true, example: r#"{"id": "tsk_001"}"# },
+    Tool { name: "smb_list_assets", group: Group::Operations, description: "List all registered company assets in SMBCraft.", args: &[], permission: Some(P::ViewAssets), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_add_asset", group: Group::Operations, description: "Register a company asset or hardware item (value in cents).", args: &[arg("name", Str, true, "Asset name."), arg("category", Str, false, "Category, e.g. Hardware (default Equipment)."), arg("serial", Str, false, "Serial or inventory number."), arg("value_cents", Int, true, "Value in euro cents.")], permission: Some(P::EditAssets), extra: None, writes: true, example: r#"{"name": "Label printer", "category": "Hardware", "serial": "LP-0042", "value_cents": 18900}"# },
+    Tool { name: "smb_list_products", group: Group::Operations, description: "List all catalog products and stock levels in SMBCraft.", args: &[], permission: Some(P::ViewCatalog), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_add_product", group: Group::Operations, description: "Add a product/SKU to the catalog.", args: &[arg("sku", Str, true, "Stock-keeping unit code."), arg("name", Str, true, "Product name."), arg("unit_price_cents", Int, true, "Unit price in euro cents."), arg("stock_qty", Int, true, "Units in stock.")], permission: Some(P::EditCatalog), extra: None, writes: true, example: r#"{"sku": "KIT-02", "name": "Starter kit v2", "unit_price_cents": 4900, "stock_qty": 25}"# },
+    Tool { name: "smb_adjust_stock", group: Group::Operations, description: "Adjust a catalog product stock_qty by delta_qty.", args: &[ID, arg("delta_qty", Int, true, "Units to add (negative to remove).")], permission: Some(P::EditCatalog), extra: None, writes: true, example: r#"{"id": "prd_kit", "delta_qty": -1}"# },
     // Team & knowledge
-    Tool { name: "smb_list_members", group: Group::People, description: "List all team members and contractors in SMBCraft.", args: &[], permission: Some(P::ViewTeam), writes: false, example: "{}" },
-    Tool { name: "smb_add_member", group: Group::People, description: "Add a team member or contractor.", args: &[arg("name", Str, true, "Full name."), arg("role", Str, false, "Job title."), arg("hourly_rate_cents", Int, true, "Hourly rate in euro cents.")], permission: Some(P::EditTeam), writes: true, example: r#"{"name": "Klara", "role": "Stockroom Lead", "hourly_rate_cents": 4200}"# },
-    Tool { name: "smb_list_wiki_pages", group: Group::People, description: "List all internal wiki SOP pages in SMBCraft.", args: &[], permission: Some(P::ViewWiki), writes: false, example: "{}" },
-    Tool { name: "smb_add_wiki_page", group: Group::People, description: "Add an internal SOP or wiki playbook page.", args: &[arg("title", Str, true, "Page title."), arg("category", Str, false, "Category, e.g. SOP (default General)."), arg("body", Str, true, "Page text; one step per line works well.")], permission: Some(P::EditWiki), writes: true, example: r#"{"title": "Month-end close", "category": "SOP", "body": "Reconcile accounts\nSend open invoices"}"# },
+    Tool { name: "smb_list_members", group: Group::People, description: "List all team members and contractors in SMBCraft.", args: &[], permission: Some(P::ViewTeam), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_add_member", group: Group::People, description: "Add a team member or contractor.", args: &[arg("name", Str, true, "Full name."), arg("role", Str, false, "Job title."), arg("hourly_rate_cents", Int, true, "Hourly rate in euro cents.")], permission: Some(P::EditTeam), extra: None, writes: true, example: r#"{"name": "Klara", "role": "Stockroom Lead", "hourly_rate_cents": 4200}"# },
+    Tool { name: "smb_list_wiki_pages", group: Group::People, description: "List all internal wiki SOP pages in SMBCraft.", args: &[], permission: Some(P::ViewWiki), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_add_wiki_page", group: Group::People, description: "Add an internal SOP or wiki playbook page.", args: &[arg("title", Str, true, "Page title."), arg("category", Str, false, "Category, e.g. SOP (default General)."), arg("body", Str, true, "Page text; one step per line works well.")], permission: Some(P::EditWiki), extra: None, writes: true, example: r#"{"title": "Month-end close", "category": "SOP", "body": "Reconcile accounts\nSend open invoices"}"# },
+    // Workflows
+    Tool { name: "smb_list_workflows", group: Group::Workflows, description: "List workflows with their trigger, run-as role, whether the caller may run them, whether they are due, and the last run.", args: &[], permission: Some(P::ViewWorkflows), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_get_workflow", group: Group::Workflows, description: "Get one workflow with its steps in JSON and in words.", args: &[ID], permission: Some(P::ViewWorkflows), extra: None, writes: false, example: r#"{"id": "wf_reminders"}"# },
+    Tool { name: "smb_workflow_templates", group: Group::Workflows, description: "List the ready-made workflows: payment reminders, month-end close, weekly briefing, runway alarm, low-stock reorder, SOP to tasks, stand-up digest, contract renewals, onboarding tasks.", args: &[], permission: Some(P::ViewWorkflows), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_add_workflow_from_template", group: Group::Workflows, description: "Add a workflow from a template; edit it afterwards with smb_save_workflow.", args: &[Arg { name: "template", kind: Str, required: true, help: "Template key.", choices: crate::workflows::TEMPLATE_KEYS, range: None }], permission: Some(P::EditWorkflows), extra: Some("and the caller's role must cover the workflow's run-as role"), writes: true, example: r#"{"template": "low_stock_reorder"}"# },
+    Tool { name: "smb_save_workflow", group: Group::Workflows, description: "Create or replace a workflow. An empty or unknown id creates one; a known id replaces it. Writing tool steps must follow an approval step.", args: &[arg("workflow", Object, true, "Workflow JSON: name, description, run_as, trigger, steps. See HELP.md > Workflows for the step kinds.")], permission: Some(P::EditWorkflows), extra: Some("and the caller's role must cover the workflow's run-as role"), writes: true, example: r#"{"workflow": {"name": "Open tasks to wiki", "run_as": "ops", "trigger": {"kind": "manual"}, "steps": [{"kind": "query", "source": {"kind": "open_tasks"}, "into": "open"}, {"kind": "compose", "template": "- {{item.title}}", "into": "list", "for_each": "open", "separator": "\n"}, {"kind": "approval", "message": "Post {{open.count}} tasks?"}, {"kind": "tool", "tool": "smb_add_wiki_page", "args": {"title": "Open tasks {{today}}", "body": "{{list}}"}}]}}"# },
+    Tool { name: "smb_delete_workflow", group: Group::Workflows, description: "Delete a workflow. Its past runs stay in the run history.", args: &[ID], permission: Some(P::EditWorkflows), extra: Some("and the caller's role must cover the workflow's run-as role"), writes: true, example: r#"{"id": "wf_standup"}"# },
+    Tool { name: "smb_set_workflow_enabled", group: Group::Workflows, description: "Turn a workflow's trigger on or off (manual runs still work).", args: &[ID, arg("enabled", Bool, true, "true to enable.")], permission: Some(P::EditWorkflows), extra: Some("and the caller's role must cover the workflow's run-as role"), writes: true, example: r#"{"id": "wf_standup", "enabled": false}"# },
+    Tool { name: "smb_run_workflow", group: Group::Workflows, description: "Start a run. It goes on until it ends, or waits at an approval step (a person approves in SMBCraft or with the CLI; agents cannot approve) or at an AI step (answer with smb_answer_run).", args: &[ID, arg("dry_run", Bool, false, "Approvals pass through and writing tools are listed, not called (default false).")], permission: Some(P::EditWorkflows), extra: Some("and the caller's role must cover the workflow's run-as role"), writes: true, example: r#"{"id": "wf_sop"}"# },
+    Tool { name: "smb_answer_run", group: Group::Workflows, description: "Hand in the answers for a run waiting at an AI step, one per prompt in order; the run then continues.", args: &[ID, arg("answers", StrList, true, "One answer per prompt of the run.")], permission: Some(P::EditWorkflows), extra: Some("and the caller's role must cover the workflow's run-as role"), writes: true, example: r#"{"id": "run_from_smb_run_workflow", "answers": ["Draft text"]}"# },
+    Tool { name: "smb_reject_run", group: Group::Workflows, description: "Stop a waiting run; nothing after the current step happens.", args: &[ID], permission: Some(P::EditWorkflows), extra: None, writes: true, example: r#"{"id": "run_from_smb_run_workflow"}"# },
+    Tool { name: "smb_list_runs", group: Group::Workflows, description: "Recent runs, newest first, optionally for one workflow.", args: &[arg("workflow_id", Str, false, "Only runs of this workflow.")], permission: Some(P::ViewWorkflows), extra: None, writes: false, example: r#"{"workflow_id": "wf_sop"}"# },
+    Tool { name: "smb_get_run", group: Group::Workflows, description: "One run with its log, waiting approval or prompts, and the values it produced.", args: &[ID], permission: Some(P::ViewWorkflows), extra: Some("full details only when the caller's role covers the run-as role, else a summary"), writes: false, example: r#"{"id": "run_from_smb_run_workflow"}"# },
+    Tool { name: "smb_run_due_workflows", group: Group::Workflows, description: "Start every enabled workflow whose schedule or condition is due.", args: &[], permission: Some(P::EditWorkflows), extra: Some("runs only workflows the caller's role covers; the rest are listed as skipped"), writes: true, example: "{}" },
+    Tool { name: "smb_workflow_event", group: Group::Workflows, description: "Start the workflows that listen for an event, as another craft (e.g. ShopCraft) would send it.", args: &[arg("event", Str, true, "Event kind, e.g. order.paid."), arg("payload", Object, false, "Event data, readable in steps as {{event.<field>}}.")], permission: Some(P::EditWorkflows), extra: Some("starts only workflows the caller's role covers"), writes: true, example: r#"{"event": "order.paid", "payload": {"order": "demo"}}"# },
     // Search & export
-    Tool { name: "smb_search", group: Group::Data, description: "Search across clients, invoices, expenses, contracts, and tasks.", args: &[arg("query", Str, true, "Text to look for (case-insensitive).")], permission: None, writes: false, example: r#"{"query": "wien"}"# },
-    Tool { name: "smb_export_csv", group: Group::Data, description: "Export one entity as RFC 4180 CSV (the role needs view access to that entity).", args: &[Arg { name: "entity", kind: Str, required: true, help: "Which records to export.", choices: &["clients", "invoices", "expenses", "contracts", "tasks", "accounts", "assets", "members", "wiki", "products"], range: None }], permission: None, writes: false, example: r#"{"entity": "invoices"}"# },
+    Tool { name: "smb_search", group: Group::Data, description: "Search across clients, invoices, expenses, contracts, and tasks.", args: &[arg("query", Str, true, "Text to look for (case-insensitive).")], permission: None, extra: None, writes: false, example: r#"{"query": "wien"}"# },
+    Tool { name: "smb_export_csv", group: Group::Data, description: "Export one entity as RFC 4180 CSV (the role needs view access to that entity).", args: &[Arg { name: "entity", kind: Str, required: true, help: "Which records to export.", choices: &["clients", "invoices", "expenses", "contracts", "tasks", "accounts", "assets", "members", "wiki", "products"], range: None }], permission: None, extra: None, writes: false, example: r#"{"entity": "invoices"}"# },
 ];
+
+fn s(args: &Value, k: &str) -> String {
+    args[k].as_str().unwrap_or_default().to_string()
+}
+
+fn opt(args: &Value, k: &str) -> Option<String> {
+    args[k].as_str().map(str::to_string)
+}
+
+fn int(args: &Value, k: &str) -> i64 {
+    args[k].as_i64().unwrap_or(0)
+}
+
+/// The command a tool call runs. Shared by the MCP server and workflow steps.
+pub fn command_for(name: &str, args: &Value) -> Result<Command, String> {
+    Ok(match name {
+        "smb_status" => Command::Status,
+        "smb_summary" => Command::Summary,
+        "smb_add_client" => Command::AddClient {
+            id: None,
+            name: s(args, "name"),
+            company: opt(args, "company"),
+            email: opt(args, "email"),
+            notes: opt(args, "notes"),
+        },
+        "smb_add_invoice" => Command::AddInvoice {
+            id: None,
+            client_id: s(args, "client_id"),
+            title: s(args, "title"),
+            amount_cents: int(args, "amount_cents"),
+            due_date: opt(args, "due_date"),
+        },
+        "smb_mark_invoice_paid" => Command::MarkInvoicePaid { id: s(args, "id") },
+        "smb_record_reminder" => Command::RecordReminder { id: s(args, "id") },
+        "smb_add_expense" => Command::AddExpense {
+            id: None,
+            vendor: s(args, "vendor"),
+            category: args["category"].as_str().unwrap_or("General").to_string(),
+            amount_cents: int(args, "amount_cents"),
+            date: None,
+            deductible: args["deductible"].as_bool(),
+            notes: None,
+        },
+        "smb_add_contract" => Command::AddContract {
+            id: None,
+            client_id: s(args, "client_id"),
+            title: s(args, "title"),
+            value_cents: int(args, "value_cents"),
+            renewal_date: None,
+        },
+        "smb_add_task" => Command::AddTask {
+            id: None,
+            title: s(args, "title"),
+            project: opt(args, "project"),
+            priority: args["priority"].as_str().map(TaskPriority::from_str_lossy),
+        },
+        "smb_send_invoice" => Command::SendInvoice { id: s(args, "id") },
+        "smb_complete_contract" => Command::CompleteContract { id: s(args, "id") },
+        "smb_delete_expense" => Command::DeleteExpense { id: s(args, "id") },
+        "smb_delete_client" => Command::DeleteClient { id: s(args, "id") },
+        "smb_search" => Command::SearchAll {
+            query: s(args, "query"),
+        },
+        "smb_export_csv" => Command::ExportCsv {
+            entity: s(args, "entity"),
+        },
+        "smb_add_account" => Command::AddAccount {
+            id: None,
+            name: s(args, "name"),
+            institution: opt(args, "institution"),
+            balance_cents: int(args, "balance_cents"),
+        },
+        "smb_add_asset" => Command::AddAsset {
+            id: None,
+            name: s(args, "name"),
+            category: opt(args, "category"),
+            serial: opt(args, "serial"),
+            value_cents: int(args, "value_cents"),
+            assigned_to: None,
+        },
+        "smb_add_member" => Command::AddMember {
+            id: None,
+            name: s(args, "name"),
+            role: opt(args, "role"),
+            hourly_rate_cents: int(args, "hourly_rate_cents"),
+        },
+        "smb_add_wiki_page" => Command::AddWikiPage {
+            id: None,
+            title: s(args, "title"),
+            category: opt(args, "category"),
+            body: s(args, "body"),
+        },
+        "smb_add_product" => Command::AddProduct {
+            id: None,
+            sku: s(args, "sku"),
+            name: s(args, "name"),
+            unit_price_cents: int(args, "unit_price_cents"),
+            stock_qty: int(args, "stock_qty"),
+        },
+        "smb_executive_cockpit" => Command::ExecutiveCockpit,
+        "smb_insights" => Command::Insights {
+            months: args["months"].as_u64().map(|m| m.min(120) as u32),
+        },
+        "smb_assistant_context" => Command::AssistantContext,
+        "smb_save_snapshot" => Command::SaveSnapshot {
+            note: opt(args, "note"),
+        },
+        "smb_list_clients" => Command::ListClients,
+        "smb_list_invoices" => Command::ListInvoices,
+        "smb_list_expenses" => Command::ListExpenses,
+        "smb_list_contracts" => Command::ListContracts,
+        "smb_list_tasks" => Command::ListTasks,
+        "smb_list_accounts" => Command::ListAccounts,
+        "smb_list_assets" => Command::ListAssets,
+        "smb_list_members" => Command::ListMembers,
+        "smb_list_wiki_pages" => Command::ListWikiPages,
+        "smb_list_products" => Command::ListProducts,
+        "smb_list_snapshots" => Command::ListSnapshots,
+        "smb_toggle_task" => Command::ToggleTask { id: s(args, "id") },
+        "smb_adjust_stock" => Command::AdjustStock {
+            id: s(args, "id"),
+            delta_qty: int(args, "delta_qty"),
+        },
+        "smb_list_workflows" => Command::ListWorkflows,
+        "smb_get_workflow" => Command::GetWorkflow { id: s(args, "id") },
+        "smb_workflow_templates" => Command::WorkflowTemplates,
+        "smb_add_workflow_from_template" => Command::AddWorkflowFromTemplate {
+            template: s(args, "template"),
+        },
+        "smb_save_workflow" => Command::SaveWorkflow {
+            workflow: serde_json::from_value(args["workflow"].clone())
+                .map_err(|e| format!("workflow: {e}"))?,
+        },
+        "smb_delete_workflow" => Command::DeleteWorkflow { id: s(args, "id") },
+        "smb_set_workflow_enabled" => Command::SetWorkflowEnabled {
+            id: s(args, "id"),
+            enabled: args["enabled"].as_bool().unwrap_or(true),
+        },
+        "smb_run_workflow" => Command::RunWorkflow {
+            id: s(args, "id"),
+            dry_run: args["dry_run"].as_bool().unwrap_or(false),
+        },
+        "smb_answer_run" => Command::AnswerRun {
+            id: s(args, "id"),
+            answers: args["answers"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .map(|v| v.as_str().unwrap_or_default().to_string())
+                        .collect()
+                })
+                .unwrap_or_default(),
+        },
+        "smb_reject_run" => Command::RejectRun { id: s(args, "id") },
+        "smb_list_runs" => Command::ListRuns {
+            workflow_id: opt(args, "workflow_id"),
+        },
+        "smb_get_run" => Command::GetRun { id: s(args, "id") },
+        "smb_run_due_workflows" => Command::RunDueWorkflows,
+        "smb_workflow_event" => Command::WorkflowEvent {
+            event: s(args, "event"),
+            payload: args["payload"].clone(),
+        },
+        other => return Err(format!("Unknown tool: {other}")),
+    })
+}
 
 pub fn find(name: &str) -> Option<&'static Tool> {
     TOOLS.iter().find(|t| t.name == name)
@@ -255,12 +451,13 @@ pub fn markdown_reference() -> String {
                     .join(", ")
             };
             out.push_str(&format!(
-                "| `{}`{} | {} | {} | {} |\n",
+                "| `{}`{} | {} | {} | {}{} |\n",
                 t.name,
                 if t.writes { " (writes)" } else { "" },
                 t.description,
                 args,
-                roles_text(t)
+                roles_text(t),
+                t.extra.map(|e| format!(", {e}")).unwrap_or_default()
             ));
         }
     }
@@ -290,8 +487,9 @@ pub fn text_reference() -> String {
                 ));
             }
             out.push_str(&format!(
-                "    roles: {} | example: {}\n",
+                "    roles: {}{} | example: {}\n",
                 roles_text(t),
+                t.extra.map(|e| format!(", {e}")).unwrap_or_default(),
                 t.example.replace('\n', "\\n")
             ));
         }

@@ -84,6 +84,9 @@ impl SmbCraftApp {
         app.crafts
             .assistant
             .attach_settings(smbcraft_ai::settings_path(&db_path));
+        app.crafts
+            .flows
+            .attach_settings(smbcraft_ai::settings_path(&db_path));
         app.ensure_allowed_page();
         cc.egui_ctx.set_zoom_factor(app.zoom);
         theme::apply(&cc.egui_ctx, &app.ctx.pal);
@@ -298,6 +301,7 @@ impl SmbCraftApp {
         if let Some(msg) = self.crafts.assistant.poll(&ectx) {
             self.ctx.status(msg);
         }
+        self.crafts.flows.poll(&mut self.ctx);
         if self.applied_skin != Some(self.ctx.skin) {
             theme::apply(&ectx, &self.ctx.pal);
             self.applied_skin = Some(self.ctx.skin);
@@ -1056,6 +1060,69 @@ mod tests {
     }
 
     #[test]
+    fn workflows_pages_render_drafts_and_waiting_runs_and_approval_writes() {
+        let mut app = SmbCraftApp::new_headless();
+        let tasks = app.ctx.engine.ws.tasks.len();
+        let r = app.ctx.run_cmd(Command::RunWorkflow {
+            id: "wf_sop".into(),
+            dry_run: false,
+        });
+        assert_eq!(r["data"]["run"]["status"], "awaiting_approval");
+        let approval_run = r["data"]["run"]["id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+
+        let ai_flow = serde_json::from_value(serde_json::json!({
+            "name": "Ask once", "run_as": "viewer", "trigger": { "kind": "manual" },
+            "steps": [{ "kind": "ai", "prompt": "Greet {{company}}", "into": "hi" }]
+        }));
+        assert!(ai_flow.is_ok());
+        if let Ok(workflow) = ai_flow {
+            app.ctx.run_cmd(Command::SaveWorkflow { workflow });
+        }
+        let wid = app
+            .ctx
+            .engine
+            .ws
+            .workflows
+            .last()
+            .map(|w| w.id.clone())
+            .unwrap_or_default();
+        let r = app.ctx.run_cmd(Command::RunWorkflow {
+            id: wid,
+            dry_run: false,
+        });
+        assert_eq!(r["data"]["run"]["status"], "awaiting_ai");
+        let ai_run = r["data"]["run"]["id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+
+        for key in [
+            "payment_reminders",
+            "runway_alarm",
+            "sop_to_tasks",
+            "standup_digest",
+        ] {
+            app.crafts.flows.draft = smbcraft_core::workflows::template(key);
+            app.goto(Page::Workflows, 0);
+            render_page_once(&mut app);
+        }
+        for run in [&ai_run, &approval_run] {
+            app.crafts.flows.selected_run = Some(run.clone());
+            app.goto(Page::Workflows, 1);
+            render_page_once(&mut app);
+        }
+        app.goto(Page::Workflows, 2);
+        render_page_once(&mut app);
+
+        let r = app.ctx.run_cmd(Command::ApproveRun { id: approval_run });
+        assert_eq!(r["data"]["run"]["status"], "completed");
+        assert_eq!(app.ctx.engine.ws.tasks.len(), tasks + 3);
+    }
+
+    #[test]
     fn headless_egui_kittest_light_mode_dashboard() {
         let mut app = SmbCraftApp::new_headless();
         app.ctx.set_skin(Skin::Daylight);
@@ -1078,7 +1145,7 @@ mod tests {
         let mut app = SmbCraftApp::new_headless();
         app.ctx.locale = AppLocale::Deutsch;
         app.goto(Page::Help, 0);
-        for tab in 0..8 {
+        for tab in 0..9 {
             app.crafts.assistant.help_tab = tab;
             let mut harness = Harness::new_ui(|ui| {
                 theme::apply(ui.ctx(), &app.ctx.pal);
