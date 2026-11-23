@@ -1,6 +1,6 @@
 # SMBCraft
 
-Pure-Rust, local-first Small Business & Freelancer Backoffice Suite with a unified CLI + MCP `2024-11-05` command bus and SQLite persistence.
+Pure-Rust, local-first Small Business & Freelancer Backoffice Suite with a unified CLI + MCP `2026-07-28` command bus and SQLite persistence.
 
 SMBCraft consolidates core small-business workflows into a single native desktop workbench (`smbcraft-app`) and headless automation server (`smbcraft-mcp`) with zero Electron, zero cloud lock-in, and zero runtime dependencies.
 
@@ -21,7 +21,7 @@ SMBCraft consolidates core small-business workflows into a single native desktop
 | Wiki & Intake SOPs (`wikicraft` + `formcraft`) | **Implemented** | Internal playbooks, SOPs, and onboarding checklists |
 | Catalog & Stock (`stockcraft` + `shopcraft`) | **Implemented** | SKU catalog, unit prices, and live stock adjustments |
 | SQLite Persistence (`rusqlite`) | **Implemented** | Bundled SQLite store at `%LOCALAPPDATA%\smbcraft\smbcraft.db` (or `--db <PATH>`) |
-| Universal Command Bus (`L1/L2/L3`) | **Implemented** | Single `Command::dispatch` shared by CLI (`--json`), MCP stdio (`2024-11-05`), and `egui` app |
+| Universal Command Bus (`L1/L2/L3`) | **Implemented** | Single `Command::dispatch` shared by CLI (`--json`), MCP stdio (`2026-07-28`), and `egui` app |
 | High-Contrast Themes & Locale | **Implemented** | WCAG AAA Light/Dark themes, `Ctrl+Wheel` zoom, `English`/`Deutsch` locale, `Ctrl+K` Command Palette |
 | Tax / VAT Export (DATEV / USt-VA) | **Planned** | Ledger summary implemented; DATEV / CSV export planned for v0.2 |
 | NSIS Current-User Installer | **Partial** | `installer/craft-installer.nsi` + `scripts/release.ps1` scaffold vendored; release build pending |
@@ -29,7 +29,7 @@ SMBCraft consolidates core small-business workflows into a single native desktop
 ## Architecture (3-Tier Workspace Seam)
 
 - **L1 (`smbcraft-core`)**: Pure-Rust domain models, SQLite store (`db.rs`), P&L/ledger summary, and `Command::dispatch`.
-- **L2 (`smbcraft-mcp`)**: CLI-first `clap` binary (full read/write/search/CSV across all 11 pillars) and `mcp` JSON-RPC `2024-11-05` stdio server (`34` tools, `mcpb/manifest.json`).
+- **L2 (`smbcraft-mcp`)**: CLI-first `clap` binary (full read/write/search/CSV across all 11 pillars) and `mcp` JSON-RPC `2026-07-28` stdio server (`34` tools, `mcpb/manifest.json`).
 - **L3 (`smbcraft-app`)**: Native `eframe`/`egui` GPU desktop suite calling `smbcraft-core` directly in-process.
 
 ## Quick Start

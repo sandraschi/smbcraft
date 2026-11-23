@@ -8,7 +8,7 @@ SMBCraft is a **pure-Rust, local-first Small Business & Freelancer Backoffice Su
 
 ### How does it tie in?
 
-SMBCraft is the unified consolidation umbrella for the backoffice Craft apps (`billcraft`, `spendcraft`, `buchcraft`, `contractcraft`, `gaincraft`, `taskcraft`), sharing one `Command::dispatch` core across the desktop workbench (`smbcraft-app`), CLI (`smbcraft-mcp`), and MCP `2024-11-05` stdio server.
+SMBCraft is the unified consolidation umbrella for the backoffice Craft apps (`billcraft`, `spendcraft`, `buchcraft`, `contractcraft`, `gaincraft`, `taskcraft`), sharing one `Command::dispatch` core across the desktop workbench (`smbcraft-app`), CLI (`smbcraft-mcp`), and MCP `2026-07-28` stdio server.
 
 Launch with `.\start.ps1` (or `start.bat`), or from `mcp-central-docs\starts\smbcraft-start.bat`. Use `View` -> `Dark` / `Light` for themes and `View` -> `English` / `Deutsch` for UI language.
 
@@ -46,7 +46,7 @@ Launch with `.\start.ps1` (or `start.bat`), or from `mcp-central-docs\starts\smb
   - `.\start.ps1 -Cli add-expense --vendor "Conrad" --category Hardware --amount-cents 4900`
   - `.\start.ps1 -Cli add-task --title "File VAT" --priority high` / `toggle-task tsk_001`
   - `.\start.ps1 -Cli save-snapshot --note "Monthly close"`
-- **MCP Stdio Server (34 tools, protocol `2024-11-05`)**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
+- **MCP Stdio Server (34 tools, protocol `2026-07-28`)**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
 - **Shortcuts**: `Ctrl + K` Command Palette, `F1` Help, `Ctrl + Mouse Wheel` zoom.
 
 ## Tips
