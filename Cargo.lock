@@ -642,6 +642,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "buchcraft-app"
+version = "0.2.1"
+dependencies = [
+ "buchcraft-core",
+ "buchcraft-store",
+ "chrono",
+ "craft-biz",
+ "craft-biz-ui",
+ "eframe",
+ "egui",
+ "image",
+ "serde_json",
+]
+
+[[package]]
+name = "buchcraft-core"
+version = "0.2.1"
+dependencies = [
+ "buchcraft-store",
+ "chrono",
+ "craft-biz",
+ "csv",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "buchcraft-store"
+version = "0.2.1"
+dependencies = [
+ "chrono",
+ "craft-biz",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4101,6 +4141,7 @@ version = "0.1.0"
 dependencies = [
  "assetcraft-app",
  "billcraft-app",
+ "buchcraft-app",
  "chrono",
  "craft-biz-ui",
  "craft-i18n",

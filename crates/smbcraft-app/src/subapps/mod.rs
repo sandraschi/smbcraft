@@ -6,6 +6,7 @@
 mod assets;
 mod assistant;
 mod bill;
+mod buch;
 pub mod flows;
 mod gain;
 mod helm;
@@ -61,6 +62,7 @@ pub trait SubApp {
 pub struct Crafts {
     pub helm: helm::HelmCraft,
     pub bill: bill::BillCraft,
+    pub buch: buch::BuchCraft,
     pub spend: spend::SpendCraft,
     pub money: money::MoneyCraft,
     pub team: team::TeamCraft,
@@ -75,10 +77,11 @@ pub struct Crafts {
 
 impl Crafts {
     /// Sidebar order.
-    pub fn list(&self) -> [&dyn SubApp; 12] {
+    pub fn list(&self) -> [&dyn SubApp; 13] {
         [
             &self.helm,
             &self.bill,
+            &self.buch,
             &self.spend,
             &self.money,
             &self.team,
@@ -97,6 +100,7 @@ impl Crafts {
         match page {
             Page::Dashboard | Page::Cockpit => &mut self.helm,
             Page::Invoices => &mut self.bill,
+            Page::Bookkeeping => &mut self.buch,
             Page::Expenses => &mut self.spend,
             Page::Accounts => &mut self.money,
             Page::Team => &mut self.team,
