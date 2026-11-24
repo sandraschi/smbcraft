@@ -16,7 +16,7 @@ SMBCraft consolidates core small-business workflows into a single native desktop
 | Clients & CRM (`gaincraft` pillar) | **Implemented** | Client directory with company, email, notes, and invoice/contract linkage |
 | Operations & Issue Tracking (`taskcraft` embedded) | **Implemented** | Full embedded `taskcraft-app` Workstation: Kanban Board with swimlanes & filters, Issues Table, Milestones & burn-up, Git Sync & commit linking, Audit Log, Inspector drawer (comments, labels, blockers/relations), and fleet Signals Dock |
 | Bank Accounts & Cash (`moneycraft` pillar) | **Implemented** | Multi-account balances, cash reserve tracking, and balance adjustments |
-| Assets & Equipment (`assetcraft` pillar) | **Implemented** | Asset register with category, serial, value, and assignment |
+| Assets & Equipment (`assetcraft` embedded) | **Implemented** | Full embedded `assetcraft-app`: hardware & software inventory, Austrian AfA linear depreciation cockpit, software licenses & seat assignment, expiries/deadlines, QR labels & barcodes |
 | Team & Contractors (`teamcraft` + `hirecraft`) | **Implemented** | Member directory, roles, hourly rates, and active status toggle |
 | Company Knowledge Base (`wikicraft` embedded) | **Implemented** | Full embedded `wikicraft-app` Studio: starter Company Handbook & SOPs, Markdown reader/editor, SQLite FTS5 full-text search, `[[wiki-links]]` & backlinks, ADR Matrix, GitHub Wiki sync, Static Site Export |
 | Catalog & Stock (`stockcraft` + `shopcraft`) | **Implemented** | SKU catalog, unit prices, and live stock adjustments |
