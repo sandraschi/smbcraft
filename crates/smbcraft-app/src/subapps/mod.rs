@@ -7,6 +7,7 @@ mod assets;
 mod assistant;
 mod bill;
 mod buch;
+mod desk;
 pub mod flows;
 mod gain;
 mod helm;
@@ -69,6 +70,7 @@ pub struct Crafts {
     pub gain: gain::GainCraft,
     pub assets: assets::AssetCraft,
     pub task: task::TaskCraft,
+    pub desk: desk::DeskCraft,
     pub time: time::TimeCraft,
     pub wiki: wiki::WikiCraft,
     pub flows: flows::FlowCraft,
@@ -77,7 +79,7 @@ pub struct Crafts {
 
 impl Crafts {
     /// Sidebar order.
-    pub fn list(&self) -> [&dyn SubApp; 13] {
+    pub fn list(&self) -> [&dyn SubApp; 14] {
         [
             &self.helm,
             &self.bill,
@@ -88,6 +90,7 @@ impl Crafts {
             &self.gain,
             &self.assets,
             &self.task,
+            &self.desk,
             &self.time,
             &self.wiki,
             &self.flows,
@@ -107,6 +110,7 @@ impl Crafts {
             Page::Clients | Page::Contracts => &mut self.gain,
             Page::Assets | Page::Catalog => &mut self.assets,
             Page::Tasks => &mut self.task,
+            Page::Helpdesk => &mut self.desk,
             Page::Timesheet => &mut self.time,
             Page::Wiki => &mut self.wiki,
             Page::Workflows => &mut self.flows,

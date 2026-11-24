@@ -15,6 +15,7 @@ SMBCraft consolidates core small-business workflows into a single native desktop
 | Contracts & Lifecycle (`contractcraft` embedded) | **Implemented** | Full embedded `contractcraft-app`: pipeline board, clause risk scanning, version redline diff, Ed25519 seals & tamper verification, renewal deadlines, templates |
 | Clients & CRM (`gaincraft` pillar) | **Implemented** | Client directory with company, email, notes, and invoice/contract linkage |
 | Operations & Issue Tracking (`taskcraft` embedded) | **Implemented** | Full embedded `taskcraft-app` Workstation: Kanban Board with swimlanes & filters, Issues Table, Milestones & burn-up, Git Sync & commit linking, Audit Log, Inspector drawer (comments, labels, blockers/relations), and fleet Signals Dock |
+| Support Helpdesk (`deskcraft` embedded) | **Implemented** | Full embedded `deskcraft-app`: ticket views, conversation & reply composer, status board, SLA/unhappy-customer radar, macros, email ingest |
 | Bank Accounts & Cash (`moneycraft` pillar) | **Implemented** | Multi-account balances, cash reserve tracking, and balance adjustments |
 | Assets & Equipment (`assetcraft` embedded) | **Implemented** | Full embedded `assetcraft-app`: hardware & software inventory, Austrian AfA linear depreciation cockpit, software licenses & seat assignment, expiries/deadlines, QR labels & barcodes |
 | Team & Contractors (`teamcraft` + `hirecraft`) | **Implemented** | Member directory, roles, hourly rates, and active status toggle |

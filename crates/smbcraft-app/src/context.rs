@@ -20,6 +20,7 @@ pub enum Page {
     Contracts,
     Clients,
     Tasks,
+    Helpdesk,
     Accounts,
     Bookkeeping,
     Assets,
@@ -34,7 +35,7 @@ pub enum Page {
 
 #[cfg(test)]
 impl Page {
-    pub const ALL: [Page; 17] = [
+    pub const ALL: [Page; 18] = [
         Page::Dashboard,
         Page::Cockpit,
         Page::Invoices,
@@ -42,6 +43,7 @@ impl Page {
         Page::Contracts,
         Page::Clients,
         Page::Tasks,
+        Page::Helpdesk,
         Page::Accounts,
         Page::Bookkeeping,
         Page::Assets,
@@ -164,7 +166,7 @@ impl SmbContext {
             Page::Expenses => r.has(Permission::ViewExpenses),
             Page::Contracts => r.has(Permission::ViewContracts),
             Page::Clients => r.has(Permission::ViewClients),
-            Page::Tasks => r.has(Permission::ViewTasks),
+            Page::Tasks | Page::Helpdesk => r.has(Permission::ViewTasks),
             Page::Accounts | Page::Bookkeeping => r.has(Permission::ViewAccounts),
             Page::Assets => r.has(Permission::ViewAssets),
             Page::Team => r.has(Permission::ViewTeam),
