@@ -201,6 +201,11 @@ impl SmbEngine {
                 } else {
                     0.0
                 };
+                let time_margin = if value > 0 {
+                    (((value - cost) as f64 / value as f64) * 1000.0).round() / 10.0
+                } else {
+                    0.0
+                };
                 let used = if c.value_cents > 0 {
                     ((value as f64 / c.value_cents as f64) * 1000.0).round() / 10.0
                 } else {
@@ -214,7 +219,7 @@ impl SmbEngine {
                     "used_pct": used,
                     "cost_cents": cost, "cost": format_eur(cost),
                     "profit_cents": profit, "profit": format_eur(profit),
-                    "margin_pct": margin, "cost_estimated": estimated,
+                    "margin_pct": margin, "time_margin_pct": time_margin, "cost_estimated": estimated,
                 }))
             })
             .collect()
@@ -411,6 +416,7 @@ impl SmbEngine {
                                 "profit_cents",
                                 "profit",
                                 "margin_pct",
+                                "time_margin_pct",
                                 "cost_estimated",
                             ] {
                                 o.remove(k);

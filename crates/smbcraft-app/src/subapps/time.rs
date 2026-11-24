@@ -476,7 +476,12 @@ fn budgets_page(ui: &mut Ui, ctx: &mut SmbContext, acts: &mut Vec<Act>) {
                             };
                             ui.label(RichText::new(detail).size(12.5).color(pal.muted));
                             if cost_visible {
-                                let margin = b["margin_pct"].as_f64().unwrap_or(0.0);
+                                let completed = b["status"] == "Completed";
+                                let margin = if completed {
+                                    b["margin_pct"].as_f64().unwrap_or(0.0)
+                                } else {
+                                    b["time_margin_pct"].as_f64().unwrap_or(0.0)
+                                };
                                 let colour = if margin >= 30.0 {
                                     pal.good
                                 } else if margin >= 0.0 {
@@ -484,11 +489,22 @@ fn budgets_page(ui: &mut Ui, ctx: &mut SmbContext, acts: &mut Vec<Act>) {
                                 } else {
                                     pal.bad
                                 };
-                                let mut line = ctx
-                                    .t("Cost {cost}, profit {profit} ({pct}% margin)")
+                                let mut line = if completed {
+                                    ctx.t("Cost {cost}, profit {profit} ({pct}% of the contract)")
+                                        .replace("{cost}", b["cost"].as_str().unwrap_or_default())
+                                        .replace(
+                                            "{profit}",
+                                            b["profit"].as_str().unwrap_or_default(),
+                                        )
+                                        .replace("{pct}", &format!("{margin:.1}"))
+                                } else {
+                                    ctx.t(
+                                        "Cost {cost} for time worth {value} ({pct}% margin so far)",
+                                    )
                                     .replace("{cost}", b["cost"].as_str().unwrap_or_default())
-                                    .replace("{profit}", b["profit"].as_str().unwrap_or_default())
-                                    .replace("{pct}", &format!("{margin:.1}"));
+                                    .replace("{value}", b["value"].as_str().unwrap_or_default())
+                                    .replace("{pct}", &format!("{margin:.1}"))
+                                };
                                 if b["cost_estimated"] == true {
                                     line.push_str(ctx.t(" (estimated: someone has no cost rate)"));
                                 }

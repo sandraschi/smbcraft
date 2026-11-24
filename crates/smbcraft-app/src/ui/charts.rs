@@ -396,7 +396,7 @@ fn truncate(s: &str, n: usize) -> String {
         s.to_string()
     } else {
         let mut out: String = s.chars().take(n.saturating_sub(1)).collect();
-        out.push('…');
+        out.push_str("...");
         out
     }
 }

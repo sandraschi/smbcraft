@@ -654,7 +654,7 @@ impl SmbCraftApp {
                 for e in &entries {
                     let has_active = e.pages.iter().any(|s| self.is_active(s));
                     let header = if e.badge > 0 {
-                        RichText::new(format!("{}  \u{25cf} {}", e.title, e.badge))
+                        RichText::new(format!("{}  ({})", e.title, e.badge))
                             .strong()
                             .color(pal.warn)
                     } else {
@@ -1176,6 +1176,93 @@ mod tests {
             .time_entries
             .iter()
             .any(|e| !e.invoice_id.is_empty()));
+    }
+
+    #[test]
+    fn narrow_window_with_cut_text_and_waiting_runs_draws_without_missing_glyphs() {
+        // Truncated step summaries, chart labels and the waiting-runs counter
+        // lay out text the default-size tests never reach.
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.run_cmd(Command::RunWorkflow {
+            id: "wf_sop".into(),
+            dry_run: false,
+        });
+        app.crafts.flows.draft = smbcraft_core::workflows::template("payment_reminders");
+        for (page, sub) in [
+            (Page::Workflows, 0),
+            (Page::Workflows, 1),
+            (Page::Timesheet, 1),
+            (Page::Dashboard, 0),
+        ] {
+            app.goto(page, sub);
+            let mut harness = Harness::builder()
+                .with_size(egui::vec2(760.0, 640.0))
+                .build_ui(|ui| app.draw(ui));
+            harness.run();
+        }
+    }
+
+    #[test]
+    fn ui_text_only_uses_characters_the_bundled_font_draws() {
+        // egui panics when it rasterises a glyph its fonts lack (an ellipsis
+        // and a bullet did). Layout-only tests never rasterise, so check the
+        // characters in the sources and the catalog instead.
+        const ALLOWED: &[char] = &[
+            '\u{e4}', '\u{f6}', '\u{fc}', '\u{c4}', '\u{d6}', '\u{dc}', '\u{df}', '\u{20ac}',
+            '\u{b7}',
+        ];
+        let sources = [
+            ("app.rs", include_str!("app.rs")),
+            ("context.rs", include_str!("context.rs")),
+            ("i18n.rs", include_str!("i18n.rs")),
+            ("insights.rs", include_str!("insights.rs")),
+            ("main.rs", include_str!("main.rs")),
+            ("prefs.rs", include_str!("prefs.rs")),
+            ("subapps/assets.rs", include_str!("subapps/assets.rs")),
+            ("subapps/assistant.rs", include_str!("subapps/assistant.rs")),
+            ("subapps/bill.rs", include_str!("subapps/bill.rs")),
+            ("subapps/flows.rs", include_str!("subapps/flows.rs")),
+            ("subapps/gain.rs", include_str!("subapps/gain.rs")),
+            ("subapps/helm.rs", include_str!("subapps/helm.rs")),
+            ("subapps/mod.rs", include_str!("subapps/mod.rs")),
+            ("subapps/money.rs", include_str!("subapps/money.rs")),
+            ("subapps/spend.rs", include_str!("subapps/spend.rs")),
+            ("subapps/task.rs", include_str!("subapps/task.rs")),
+            ("subapps/team.rs", include_str!("subapps/team.rs")),
+            ("subapps/time.rs", include_str!("subapps/time.rs")),
+            ("subapps/wiki.rs", include_str!("subapps/wiki.rs")),
+            ("ui/charts.rs", include_str!("ui/charts.rs")),
+            ("ui/mod.rs", include_str!("ui/mod.rs")),
+            ("ui/theme.rs", include_str!("ui/theme.rs")),
+            ("ui/widgets.rs", include_str!("ui/widgets.rs")),
+            ("i18n/de.tsv", include_str!("../../../i18n/de.tsv")),
+        ];
+        for (name, text) in sources {
+            for (n, line) in text.lines().enumerate() {
+                for ch in line.chars().filter(|c| !c.is_ascii()) {
+                    assert!(
+                        ALLOWED.contains(&ch),
+                        "{name}:{}: U+{:04X} may be missing from the font",
+                        n + 1,
+                        ch as u32
+                    );
+                }
+                for (i, _) in line.match_indices("\\u{") {
+                    let hex: String = line[i + 3..]
+                        .chars()
+                        .take_while(char::is_ascii_hexdigit)
+                        .collect();
+                    if let Some(ch) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+                        assert!(
+                            ch.is_ascii() || ALLOWED.contains(&ch),
+                            "{name}:{}: escape U+{:04X} may be missing from the font",
+                            n + 1,
+                            ch as u32
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

@@ -35,6 +35,13 @@ const HIDDEN: &[&str] = &[
     "today", "company", "workflow", "metrics", "event", "context", "last",
 ];
 
+/// Editor display state: JSON shown, which step is open.
+#[derive(Default)]
+pub struct EditorView {
+    pub show_json: bool,
+    pub selected_step: Option<usize>,
+}
+
 type AiReply = Receiver<Result<Vec<String>, String>>;
 
 #[derive(Default)]
@@ -43,7 +50,7 @@ pub struct FlowCraft {
     pub selected_run: Option<String>,
     pub answers: Vec<String>,
     pub filter: String,
-    show_json: bool,
+    pub view: EditorView,
     ai: Option<(String, AiReply)>,
     shop_report: Option<Value>,
     settings_path: Option<PathBuf>,
@@ -116,6 +123,242 @@ pub fn waiting_runs(ctx: &SmbContext) -> usize {
             ) && covers(role, r.workflow.run_as)
         })
         .count()
+}
+
+/// Colour and one-word name of a step kind.
+fn step_style(pal: &Palette, step: &Step) -> (Color32, &'static str) {
+    match step {
+        Step::Query { .. } => (pal.info, "Query"),
+        Step::Condition { .. } => (pal.series(5), "Condition"),
+        Step::Ai { .. } => (pal.series(3), "AI"),
+        Step::Compose { .. } => (pal.series(4), "Compose"),
+        Step::Approval { .. } => (pal.warn, "Approval"),
+        Step::Tool { tool, .. } => {
+            if tools::find(tool).is_some_and(|t| t.writes) {
+                (pal.bad, "Writes")
+            } else {
+                (pal.series(1), "Tool")
+            }
+        }
+    }
+}
+
+fn one_line(
+    ui: &Ui,
+    text: String,
+    size: f32,
+    color: Color32,
+    width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::single_section(
+        text,
+        egui::TextFormat::simple(egui::FontId::proportional(size), color),
+    );
+    job.wrap = egui::text::TextWrapping {
+        max_width: width.max(10.0),
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: None,
+    };
+    ui.painter().layout_job(job)
+}
+
+/// One step of the chain: a numbered marker on a vertical line (a diamond
+/// for approval gates), its kind and a one-line summary. Click to open.
+fn step_node(
+    ui: &mut Ui,
+    pal: &Palette,
+    i: usize,
+    n: usize,
+    step: &Step,
+    selected: bool,
+    failing: bool,
+) -> egui::Response {
+    let height = 46.0;
+    let (rect, resp) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), height),
+        egui::Sense::click(),
+    );
+    let summary = step.describe();
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            true,
+            format!("Step {}: {summary}", i + 1),
+        )
+    });
+    let painter = ui.painter();
+    let (colour, kind) = step_style(pal, step);
+    if selected || resp.hovered() {
+        painter.rect_filled(
+            rect.shrink2(egui::vec2(0.0, 2.0)),
+            egui::CornerRadius::same(8),
+            if selected { pal.selection() } else { pal.card },
+        );
+    }
+    let cx = rect.left() + 22.0;
+    let cy = rect.center().y;
+    let line = egui::Stroke::new(2.0, pal.border);
+    if i > 0 {
+        painter.line_segment(
+            [egui::pos2(cx, rect.top()), egui::pos2(cx, cy - 13.0)],
+            line,
+        );
+    }
+    if i + 1 < n {
+        painter.line_segment(
+            [egui::pos2(cx, cy + 13.0), egui::pos2(cx, rect.bottom())],
+            line,
+        );
+    }
+    let marker_text = if failing { pal.bad } else { pal.bg };
+    if matches!(step, Step::Approval { .. }) {
+        let r = 14.0;
+        let pts = vec![
+            egui::pos2(cx, cy - r),
+            egui::pos2(cx + r, cy),
+            egui::pos2(cx, cy + r),
+            egui::pos2(cx - r, cy),
+        ];
+        painter.add(egui::Shape::convex_polygon(pts, colour, egui::Stroke::NONE));
+    } else {
+        painter.circle_filled(egui::pos2(cx, cy), 12.0, colour);
+    }
+    if failing {
+        painter.circle_stroke(egui::pos2(cx, cy), 16.0, egui::Stroke::new(2.0, pal.bad));
+    }
+    painter.text(
+        egui::pos2(cx, cy),
+        egui::Align2::CENTER_CENTER,
+        format!("{}", i + 1),
+        egui::FontId::proportional(12.5),
+        if failing { pal.bad } else { marker_text },
+    );
+    let x = rect.left() + 46.0;
+    let width = rect.right() - x - 8.0;
+    let k = one_line(ui, kind.to_uppercase(), 10.5, colour, width);
+    ui.painter()
+        .galley(egui::pos2(x, rect.top() + 7.0), k, colour);
+    let text_colour = if failing { pal.bad } else { pal.text };
+    let g = one_line(ui, summary, 13.5, text_colour, width);
+    ui.painter()
+        .galley(egui::pos2(x, rect.top() + 22.0), g, text_colour);
+    resp
+}
+
+/// Where each step of a run stands.
+#[derive(Clone, Copy, PartialEq)]
+enum StepState {
+    Done,
+    Current,
+    Halted,
+    Pending,
+}
+
+fn step_states(run: &WorkflowRun) -> Vec<StepState> {
+    let n = run.workflow.steps.len();
+    (0..n)
+        .map(|i| match run.status {
+            RunStatus::Completed => StepState::Done,
+            _ if i < run.next_step => StepState::Done,
+            RunStatus::AwaitingApproval | RunStatus::AwaitingAi | RunStatus::Running
+                if i == run.next_step =>
+            {
+                StepState::Current
+            }
+            RunStatus::Failed | RunStatus::Stopped | RunStatus::Rejected if i == run.next_step => {
+                StepState::Halted
+            }
+            _ => StepState::Pending,
+        })
+        .collect()
+}
+
+/// The run's steps as a horizontal strip: done, current, halted, pending.
+fn run_strip(ui: &mut Ui, pal: &Palette, run: &WorkflowRun) {
+    let states = step_states(run);
+    let n = states.len().max(1);
+    let height = 58.0;
+    let (rect, resp) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), height),
+        egui::Sense::hover(),
+    );
+    let done = states.iter().filter(|s| **s == StepState::Done).count();
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::ProgressIndicator,
+            true,
+            format!(
+                "Run progress: {done} of {} steps done, {}",
+                states.len(),
+                run.status.label()
+            ),
+        )
+    });
+    let painter = ui.painter();
+    let gap = rect.width() / n as f32;
+    let cy = rect.top() + 16.0;
+    let halt_colour = if run.status == RunStatus::Failed {
+        pal.bad
+    } else {
+        pal.muted
+    };
+    for (i, (state, step)) in states.iter().zip(&run.workflow.steps).enumerate() {
+        let cx = rect.left() + gap * (i as f32 + 0.5);
+        if i + 1 < states.len() {
+            let next = rect.left() + gap * (i as f32 + 1.5);
+            let c = if *state == StepState::Done {
+                pal.good
+            } else {
+                pal.border
+            };
+            painter.line_segment(
+                [egui::pos2(cx + 11.0, cy), egui::pos2(next - 11.0, cy)],
+                egui::Stroke::new(2.0, c),
+            );
+        }
+        let centre = egui::pos2(cx, cy);
+        match state {
+            StepState::Done => {
+                painter.circle_filled(centre, 10.0, pal.good);
+                let tick = vec![
+                    egui::pos2(cx - 4.5, cy),
+                    egui::pos2(cx - 1.0, cy + 3.5),
+                    egui::pos2(cx + 5.0, cy - 3.5),
+                ];
+                painter.add(egui::Shape::line(tick, egui::Stroke::new(2.0, pal.bg)));
+            }
+            StepState::Current => {
+                painter.circle_filled(centre, 10.0, pal.warn);
+                painter.circle_stroke(centre, 14.0, egui::Stroke::new(2.0, pal.warn));
+            }
+            StepState::Halted => {
+                painter.circle_filled(centre, 10.0, halt_colour);
+                let s = 4.0;
+                painter.line_segment(
+                    [egui::pos2(cx - s, cy - s), egui::pos2(cx + s, cy + s)],
+                    egui::Stroke::new(2.0, pal.bg),
+                );
+                painter.line_segment(
+                    [egui::pos2(cx - s, cy + s), egui::pos2(cx + s, cy - s)],
+                    egui::Stroke::new(2.0, pal.bg),
+                );
+            }
+            StepState::Pending => {
+                painter.circle_stroke(centre, 9.0, egui::Stroke::new(2.0, pal.border));
+            }
+        }
+        let (_, kind) = step_style(pal, step);
+        let label_colour = match state {
+            StepState::Pending => pal.muted,
+            StepState::Halted => halt_colour,
+            _ => pal.text,
+        };
+        let g = one_line(ui, kind.to_string(), 11.5, label_colour, gap - 6.0);
+        let w = g.size().x;
+        ui.painter()
+            .galley(egui::pos2(cx - w / 2.0, cy + 18.0), g, label_colour);
+    }
 }
 
 fn status_colour(pal: &Palette, s: RunStatus) -> Color32 {
@@ -370,9 +613,11 @@ impl FlowCraft {
     fn apply(&mut self, act: Act, ctx: &mut SmbContext) {
         match act {
             Act::Edit(id) => {
+                self.view.selected_step = None;
                 self.draft = ctx.engine.ws.workflows.iter().find(|w| w.id == id).cloned();
             }
             Act::New => {
+                self.view.selected_step = None;
                 self.draft = Some(Workflow {
                     id: String::new(),
                     name: "New workflow".into(),
@@ -516,7 +761,7 @@ impl FlowCraft {
         let selected_id = self.draft.as_ref().map(|d| d.id.clone());
         let draft = &mut self.draft;
         let filter = &mut self.filter;
-        let show_json = &mut self.show_json;
+        let view = &mut self.view;
         let mut left = Vec::new();
         let mut right = Vec::new();
         widgets::two_up_at(
@@ -631,7 +876,7 @@ impl FlowCraft {
                 );
             },
             |ui| match draft {
-                Some(d) => edit_workflow(ui, ctx, d, &wiki, show_json, can_edit, &mut right),
+                Some(d) => edit_workflow(ui, ctx, d, &wiki, view, can_edit, &mut right),
                 None => {
                     widgets::panel(ui, &pal, ctx.t("Editor"), None, |ui| {
                         widgets::empty_state(
@@ -772,6 +1017,8 @@ fn run_detail(
             return;
         }
         ui.add_space(8.0);
+        run_strip(ui, &pal, run);
+        ui.add_space(6.0);
         match run.status {
             RunStatus::AwaitingApproval => {
                 widgets::card(ui, &pal, |ui| {
@@ -903,16 +1150,20 @@ fn run_detail(
             ui.label(RichText::new(ctx.t("No outputs yet.")).color(pal.muted));
         }
         ui.add_space(8.0);
-        ui.label(RichText::new(ctx.t("Log")).strong());
-        for e in &run.log {
-            let c = if e.ok { pal.text } else { pal.bad };
-            ui.label(
-                RichText::new(format!("{:>2}  {:<9} {}", e.step, e.kind, e.text))
-                    .size(12.0)
-                    .monospace()
-                    .color(c),
-            );
-        }
+        egui::CollapsingHeader::new(RichText::new(ctx.t("Log")).strong())
+            .id_salt(("log", &run.id))
+            .default_open(matches!(run.status, RunStatus::Failed))
+            .show(ui, |ui| {
+                for e in &run.log {
+                    let c = if e.ok { pal.text } else { pal.bad };
+                    ui.label(
+                        RichText::new(format!("{:>2}  {:<9} {}", e.step, e.kind, e.text))
+                            .size(12.0)
+                            .monospace()
+                            .color(c),
+                    );
+                }
+            });
     });
 }
 
@@ -961,10 +1212,14 @@ fn edit_workflow(
     ctx: &SmbContext,
     d: &mut Workflow,
     wiki: &[(String, String)],
-    show_json: &mut bool,
+    view: &mut EditorView,
     can_edit: bool,
     acts: &mut Vec<Act>,
 ) {
+    let EditorView {
+        show_json,
+        selected_step: sel,
+    } = view;
     let pal = ctx.pal;
     let role = ctx.engine.role();
     let subtitle = (!d.id.is_empty()).then(|| d.id.clone());
@@ -1051,8 +1306,19 @@ fn edit_workflow(
                 .size(12.0)
                 .color(pal.muted),
         );
+        let failing = validate(d)
+            .err()
+            .and_then(|e| {
+                e.strip_prefix("Step ")
+                    .and_then(|r| r.split(':').next())
+                    .and_then(|n| n.parse::<usize>().ok())
+            })
+            .map(|n| n.saturating_sub(1));
         let mut op: Option<(usize, i8)> = None;
         let n = d.steps.len();
+        if n == 0 {
+            widgets::empty_state(ui, &pal, ctx.t("No steps yet. Add one below."));
+        }
         for i in 0..n {
             let lists: Vec<String> = d.steps[..i]
                 .iter()
@@ -1061,40 +1327,64 @@ fn edit_workflow(
                     _ => None,
                 })
                 .collect();
-            let step = &mut d.steps[i];
-            widgets::card(ui, &pal, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(format!("{}. {}", i + 1, step.kind())).strong());
-                    if ui
-                        .add_enabled(i > 0, egui::Button::new("Up").small())
-                        .clicked()
-                    {
-                        op = Some((i, -1));
-                    }
-                    if ui
-                        .add_enabled(i + 1 < n, egui::Button::new("Down").small())
-                        .clicked()
-                    {
-                        op = Some((i, 1));
-                    }
-                    if ui.small_button("Remove").clicked() {
-                        op = Some((i, 0));
-                    }
-                });
-                edit_step(ui, ctx, step, i, &lists, wiki);
-            });
+            let selected = *sel == Some(i);
+            let resp = step_node(ui, &pal, i, n, &d.steps[i], selected, failing == Some(i));
+            if resp.clicked() {
+                *sel = if selected { None } else { Some(i) };
+            }
+            if selected {
+                let step = &mut d.steps[i];
+                egui::Frame::new()
+                    .inner_margin(egui::Margin {
+                        left: 44,
+                        right: 8,
+                        top: 4,
+                        bottom: 10,
+                    })
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            if ui
+                                .add_enabled(i > 0, egui::Button::new("Move up").small())
+                                .clicked()
+                            {
+                                op = Some((i, -1));
+                            }
+                            if ui
+                                .add_enabled(i + 1 < n, egui::Button::new("Move down").small())
+                                .clicked()
+                            {
+                                op = Some((i, 1));
+                            }
+                            if ui.small_button("Remove").clicked() {
+                                op = Some((i, 0));
+                            }
+                        });
+                        edit_step(ui, ctx, step, i, &lists, wiki);
+                    });
+            }
         }
         if let Some((i, dir)) = op {
             match dir {
                 0 => {
                     d.steps.remove(i);
+                    *sel = None;
                 }
-                -1 => d.steps.swap(i, i - 1),
-                _ => d.steps.swap(i, i + 1),
+                -1 => {
+                    d.steps.swap(i, i - 1);
+                    *sel = Some(i - 1);
+                }
+                _ => {
+                    d.steps.swap(i, i + 1);
+                    *sel = Some(i + 1);
+                }
             }
         }
+        ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label(ctx.t("Add step:"));
+            ui.label(match *sel {
+                Some(i) => format!("{} {}:", ctx.t("Add after step"), i + 1),
+                None => ctx.t("Add step:").to_string(),
+            });
             for (k, label) in [
                 ("query", "Query"),
                 ("condition", "Condition"),
@@ -1104,7 +1394,9 @@ fn edit_workflow(
                 ("tool", "Tool"),
             ] {
                 if ui.button(label).clicked() {
-                    d.steps.push(new_step(k));
+                    let at = sel.map_or(d.steps.len(), |i| (i + 1).min(d.steps.len()));
+                    d.steps.insert(at, new_step(k));
+                    *sel = Some(at);
                 }
             }
         });

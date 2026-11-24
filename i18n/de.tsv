@@ -344,3 +344,7 @@
 	 (estimated: someone has no cost rate)	 (geschätzt: jemand hat keinen Kostensatz)
 	waiting	wartend
 	Workflow runs waiting for approval or the AI	Workflow-Läufe, die auf Freigabe oder die KI warten
+	No steps yet. Add one below.	Noch keine Schritte. Fügen Sie unten einen hinzu.
+	Add after step	Einfügen nach Schritt
+	Cost {cost}, profit {profit} ({pct}% of the contract)	Kosten {cost}, Gewinn {profit} ({pct} % des Vertrags)
+	Cost {cost} for time worth {value} ({pct}% margin so far)	Kosten {cost} für Zeit im Wert von {value} ({pct} % Marge bisher)
