@@ -10,7 +10,7 @@ use smbcraft_core::model::SmbWorkspace;
 pub use smbcraft_core::insights::{
     assets_by_category, cash_trend, client_name, contracts_by_status, deductible_split,
     expenses_by_category, onboarding_completion, parse_date, receivables_aging, task_completion,
-    tasks_by_priority, AGING_LABELS,
+    AGING_LABELS,
 };
 
 pub fn month_label(locale: AppLocale, y: i32, m: u32) -> String {

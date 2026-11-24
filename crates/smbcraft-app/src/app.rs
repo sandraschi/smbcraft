@@ -1045,15 +1045,19 @@ mod tests {
     use smbcraft_core::dispatch;
 
     fn render_page_once(app: &mut SmbCraftApp) {
-        let mut harness = Harness::new_ui(|ui| {
-            theme::apply(ui.ctx(), &app.ctx.pal);
-            egui::CentralPanel::default().show(ui, |ui| app.render_page(ui));
-        });
+        let mut harness = Harness::builder()
+            .with_context_setup(craft_biz_ui::theme::install_fonts)
+            .build_ui(|ui| {
+                theme::apply(ui.ctx(), &app.ctx.pal);
+                egui::CentralPanel::default().show(ui, |ui| app.render_page(ui));
+            });
         harness.run();
     }
 
     fn draw_once(app: &mut SmbCraftApp) {
-        let mut harness = Harness::new_ui(|ui| app.draw(ui));
+        let mut harness = Harness::builder()
+            .with_context_setup(craft_biz_ui::theme::install_fonts)
+            .build_ui(|ui| app.draw(ui));
         harness.run();
     }
 

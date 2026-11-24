@@ -1,30 +1,71 @@
-//! TaskCraft: operations tasks as a priority board.
+//! Embedded full TaskCraft Workstation (`taskcraft-app` + `taskcraft-core` + `taskcraft-store`).
+//!
+//! No miniature CRUD stub: this mounts the real, standalone TaskCraft application
+//! (Kanban board with swimlanes & filters, sortable Issues table, Milestones & burn-up,
+//! Git Sync & commit linking, Project Audit Log, Inspector drawer with comments/labels/
+//! relations/blockers, and fleet Signals Dock) directly inside the SMBCraft shell.
 
 use super::{sp, SubApp, SubPage};
 use crate::context::{AppLocale, Page, SmbContext};
-use crate::insights;
-use crate::ui::charts;
-use crate::ui::widgets;
-use eframe::egui::{self, RichText, Ui};
-use smbcraft_core::model::TaskPriority;
-use smbcraft_core::Command;
+use eframe::egui::{RichText, Ui};
+use std::path::PathBuf;
+use taskcraft_app::{TaskCraftApp, TaskView};
 
-const PAGES: &[SubPage] = &[sp(Page::Tasks, 0, "Task Board")];
+const PAGES: &[SubPage] = &[
+    sp(Page::Tasks, 0, "Task Board"),
+    sp(Page::Tasks, 1, "Issues Table"),
+    sp(Page::Tasks, 2, "Milestones"),
+    sp(Page::Tasks, 3, "Git Sync"),
+    sp(Page::Tasks, 4, "Audit Log"),
+];
 
+#[derive(Default)]
 pub struct TaskCraft {
-    pub title: String,
-    pub project: String,
-    pub priority: TaskPriority,
-    pub show_done: bool,
+    inner: Option<TaskCraftApp>,
+    init_error: Option<String>,
+    last_sub: Option<usize>,
 }
 
-impl Default for TaskCraft {
-    fn default() -> Self {
-        Self {
-            title: String::new(),
-            project: "Operations".into(),
-            priority: TaskPriority::Medium,
-            show_done: true,
+impl TaskCraft {
+    fn resolve_db_path(ctx: &SmbContext) -> PathBuf {
+        match &ctx.db_path {
+            None => std::env::temp_dir()
+                .join(format!("smbcraft_task_test_{}.db", uuid::Uuid::new_v4())),
+            Some(smb_db) => {
+                let default_smb_dir = std::env::var("LOCALAPPDATA")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| PathBuf::from("."))
+                    .join("smbcraft");
+                if smb_db.parent() == Some(default_smb_dir.as_path()) {
+                    taskcraft_app::default_db()
+                } else {
+                    smb_db
+                        .parent()
+                        .map(|p| p.join("taskcraft.db"))
+                        .unwrap_or_else(taskcraft_app::default_db)
+                }
+            }
+        }
+    }
+
+    fn ensure_open(&mut self, ctx: &SmbContext) {
+        if self.inner.is_some() || self.init_error.is_some() {
+            return;
+        }
+        let db_path = Self::resolve_db_path(ctx);
+        match TaskCraftApp::open(db_path) {
+            Ok(app) => self.inner = Some(app),
+            Err(err) => self.init_error = Some(err),
+        }
+    }
+
+    fn sub_to_view(sub: usize) -> TaskView {
+        match sub {
+            1 => TaskView::Table,
+            2 => TaskView::Milestones,
+            3 => TaskView::GitSync,
+            4 => TaskView::History,
+            _ => TaskView::Board,
         }
     }
 }
@@ -33,156 +74,33 @@ impl SubApp for TaskCraft {
     fn id(&self) -> &'static str {
         "taskcraft"
     }
+
     fn monogram(&self) -> &'static str {
         "Ta"
     }
+
     fn title(&self, _locale: AppLocale) -> &'static str {
         "TaskCraft"
     }
+
     fn subpages(&self) -> &'static [SubPage] {
         PAGES
     }
-    fn render(&mut self, ui: &mut Ui, _page: Page, _sub: usize, ctx: &mut SmbContext) {
-        self.board(ui, ctx);
-    }
-}
 
-impl TaskCraft {
-    fn board(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
-        let pal = ctx.pal;
-        let mut add = false;
-        widgets::two_up(
-            ui,
-            |ui| {
-                widgets::panel(ui, &pal, ctx.t("New task"), None, |ui| {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.title)
-                                .hint_text(ctx.t("Task title")),
-                        );
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.project)
-                                .desired_width(120.0)
-                                .hint_text(ctx.t("Project")),
-                        );
-                        egui::ComboBox::from_label(ctx.t("Priority"))
-                            .selected_text(self.priority.label())
-                            .show_ui(ui, |ui| {
-                                for p in
-                                    [TaskPriority::High, TaskPriority::Medium, TaskPriority::Low]
-                                {
-                                    ui.selectable_value(&mut self.priority, p, p.label());
-                                }
-                            });
-                        if widgets::primary(ui, &pal, ctx.t("Add Task")).clicked() {
-                            add = true;
-                        }
-                    });
-                    ui.checkbox(&mut self.show_done, ctx.t("Show completed"));
-                });
-            },
-            |ui| {
-                widgets::panel(ui, &pal, ctx.t("Progress"), None, |ui| {
-                    ui.horizontal(|ui| {
-                        charts::ring(
-                            ui,
-                            &pal,
-                            insights::task_completion(&ctx.engine.ws),
-                            pal.accent,
-                            110.0,
-                            ctx.t("done"),
-                        );
-                        ui.vertical(|ui| {
-                            let by = insights::tasks_by_priority(&ctx.engine.ws);
-                            for (i, (name, col)) in
-                                [("High", pal.bad), ("Medium", pal.warn), ("Low", pal.good)]
-                                    .into_iter()
-                                    .enumerate()
-                            {
-                                ui.horizontal(|ui| {
-                                    widgets::badge(ui, &pal, name, col);
-                                    ui.label(format!("{} open · {} done", by[i].0, by[i].1));
-                                });
-                            }
-                        });
-                    });
-                });
-            },
-        );
-        if add {
-            let cmd = Command::AddTask {
-                id: None,
-                title: self.title.clone(),
-                project: Some(self.project.clone()),
-                priority: Some(self.priority),
-            };
-            if ctx.run_ok(cmd, "Added task and saved to DB.") {
-                self.title.clear();
-            }
+    fn render(&mut self, ui: &mut Ui, _page: Page, sub: usize, ctx: &mut SmbContext) {
+        self.ensure_open(ctx);
+        if let Some(ref err) = self.init_error {
+            ui.label(
+                RichText::new(format!("TaskCraft failed to open: {err}")).color(ctx.pal.bad),
+            );
+            return;
         }
-        ui.add_space(10.0);
-
-        let mut toggle: Option<String> = None;
-        let q = ctx.search_query.clone();
-        let show_done = self.show_done;
-        let lanes = [
-            (TaskPriority::High, ctx.t("High priority"), pal.bad),
-            (TaskPriority::Medium, ctx.t("Medium"), pal.warn),
-            (TaskPriority::Low, ctx.t("Low"), pal.good),
-        ];
-        let ws = &ctx.engine.ws;
-        ui.columns(3, |cols| {
-            for (col, (prio, title, color)) in cols.iter_mut().zip(lanes) {
-                widgets::card(col, &pal, |ui| {
-                    ui.horizontal(|ui| {
-                        widgets::badge(ui, &pal, title, color);
-                    });
-                    ui.add_space(6.0);
-                    let mut any = false;
-                    for t in ws.tasks.iter().filter(|t| {
-                        t.priority == prio
-                            && (show_done || !t.done)
-                            && widgets::matches(&q, &[&t.title, &t.project])
-                    }) {
-                        any = true;
-                        egui::Frame::new()
-                            .fill(pal.tint(color, if t.done { 0.04 } else { 0.10 }))
-                            .stroke(egui::Stroke::new(1.0, pal.border))
-                            .corner_radius(egui::CornerRadius::same(8))
-                            .inner_margin(egui::Margin::same(8))
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                ui.horizontal(|ui| {
-                                    let mut done = t.done;
-                                    if ui
-                                        .checkbox(&mut done, "")
-                                        .on_hover_text("Toggle done")
-                                        .clicked()
-                                    {
-                                        toggle = Some(t.id.clone());
-                                    }
-                                    ui.vertical(|ui| {
-                                        let mut txt = RichText::new(&t.title).color(pal.text);
-                                        if t.done {
-                                            txt = txt.strikethrough().color(pal.muted);
-                                        }
-                                        ui.label(txt);
-                                        ui.label(
-                                            RichText::new(&t.project).size(12.0).color(pal.muted),
-                                        );
-                                    });
-                                });
-                            });
-                        ui.add_space(4.0);
-                    }
-                    if !any {
-                        widgets::empty_state(ui, &pal, "-");
-                    }
-                });
+        if let Some(ref mut app) = self.inner {
+            if self.last_sub != Some(sub) {
+                app.set_view(Self::sub_to_view(sub));
+                self.last_sub = Some(sub);
             }
-        });
-        if let Some(id) = toggle {
-            ctx.run_ok(Command::ToggleTask { id }, "Updated task.");
+            app.render_embedded(ui);
         }
     }
 }

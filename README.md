@@ -14,7 +14,7 @@ SMBCraft consolidates core small-business workflows into a single native desktop
 | Expense Tracking (`spendcraft` pillar) | **Implemented** | Log vendor expenses, categories, deductible flags, and category rollups |
 | Contracts (`contractcraft` pillar) | **Implemented** | Track client contracts, contract value, status (`Draft` / `Active` / `Completed`), renewal dates |
 | Clients & CRM (`gaincraft` pillar) | **Implemented** | Client directory with company, email, notes, and invoice/contract linkage |
-| Operations Tasks (`taskcraft` pillar) | **Implemented** | Project-linked tasks with priority (`Low` / `Medium` / `High`) and completion toggle |
+| Operations & Issue Tracking (`taskcraft` embedded) | **Implemented** | Full embedded `taskcraft-app` Workstation: Kanban Board with swimlanes & filters, Issues Table, Milestones & burn-up, Git Sync & commit linking, Audit Log, Inspector drawer (comments, labels, blockers/relations), and fleet Signals Dock |
 | Bank Accounts & Cash (`moneycraft` pillar) | **Implemented** | Multi-account balances, cash reserve tracking, and balance adjustments |
 | Assets & Equipment (`assetcraft` pillar) | **Implemented** | Asset register with category, serial, value, and assignment |
 | Team & Contractors (`teamcraft` + `hirecraft`) | **Implemented** | Member directory, roles, hourly rates, and active status toggle |

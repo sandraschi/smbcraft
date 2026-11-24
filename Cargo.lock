@@ -3778,6 +3778,7 @@ name = "smbcraft-app"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "craft-biz-ui",
  "craft-i18n",
  "eframe",
  "egui_kittest",
@@ -3785,6 +3786,7 @@ dependencies = [
  "serde_json",
  "smbcraft-ai",
  "smbcraft-core",
+ "taskcraft-app",
  "uuid",
  "wikicraft-app",
 ]
@@ -3991,6 +3993,45 @@ dependencies = [
  "objc2-io-kit",
  "objc2-open-directory",
  "windows",
+]
+
+[[package]]
+name = "taskcraft-app"
+version = "0.1.4"
+dependencies = [
+ "chrono",
+ "clap",
+ "craft-biz",
+ "craft-biz-ui",
+ "eframe",
+ "egui",
+ "rfd",
+ "serde",
+ "serde_json",
+ "taskcraft-core",
+ "taskcraft-store",
+]
+
+[[package]]
+name = "taskcraft-core"
+version = "0.1.4"
+dependencies = [
+ "chrono",
+ "craft-biz",
+ "serde",
+ "serde_json",
+ "taskcraft-store",
+]
+
+[[package]]
+name = "taskcraft-store"
+version = "0.1.4"
+dependencies = [
+ "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

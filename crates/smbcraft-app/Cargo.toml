@@ -12,6 +12,8 @@ workspace = true
 [dependencies]
 smbcraft-core = { path = "../smbcraft-core" }
 smbcraft-ai = { path = "../smbcraft-ai" }
+craft-biz-ui = { path = "../../../craft-biz/crates/craft-biz-ui" }
+taskcraft-app = { path = "../../../taskcraft/crates/taskcraft-app" }
 wikicraft-app = { path = "../../../wikicraft/crates/wikicraft-app" }
 craft-i18n.workspace = true
 eframe.workspace = true

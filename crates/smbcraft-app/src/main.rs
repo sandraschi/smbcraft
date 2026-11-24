@@ -105,6 +105,7 @@ fn main() {
         "SMBCraft",
         native_options,
         Box::new(move |cc| {
+            craft_biz_ui::theme::install_fonts(&cc.egui_ctx);
             Ok(Box::new(SmbCraftApp::new_with_db(
                 cc,
                 db_path,
