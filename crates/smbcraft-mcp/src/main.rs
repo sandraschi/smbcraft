@@ -37,6 +37,59 @@ struct Cli {
 }
 
 #[derive(Subcommand, Debug)]
+enum TimeAction {
+    /// Log time for a team member
+    Log {
+        #[arg(long)]
+        member: String,
+        /// Time as 1:30, 1.5, 90m or 2h
+        #[arg(long)]
+        time: String,
+        /// YYYY-MM-DD (default today)
+        #[arg(long)]
+        date: Option<String>,
+        #[arg(long)]
+        contract: Option<String>,
+        #[arg(long)]
+        client: Option<String>,
+        #[arg(long)]
+        project: Option<String>,
+        #[arg(long)]
+        note: Option<String>,
+        /// Not billable even with a client
+        #[arg(long, default_value_t = false)]
+        not_billable: bool,
+    },
+    /// Time entries, newest first
+    List {
+        #[arg(long)]
+        member: Option<String>,
+        #[arg(long)]
+        from: Option<String>,
+        #[arg(long)]
+        to: Option<String>,
+        #[arg(long, default_value_t = false)]
+        unbilled: bool,
+    },
+    /// Hours per member, contract budgets, unbilled time per client
+    Summary {
+        #[arg(long)]
+        from: Option<String>,
+        #[arg(long)]
+        to: Option<String>,
+    },
+    /// Turn a client's unbilled time into a Draft invoice
+    Bill {
+        #[arg(long)]
+        client: String,
+        #[arg(long)]
+        until: Option<String>,
+    },
+    /// Delete an unbilled time entry
+    Delete { id: String },
+}
+
+#[derive(Subcommand, Debug)]
 enum ShopAction {
     /// Waiting ShopCraft events per inbox and the recent import history
     Status {
@@ -108,6 +161,11 @@ enum FlowAction {
 
 #[derive(Subcommand, Debug)]
 enum CliCommand {
+    /// Timesheets: log, list, summary, bill, delete
+    Time {
+        #[command(subcommand)]
+        action: TimeAction,
+    },
     /// ShopCraft link: show waiting events, or import them
     Shop {
         #[command(subcommand)]
@@ -703,6 +761,65 @@ fn main() {
         std::process::exit(run_ai_command(&cli.command, &engine, &db_path, cli.json));
     }
 
+    if let CliCommand::Time { action } = &cli.command {
+        let cmd = match action {
+            TimeAction::Log {
+                member,
+                time,
+                date,
+                contract,
+                client,
+                project,
+                note,
+                not_billable,
+            } => match smbcraft_core::timesheet::parse_duration(time) {
+                Some(minutes) => Command::LogTime {
+                    id: None,
+                    member_id: member.clone(),
+                    date: date.clone(),
+                    minutes,
+                    contract_id: contract.clone(),
+                    client_id: client.clone(),
+                    project: project.clone(),
+                    note: note.clone(),
+                    billable: not_billable.then_some(false),
+                },
+                None => {
+                    eprintln!("Cannot read '{time}' as a time; use 1:30, 1.5, 90m or 2h");
+                    std::process::exit(2);
+                }
+            },
+            TimeAction::List {
+                member,
+                from,
+                to,
+                unbilled,
+            } => Command::ListTimeEntries {
+                member_id: member.clone(),
+                from: from.clone(),
+                to: to.clone(),
+                unbilled_only: *unbilled,
+            },
+            TimeAction::Summary { from, to } => Command::TimeSummary {
+                from: from.clone(),
+                to: to.clone(),
+            },
+            TimeAction::Bill { client, until } => Command::BillTime {
+                client_id: client.clone(),
+                until: until.clone(),
+            },
+            TimeAction::Delete { id } => Command::DeleteTimeEntry { id: id.clone() },
+        };
+        let res = dispatch(&mut engine, cmd);
+        if res["ok"] == true {
+            if let Err(e) = engine.save_db(&db_path) {
+                eprintln!("Failed to persist db {}: {e}", db_path.display());
+            }
+        }
+        print_value(&res, cli.json);
+        std::process::exit(if res["ok"] == true { 0 } else { 1 });
+    }
+
     if let CliCommand::Shop { action } = &cli.command {
         let cmd = match action {
             ShopAction::Status { root } => Command::ShopInboxStatus { root: root.clone() },
@@ -916,7 +1033,8 @@ fn main() {
         | CliCommand::AiSettings { .. }
         | CliCommand::Tools { .. }
         | CliCommand::Flows { .. }
-        | CliCommand::Shop { .. } => return,
+        | CliCommand::Shop { .. }
+        | CliCommand::Time { .. } => return,
     };
 
     let res = dispatch(&mut engine, core_cmd);

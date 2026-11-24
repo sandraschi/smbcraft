@@ -60,6 +60,7 @@ impl Role {
                     | Permission::ViewWiki
                     | Permission::ViewWorkflows
                     | Permission::EditWorkflows
+                    | Permission::ViewTime
             ),
             Self::Ops => matches!(
                 perm,
@@ -77,6 +78,8 @@ impl Role {
                     | Permission::EditWiki
                     | Permission::ViewWorkflows
                     | Permission::EditWorkflows
+                    | Permission::ViewTime
+                    | Permission::EditTime
             ),
             Self::Stockroom => matches!(
                 perm,
@@ -89,6 +92,8 @@ impl Role {
                     | Permission::ViewWiki
                     | Permission::ViewWorkflows
                     | Permission::EditWorkflows
+                    | Permission::ViewTime
+                    | Permission::EditTime
             ),
             Self::Viewer => matches!(
                 perm,
@@ -129,11 +134,13 @@ pub enum Permission {
     EditCatalog,
     ViewWorkflows,
     EditWorkflows,
+    ViewTime,
+    EditTime,
     AdminReset,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 26] = [
+    pub const ALL: [Permission; 28] = [
         Permission::ViewDashboard,
         Permission::ViewCockpit,
         Permission::ManageSnapshots,
@@ -159,6 +166,8 @@ impl Permission {
         Permission::EditCatalog,
         Permission::ViewWorkflows,
         Permission::EditWorkflows,
+        Permission::ViewTime,
+        Permission::EditTime,
         Permission::AdminReset,
     ];
 }

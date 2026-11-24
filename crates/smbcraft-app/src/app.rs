@@ -1125,6 +1125,38 @@ mod tests {
     }
 
     #[test]
+    fn timesheet_pages_render_for_each_role_and_logging_and_billing_work() {
+        for role in [Role::Ceo, Role::Finance, Role::Ops, Role::Stockroom] {
+            let mut app = SmbCraftApp::new_headless();
+            app.ctx.engine.set_role(role);
+            for sub in 0..2 {
+                app.goto(Page::Timesheet, sub);
+                render_page_once(&mut app);
+            }
+        }
+        let mut app = SmbCraftApp::new_headless();
+        let before = app.ctx.engine.ws.time_entries.len();
+        app.crafts.time.member = "mem_steve".into();
+        app.crafts.time.duration = "1:30".into();
+        app.crafts.time.contract = "ctr_001".into();
+        app.goto(Page::Timesheet, 0);
+        render_page_once(&mut app);
+        let r = app.ctx.run_cmd(Command::BillTime {
+            client_id: "cli_tuw".into(),
+            until: None,
+        });
+        assert_eq!(r["ok"], true, "{r}");
+        assert_eq!(app.ctx.engine.ws.time_entries.len(), before);
+        assert!(app
+            .ctx
+            .engine
+            .ws
+            .time_entries
+            .iter()
+            .any(|e| !e.invoice_id.is_empty()));
+    }
+
+    #[test]
     fn headless_egui_kittest_light_mode_dashboard() {
         let mut app = SmbCraftApp::new_headless();
         app.ctx.set_skin(Skin::Daylight);

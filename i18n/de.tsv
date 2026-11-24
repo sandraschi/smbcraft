@@ -304,3 +304,30 @@
 	Nothing was waiting.	Nichts hat gewartet.
 	History	Verlauf
 	No events imported yet.	Noch keine Ereignisse importiert.
+	Log time	Zeit erfassen
+	Budgets & billing	Budgets & Abrechnung
+	No contract (internal)	Kein Vertrag (intern)
+	Time on a contract is billable to its client.	Zeit auf einem Vertrag ist dem Kunden verrechenbar.
+	Who	Wer
+	Day	Tag
+	Time	Zeit
+	Type the time as 1:30, 1.5 or 90m	Zeit als 1:30, 1,5 oder 90m eingeben
+	Contract	Vertrag
+	Note	Notiz
+	Billable	Verrechenbar
+	Last 7 days	Letzte 7 Tage
+	Hours per person	Stunden pro Person
+	Entries	Einträge
+	Newest first. Billed time is locked to its invoice.	Neueste zuerst. Verrechnete Zeit ist an ihre Rechnung gebunden.
+	Show	Anzeigen
+	Everyone	Alle
+	No time logged yet.	Noch keine Zeit erfasst.
+	Contract budgets	Vertragsbudgets
+	Value of the time logged against the contract value.	Wert der erfassten Zeit im Vergleich zum Vertragswert.
+	No time on contracts yet.	Noch keine Zeit auf Verträgen.
+	Unbilled time	Nicht verrechnete Zeit
+	Billable time not on an invoice yet, per client.	Verrechenbare Zeit ohne Rechnung, pro Kunde.
+	Everything billable is billed.	Alles Verrechenbare ist verrechnet.
+	Bill now	Jetzt verrechnen
+	Billing needs a role that edits invoices.	Zum Verrechnen braucht es eine Rolle, die Rechnungen bearbeitet.
+	Used at least (%)	Mindestens verbraucht (%)

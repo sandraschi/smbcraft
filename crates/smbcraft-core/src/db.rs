@@ -123,6 +123,18 @@ fn ensure_schema(conn: &Connection) -> Result<(), SmbError> {
             open_risks INTEGER NOT NULL,
             briefing TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS time_entries (
+            id TEXT PRIMARY KEY,
+            member_id TEXT NOT NULL,
+            date TEXT NOT NULL,
+            minutes INTEGER NOT NULL,
+            contract_id TEXT NOT NULL DEFAULT '',
+            client_id TEXT NOT NULL DEFAULT '',
+            project TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            billable INTEGER NOT NULL DEFAULT 0,
+            invoice_id TEXT NOT NULL DEFAULT ''
+        );
         CREATE TABLE IF NOT EXISTS shop_imports (
             id TEXT PRIMARY KEY,
             json TEXT NOT NULL
@@ -222,6 +234,7 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
     tx.execute("DELETE FROM snapshots", [])?;
     tx.execute("DELETE FROM workflows", [])?;
     tx.execute("DELETE FROM shop_imports", [])?;
+    tx.execute("DELETE FROM time_entries", [])?;
     tx.execute("DELETE FROM workflow_runs", [])?;
 
     tx.execute(
@@ -415,6 +428,25 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
         }
     }
 
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO time_entries (id, member_id, date, minutes, contract_id, client_id, project, note, billable, invoice_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        )?;
+        for t in &ws.time_entries {
+            s.execute(params![
+                t.id,
+                t.member_id,
+                t.date,
+                t.minutes,
+                t.contract_id,
+                t.client_id,
+                t.project,
+                t.note,
+                i64::from(t.billable),
+                t.invoice_id,
+            ])?;
+        }
+    }
     {
         let mut s = tx.prepare("INSERT INTO shop_imports (id, json) VALUES (?1, ?2)")?;
         for r in &ws.shop_imports {
@@ -703,6 +735,31 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         }
     }
 
+    let mut time_entries = Vec::new();
+    {
+        let mut s = conn.prepare(
+            "SELECT id, member_id, date, minutes, contract_id, client_id, project, note, billable, invoice_id FROM time_entries ORDER BY rowid",
+        )?;
+        let rows = s.query_map([], |r| {
+            let billable: i64 = r.get(8)?;
+            Ok(crate::model::TimeEntry {
+                id: r.get(0)?,
+                member_id: r.get(1)?,
+                date: r.get(2)?,
+                minutes: r.get(3)?,
+                contract_id: r.get(4)?,
+                client_id: r.get(5)?,
+                project: r.get(6)?,
+                note: r.get(7)?,
+                billable: billable != 0,
+                invoice_id: r.get(9)?,
+            })
+        })?;
+        for r in rows {
+            time_entries.push(r?);
+        }
+    }
+
     let mut shop_imports = Vec::new();
     {
         let mut s = conn.prepare("SELECT json FROM shop_imports ORDER BY rowid")?;
@@ -730,5 +787,6 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         workflows,
         workflow_runs,
         shop_imports,
+        time_entries,
     }))
 }

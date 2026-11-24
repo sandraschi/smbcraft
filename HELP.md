@@ -49,6 +49,23 @@ Launch with `.\start.ps1` (or `start.bat`), or from `mcp-central-docs\starts\smb
 - **MCP Stdio Server (36 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
 - **Shortcuts**: `Ctrl + K` Command Palette, `F1` Help, `Ctrl + Mouse Wheel` zoom.
 
+## Timesheets
+
+**TimeCraft > Log time** records time per team member: a day (today by default, never in the future), a duration (`1:30`, `1.5`, `90m` or `2h`), and optionally a contract, a project and a note. Time on a contract belongs to that contract's client and is billable unless you untick it; internal time is not.
+
+- **Who sees what:** CEO, Operations and Stockroom log and delete time; Finance reads it and bills it. Hours are visible to every role with timesheet access; money (time valued at the member's hourly rate) only to roles that see the team or invoices.
+- **Billing:** **TimeCraft > Budgets & billing > Bill now** (or `smbcraft-mcp time bill --client cli_tuw`, or `smb_bill_time`) turns a client's billable, unbilled time up to a date into one Draft invoice at the members' rates. Those entries then point at the invoice and cannot be deleted.
+- **Contract budgets:** per contract, the value of the time logged against the contract value ("used %"), green below 80%, amber from 80%, red from 100%.
+- **Workflows:** the `bill_unbilled_time` template (bookkeeper, every 30 days) drafts one invoice per client after approval; `contract_budget_watch` (task supervisor, weekly) creates a task for every contract at 80% or more. Query steps can load `unbilled_time` and `contract_budget`.
+- **Export:** `smbcraft-mcp export-csv time`.
+
+```powershell
+.\start.ps1 -Cli time log --member mem_steve --time 1:30 --contract ctr_001 --note "Sensor wiring"
+.\start.ps1 -Cli time list --member mem_steve --from 2026-11-01
+.\start.ps1 -Cli time summary
+.\start.ps1 -Cli time bill --client cli_storytold
+```
+
 ## Workflows
 
 A workflow is a stored automation under **FlowCraft > Workflows**: a trigger, the role it runs as, and a list of steps built from the same tools as the MCP server. Anything that changes data waits for a person to approve it.
@@ -157,7 +174,7 @@ ShopCraft writes events to the craft-biz file bus (`CRAFT_BIZ_BUS`, else `%LOCAL
 
 ## MCP Server
 
-`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 53 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
+`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 58 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
 
 ### Connect a client
 
@@ -264,6 +281,16 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_list_wiki_pages` | List all internal wiki SOP pages in SMBCraft. | none | all roles |
 | `smb_add_wiki_page` (writes) | Add an internal SOP or wiki playbook page. | `title` string, `category`? string, `body` string | ceo, ops |
 
+### Timesheets
+
+| Tool | What it does | Arguments | Roles |
+|---|---|---|---|
+| `smb_log_time` (writes) | Log time for a team member, optionally on a contract (its client is taken from it) or for a client. Time with a client is billable unless billable is false. | `member_id` string, `minutes` integer, `date`? string, `contract_id`? string, `client_id`? string, `project`? string, `note`? string, `billable`? boolean | ceo, ops, stockroom |
+| `smb_list_time` | Time entries, newest first, with hours and (for roles that see team or invoices) their value at the member's rate. | `member_id`? string, `from`? string, `to`? string, `unbilled_only`? boolean | ceo, finance, ops, stockroom |
+| `smb_delete_time_entry` (writes) | Delete a time entry that is not billed yet. | `id` string | ceo, ops, stockroom |
+| `smb_time_summary` | Hours per member (billable share), time value against contract value per contract (used %), and unbilled time per client. | `from`? string, `to`? string | ceo, finance, ops, stockroom, money figures only for roles that see the team or invoices |
+| `smb_bill_time` (writes) | Turn a client's unbilled billable time (up to a date) into one Draft invoice at the members' rates; the entries are then locked to that invoice. | `client_id` string, `until`? string | ceo, finance, and timesheet access |
+
 ### Workflows
 
 | Tool | What it does | Arguments | Roles |
@@ -271,7 +298,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_list_workflows` | List workflows with their trigger, run-as role, whether the caller may run them, whether they are due, and the last run. | none | all roles |
 | `smb_get_workflow` | Get one workflow with its steps in JSON and in words. | `id` string | all roles |
 | `smb_workflow_templates` | List the ready-made workflows: payment reminders, month-end close, weekly briefing, runway alarm, low-stock reorder, SOP to tasks, stand-up digest, contract renewals, onboarding tasks. | none | all roles |
-| `smb_add_workflow_from_template` (writes) | Add a workflow from a template; edit it afterwards with smb_save_workflow. | `template` string (payment_reminders/month_end_close/weekly_briefing/runway_alarm/low_stock_reorder/sop_to_tasks/standup_digest/contract_renewals/onboarding_tasks) | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
+| `smb_add_workflow_from_template` (writes) | Add a workflow from a template; edit it afterwards with smb_save_workflow. | `template` string (payment_reminders/month_end_close/weekly_briefing/runway_alarm/low_stock_reorder/sop_to_tasks/standup_digest/contract_renewals/onboarding_tasks/bill_unbilled_time/contract_budget_watch) | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
 | `smb_save_workflow` (writes) | Create or replace a workflow. An empty or unknown id creates one; a known id replaces it. Writing tool steps must follow an approval step. | `workflow` object | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
 | `smb_delete_workflow` (writes) | Delete a workflow. Its past runs stay in the run history. | `id` string | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
 | `smb_set_workflow_enabled` (writes) | Turn a workflow's trigger on or off (manual runs still work). | `id` string, `enabled` boolean | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
@@ -295,7 +322,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
 | `smb_search` | Search across clients, invoices, expenses, contracts, and tasks. | `query` string | all roles |
-| `smb_export_csv` | Export one entity as RFC 4180 CSV (the role needs view access to that entity). | `entity` string (clients/invoices/expenses/contracts/tasks/accounts/assets/members/wiki/products) | all roles |
+| `smb_export_csv` | Export one entity as RFC 4180 CSV (the role needs view access to that entity). | `entity` string (clients/invoices/expenses/contracts/tasks/accounts/assets/members/wiki/products/time) | all roles |
 
 `?` marks an optional argument. Amounts are integer euro cents.
 <!-- mcp-tools:end -->

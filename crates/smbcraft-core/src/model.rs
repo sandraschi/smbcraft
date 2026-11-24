@@ -250,6 +250,29 @@ pub struct LedgerSummary {
     pub product_count: usize,
 }
 
+/// Time a team member spent, optionally on a contract or for a client.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimeEntry {
+    pub id: String,
+    pub member_id: String,
+    /// YYYY-MM-DD
+    pub date: String,
+    pub minutes: i64,
+    #[serde(default)]
+    pub contract_id: String,
+    #[serde(default)]
+    pub client_id: String,
+    #[serde(default)]
+    pub project: String,
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub billable: bool,
+    /// Invoice this time was billed on; empty while unbilled.
+    #[serde(default)]
+    pub invoice_id: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SmbWorkspace {
     pub title: String,
@@ -277,6 +300,8 @@ pub struct SmbWorkspace {
     /// Events imported from ShopCraft (newest last).
     #[serde(default)]
     pub shop_imports: Vec<crate::shopbus::ImportRecord>,
+    #[serde(default)]
+    pub time_entries: Vec<TimeEntry>,
 }
 
 pub fn format_eur(cents: i64) -> String {
@@ -526,5 +551,26 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
         workflows: crate::workflows::demo_workflows(),
         workflow_runs: Vec::new(),
         shop_imports: Vec::new(),
+        time_entries: [
+            ("tim_001", "mem_sandra", "2026-11-17", 240, "ctr_001", "cli_tuw", "ROS 2 bridge debugging", true),
+            ("tim_002", "mem_steve", "2026-11-18", 180, "ctr_002", "cli_storytold", "Beta evaluation", true),
+            ("tim_003", "mem_sandra", "2026-11-19", 90, "", "", "VAT preparation", false),
+            ("tim_004", "mem_sandra", "2026-11-20", 300, "ctr_002", "cli_storytold", "UI audit fixes", true),
+            ("tim_005", "mem_steve", "2026-11-21", 120, "ctr_001", "cli_tuw", "Hardware sourcing", true),
+        ]
+        .into_iter()
+        .map(|(id, member, date, minutes, contract, client, note, billable)| TimeEntry {
+            id: id.into(),
+            member_id: member.into(),
+            date: date.into(),
+            minutes,
+            contract_id: contract.into(),
+            client_id: client.into(),
+            project: if contract.is_empty() { "Admin".into() } else { String::new() },
+            note: note.into(),
+            billable,
+            invoice_id: String::new(),
+        })
+        .collect(),
     }
 }

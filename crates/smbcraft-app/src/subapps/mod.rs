@@ -13,6 +13,7 @@ mod money;
 mod spend;
 mod task;
 mod team;
+mod time;
 mod wiki;
 
 #[cfg(test)]
@@ -62,6 +63,7 @@ pub struct Crafts {
     pub gain: gain::GainCraft,
     pub assets: assets::AssetCraft,
     pub task: task::TaskCraft,
+    pub time: time::TimeCraft,
     pub wiki: wiki::WikiCraft,
     pub flows: flows::FlowCraft,
     pub assistant: assistant::AssistantCraft,
@@ -69,7 +71,7 @@ pub struct Crafts {
 
 impl Crafts {
     /// Sidebar order.
-    pub fn list(&self) -> [&dyn SubApp; 11] {
+    pub fn list(&self) -> [&dyn SubApp; 12] {
         [
             &self.helm,
             &self.bill,
@@ -79,6 +81,7 @@ impl Crafts {
             &self.gain,
             &self.assets,
             &self.task,
+            &self.time,
             &self.wiki,
             &self.flows,
             &self.assistant,
@@ -96,6 +99,7 @@ impl Crafts {
             Page::Clients | Page::Contracts => &mut self.gain,
             Page::Assets | Page::Catalog => &mut self.assets,
             Page::Tasks => &mut self.task,
+            Page::Timesheet => &mut self.time,
             Page::Wiki => &mut self.wiki,
             Page::Workflows => &mut self.flows,
             Page::Chat | Page::Help => &mut self.assistant,

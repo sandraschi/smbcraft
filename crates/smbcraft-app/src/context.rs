@@ -25,6 +25,7 @@ pub enum Page {
     Team,
     Wiki,
     Catalog,
+    Timesheet,
     Workflows,
     Chat,
     Help,
@@ -32,7 +33,7 @@ pub enum Page {
 
 #[cfg(test)]
 impl Page {
-    pub const ALL: [Page; 15] = [
+    pub const ALL: [Page; 16] = [
         Page::Dashboard,
         Page::Cockpit,
         Page::Invoices,
@@ -45,6 +46,7 @@ impl Page {
         Page::Team,
         Page::Wiki,
         Page::Catalog,
+        Page::Timesheet,
         Page::Workflows,
         Page::Chat,
         Page::Help,
@@ -167,6 +169,7 @@ impl SmbContext {
             Page::Wiki => r.has(Permission::ViewWiki),
             Page::Catalog => r.has(Permission::ViewCatalog),
             Page::Workflows => r.has(Permission::ViewWorkflows),
+            Page::Timesheet => r.has(Permission::ViewTime),
             Page::Chat | Page::Help => true,
         }
     }

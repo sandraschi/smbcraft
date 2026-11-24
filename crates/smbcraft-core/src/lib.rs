@@ -12,6 +12,7 @@ pub mod error;
 pub mod insights;
 pub mod model;
 pub mod shopbus;
+pub mod timesheet;
 pub mod tools;
 pub mod workflows;
 
@@ -258,6 +259,50 @@ pub enum Command {
         event: String,
         #[serde(default)]
         payload: Value,
+    },
+    /// Log time for a team member (minutes), optionally on a contract or client.
+    LogTime {
+        id: Option<String>,
+        member_id: String,
+        #[serde(default)]
+        date: Option<String>,
+        minutes: i64,
+        #[serde(default)]
+        contract_id: Option<String>,
+        #[serde(default)]
+        client_id: Option<String>,
+        #[serde(default)]
+        project: Option<String>,
+        #[serde(default)]
+        note: Option<String>,
+        #[serde(default)]
+        billable: Option<bool>,
+    },
+    DeleteTimeEntry {
+        id: String,
+    },
+    ListTimeEntries {
+        #[serde(default)]
+        member_id: Option<String>,
+        #[serde(default)]
+        from: Option<String>,
+        #[serde(default)]
+        to: Option<String>,
+        #[serde(default)]
+        unbilled_only: bool,
+    },
+    /// Hours per member, contract budgets and unbilled time per client.
+    TimeSummary {
+        #[serde(default)]
+        from: Option<String>,
+        #[serde(default)]
+        to: Option<String>,
+    },
+    /// Turn a client's unbilled billable time into one Draft invoice.
+    BillTime {
+        client_id: String,
+        #[serde(default)]
+        until: Option<String>,
     },
     /// Waiting ShopCraft events per inbox and the import history.
     ShopInboxStatus {
@@ -538,9 +583,15 @@ impl SmbEngine {
                 "members" => Some(Permission::ViewTeam),
                 "wiki" => Some(Permission::ViewWiki),
                 "products" => Some(Permission::ViewCatalog),
+                "time" => Some(Permission::ViewTime),
                 _ => None,
             },
             Command::RecordReminder { .. } => Some(Permission::EditInvoices),
+            Command::LogTime { .. } | Command::DeleteTimeEntry { .. } => Some(Permission::EditTime),
+            Command::ListTimeEntries { .. } | Command::TimeSummary { .. } => {
+                Some(Permission::ViewTime)
+            }
+            Command::BillTime { .. } => Some(Permission::EditInvoices),
             Command::ListWorkflows
             | Command::GetWorkflow { .. }
             | Command::WorkflowTemplates
@@ -1336,6 +1387,11 @@ impl SmbEngine {
             | Command::GetRun { .. }
             | Command::RunDueWorkflows
             | Command::WorkflowEvent { .. }) => self.workflow_command(cmd),
+            cmd @ (Command::LogTime { .. }
+            | Command::DeleteTimeEntry { .. }
+            | Command::ListTimeEntries { .. }
+            | Command::TimeSummary { .. }
+            | Command::BillTime { .. }) => self.time_command(cmd),
             Command::ShopInboxStatus { root } => {
                 let root = root
                     .map(std::path::PathBuf::from)
@@ -1524,9 +1580,27 @@ pub fn export_csv(ws: &SmbWorkspace, entity: &str) -> Result<String, SmbError> {
                 ));
             }
         }
+        "time" => {
+            out.push_str("id,member_id,date,minutes,contract_id,client_id,project,note,billable,invoice_id\n");
+            for t in &ws.time_entries {
+                out.push_str(&format!(
+                    "{},{},{},{},{},{},{},{},{},{}\n",
+                    csv_cell(&t.id),
+                    csv_cell(&t.member_id),
+                    csv_cell(&t.date),
+                    t.minutes,
+                    csv_cell(&t.contract_id),
+                    csv_cell(&t.client_id),
+                    csv_cell(&t.project),
+                    csv_cell(&t.note),
+                    t.billable,
+                    csv_cell(&t.invoice_id)
+                ));
+            }
+        }
         other => {
             return Err(SmbError::Validation(format!(
-                "Unsupported CSV entity '{other}' (expected clients, invoices, expenses, contracts, or tasks)"
+                "Unsupported CSV entity '{other}' (expected clients, invoices, expenses, contracts, tasks, accounts, assets, members, wiki, products or time)"
             )));
         }
     }

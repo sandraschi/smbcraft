@@ -59,15 +59,17 @@ pub enum Group {
     Data,
     Workflows,
     Shop,
+    Time,
 }
 
 impl Group {
-    pub const ALL: [Group; 8] = [
+    pub const ALL: [Group; 9] = [
         Group::Overview,
         Group::Sales,
         Group::Money,
         Group::Operations,
         Group::People,
+        Group::Time,
         Group::Workflows,
         Group::Shop,
         Group::Data,
@@ -83,6 +85,7 @@ impl Group {
             Group::Data => "Search & export",
             Group::Workflows => "Workflows",
             Group::Shop => "ShopCraft link",
+            Group::Time => "Timesheets",
         }
     }
 }
@@ -197,6 +200,12 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "smb_add_member", group: Group::People, description: "Add a team member or contractor.", args: &[arg("name", Str, true, "Full name."), arg("role", Str, false, "Job title."), arg("hourly_rate_cents", Int, true, "Hourly rate in euro cents.")], permission: Some(P::EditTeam), extra: None, writes: true, example: r#"{"name": "Klara", "role": "Stockroom Lead", "hourly_rate_cents": 4200}"# },
     Tool { name: "smb_list_wiki_pages", group: Group::People, description: "List all internal wiki SOP pages in SMBCraft.", args: &[], permission: Some(P::ViewWiki), extra: None, writes: false, example: "{}" },
     Tool { name: "smb_add_wiki_page", group: Group::People, description: "Add an internal SOP or wiki playbook page.", args: &[arg("title", Str, true, "Page title."), arg("category", Str, false, "Category, e.g. SOP (default General)."), arg("body", Str, true, "Page text; one step per line works well.")], permission: Some(P::EditWiki), extra: None, writes: true, example: r#"{"title": "Month-end close", "category": "SOP", "body": "Reconcile accounts\nSend open invoices"}"# },
+    // Timesheets
+    Tool { name: "smb_log_time", group: Group::Time, description: "Log time for a team member, optionally on a contract (its client is taken from it) or for a client. Time with a client is billable unless billable is false.", args: &[arg("member_id", Str, true, "Member id from smb_list_members."), arg("minutes", Int, true, "Minutes worked (1-1440)."), arg("date", Str, false, "YYYY-MM-DD, not in the future (default today)."), arg("contract_id", Str, false, "Contract the time belongs to."), arg("client_id", Str, false, "Client, when there is no contract."), arg("project", Str, false, "Project or area."), arg("note", Str, false, "What was done."), arg("billable", Bool, false, "Override the default (billable when a client is known).")], permission: Some(P::EditTime), extra: None, writes: true, example: r#"{"member_id": "mem_steve", "minutes": 90, "contract_id": "ctr_001", "note": "Sensor wiring"}"# },
+    Tool { name: "smb_list_time", group: Group::Time, description: "Time entries, newest first, with hours and (for roles that see team or invoices) their value at the member's rate.", args: &[arg("member_id", Str, false, "Only this member."), arg("from", Str, false, "From YYYY-MM-DD."), arg("to", Str, false, "To YYYY-MM-DD."), arg("unbilled_only", Bool, false, "Only billable time not yet invoiced.")], permission: Some(P::ViewTime), extra: None, writes: false, example: r#"{"member_id": "mem_sandra"}"# },
+    Tool { name: "smb_delete_time_entry", group: Group::Time, description: "Delete a time entry that is not billed yet.", args: &[ID], permission: Some(P::EditTime), extra: None, writes: true, example: r#"{"id": "tim_003"}"# },
+    Tool { name: "smb_time_summary", group: Group::Time, description: "Hours per member (billable share), time value against contract value per contract (used %), and unbilled time per client.", args: &[arg("from", Str, false, "Member hours from YYYY-MM-DD."), arg("to", Str, false, "Member hours to YYYY-MM-DD.")], permission: Some(P::ViewTime), extra: Some("money figures only for roles that see the team or invoices"), writes: false, example: "{}" },
+    Tool { name: "smb_bill_time", group: Group::Time, description: "Turn a client's unbilled billable time (up to a date) into one Draft invoice at the members' rates; the entries are then locked to that invoice.", args: &[arg("client_id", Str, true, "Client id."), arg("until", Str, false, "Include time up to YYYY-MM-DD (default today).")], permission: Some(P::EditInvoices), extra: Some("and timesheet access"), writes: true, example: r#"{"client_id": "cli_storytold"}"# },
     // Workflows
     Tool { name: "smb_list_workflows", group: Group::Workflows, description: "List workflows with their trigger, run-as role, whether the caller may run them, whether they are due, and the last run.", args: &[], permission: Some(P::ViewWorkflows), extra: None, writes: false, example: "{}" },
     Tool { name: "smb_get_workflow", group: Group::Workflows, description: "Get one workflow with its steps in JSON and in words.", args: &[ID], permission: Some(P::ViewWorkflows), extra: None, writes: false, example: r#"{"id": "wf_reminders"}"# },
@@ -217,7 +226,7 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "smb_import_shop_events", group: Group::Shop, description: "Import waiting ShopCraft events: paid orders into one paid sales invoice per shop and day, wholesale invoices as Sent invoices, sold stock by SKU, refunds as tasks. Unhandled events are rejected with a reason. Applied events start workflows listening for their kind (and stock.low).", args: &[arg("root", Str, false, "Bus folder (default as smb_shop_inbox)."), arg("dry_run", Bool, false, "Report what would happen and move nothing (default false).")], permission: None, extra: Some("imports billcraft events only with invoice editing and stockcraft events only with catalog editing; the rest stay waiting"), writes: true, example: r#"{"dry_run": true}"# },
     // Search & export
     Tool { name: "smb_search", group: Group::Data, description: "Search across clients, invoices, expenses, contracts, and tasks.", args: &[arg("query", Str, true, "Text to look for (case-insensitive).")], permission: None, extra: None, writes: false, example: r#"{"query": "wien"}"# },
-    Tool { name: "smb_export_csv", group: Group::Data, description: "Export one entity as RFC 4180 CSV (the role needs view access to that entity).", args: &[Arg { name: "entity", kind: Str, required: true, help: "Which records to export.", choices: &["clients", "invoices", "expenses", "contracts", "tasks", "accounts", "assets", "members", "wiki", "products"], range: None }], permission: None, extra: None, writes: false, example: r#"{"entity": "invoices"}"# },
+    Tool { name: "smb_export_csv", group: Group::Data, description: "Export one entity as RFC 4180 CSV (the role needs view access to that entity).", args: &[Arg { name: "entity", kind: Str, required: true, help: "Which records to export.", choices: &["clients", "invoices", "expenses", "contracts", "tasks", "accounts", "assets", "members", "wiki", "products", "time"], range: None }], permission: None, extra: None, writes: false, example: r#"{"entity": "invoices"}"# },
 ];
 
 fn s(args: &Value, k: &str) -> String {
@@ -378,6 +387,32 @@ pub fn command_for(name: &str, args: &Value) -> Result<Command, String> {
         },
         "smb_get_run" => Command::GetRun { id: s(args, "id") },
         "smb_run_due_workflows" => Command::RunDueWorkflows,
+        "smb_log_time" => Command::LogTime {
+            id: None,
+            member_id: s(args, "member_id"),
+            date: opt(args, "date"),
+            minutes: int(args, "minutes"),
+            contract_id: opt(args, "contract_id"),
+            client_id: opt(args, "client_id"),
+            project: opt(args, "project"),
+            note: opt(args, "note"),
+            billable: args["billable"].as_bool(),
+        },
+        "smb_list_time" => Command::ListTimeEntries {
+            member_id: opt(args, "member_id"),
+            from: opt(args, "from"),
+            to: opt(args, "to"),
+            unbilled_only: args["unbilled_only"].as_bool().unwrap_or(false),
+        },
+        "smb_delete_time_entry" => Command::DeleteTimeEntry { id: s(args, "id") },
+        "smb_time_summary" => Command::TimeSummary {
+            from: opt(args, "from"),
+            to: opt(args, "to"),
+        },
+        "smb_bill_time" => Command::BillTime {
+            client_id: s(args, "client_id"),
+            until: opt(args, "until"),
+        },
         "smb_shop_inbox" => Command::ShopInboxStatus {
             root: opt(args, "root"),
         },
@@ -553,6 +588,6 @@ mod tests {
             .unwrap_or_default();
         assert!(csv["properties"]["entity"]["enum"]
             .as_array()
-            .is_some_and(|e| e.len() == 10));
+            .is_some_and(|e| e.len() == 11));
     }
 }

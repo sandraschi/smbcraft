@@ -159,6 +159,12 @@ pub enum Source {
     },
     /// Unfinished onboarding steps of active team members.
     OpenOnboarding,
+    /// Billable, uninvoiced time per client.
+    UnbilledTime,
+    /// Contracts whose logged time is worth at least this share of their value.
+    ContractBudget {
+        at_least_pct: i64,
+    },
 }
 
 impl Source {
@@ -171,6 +177,8 @@ impl Source {
             Source::OpenTasks { .. } => "Open tasks",
             Source::WikiLines { .. } => "Wiki page lines",
             Source::OpenOnboarding => "Open onboarding steps",
+            Source::UnbilledTime => "Unbilled time per client",
+            Source::ContractBudget { .. } => "Contracts over budget share",
         }
     }
 
@@ -187,6 +195,8 @@ impl Source {
             Source::OpenTasks { .. } => &[Permission::ViewTasks],
             Source::WikiLines { .. } => &[Permission::ViewWiki],
             Source::OpenOnboarding => &[Permission::ViewTeam],
+            Source::UnbilledTime => &[Permission::ViewTime, Permission::ViewClients],
+            Source::ContractBudget { .. } => &[Permission::ViewTime, Permission::ViewContracts],
         }
     }
 }
@@ -878,6 +888,12 @@ impl SmbEngine {
                     })
                 })
                 .collect(),
+            Source::UnbilledTime => self.unbilled_time(Some(today)),
+            Source::ContractBudget { at_least_pct } => self
+                .contract_budgets()
+                .into_iter()
+                .filter(|c| c["used_pct"].as_f64().unwrap_or(0.0) >= *at_least_pct as f64)
+                .collect(),
         };
         extra.insert("count".into(), json!(items.len()));
         extra.insert("items".into(), Value::Array(items));
@@ -1556,6 +1572,30 @@ pub fn templates() -> Vec<(&'static str, &'static str, Workflow)> {
                 tool_each("smb_add_task", "onboarding", json!({ "title": "Onboarding {{item.member_name}}: {{item.step}}", "project": "HR", "priority": "medium" })),
             ],
         )),
+        ("bill_unbilled_time", "Bookkeeper", wf(
+            "Bill unbilled time",
+            "One Draft invoice per client from billable time not yet invoiced, at the members' rates, once you approve.",
+            Role::Finance,
+            Trigger::Schedule { every_days: 30 },
+            vec![
+                query(Source::UnbilledTime, "clients"),
+                more_than_zero("clients"),
+                approval("Create {{clients.count}} draft invoice(s) from unbilled time?"),
+                tool_each("smb_bill_time", "clients", json!({ "client_id": "{{item.client_id}}" })),
+            ],
+        )),
+        ("contract_budget_watch", "Task supervisor", wf(
+            "Contract budget watch",
+            "A task for every contract whose logged time is worth 80% or more of its value.",
+            Role::Ops,
+            Trigger::Schedule { every_days: 7 },
+            vec![
+                query(Source::ContractBudget { at_least_pct: 80 }, "over"),
+                more_than_zero("over"),
+                approval("Create {{over.count}} budget task(s)?"),
+                tool_each("smb_add_task", "over", json!({ "title": "{{item.title}} ({{item.client_name}}) at {{item.used_pct}}% of its value, {{item.hours}} h logged", "project": "Contracts", "priority": "high" })),
+            ],
+        )),
     ]
 }
 
@@ -1576,6 +1616,8 @@ pub const TEMPLATE_KEYS: &[&str] = &[
     "standup_digest",
     "contract_renewals",
     "onboarding_tasks",
+    "bill_unbilled_time",
+    "contract_budget_watch",
 ];
 
 /// The workflows the demo workspace starts with.

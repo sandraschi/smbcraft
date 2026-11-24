@@ -207,6 +207,8 @@ fn source_default(kind: usize) -> Source {
             page_id: String::new(),
         },
         6 => Source::OpenOnboarding,
+        7 => Source::UnbilledTime,
+        8 => Source::ContractBudget { at_least_pct: 80 },
         _ => Source::OverdueInvoices {
             min_days: 1,
             rest_days: 7,
@@ -223,6 +225,8 @@ fn source_kind(s: &Source) -> usize {
         Source::OpenTasks { .. } => 4,
         Source::WikiLines { .. } => 5,
         Source::OpenOnboarding => 6,
+        Source::UnbilledTime => 7,
+        Source::ContractBudget { .. } => 8,
     }
 }
 
@@ -1149,7 +1153,7 @@ fn edit_step(
     match step {
         Step::Query { source, into } => {
             let mut kind = source_kind(source);
-            let kinds: Vec<(usize, String)> = (0..7)
+            let kinds: Vec<(usize, String)> = (0..9)
                 .map(|k| (k, source_default(k).label().to_string()))
                 .collect();
             if pick(ui, ("src", i), ctx.t("Load"), &mut kind, &kinds) {
@@ -1184,7 +1188,10 @@ fn edit_step(
                     let pages: Vec<(String, String)> = wiki.to_vec();
                     pick(ui, ("wiki", i), ctx.t("Page"), page_id, &pages);
                 }
-                Source::DraftInvoices | Source::OpenOnboarding => {}
+                Source::ContractBudget { at_least_pct } => {
+                    int_field(ui, ctx.t("Used at least (%)"), at_least_pct, 1..=500);
+                }
+                Source::DraftInvoices | Source::OpenOnboarding | Source::UnbilledTime => {}
             }
             text_field(ui, ctx.t("Into"), into, "list name");
         }
