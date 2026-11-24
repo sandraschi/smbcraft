@@ -1,25 +1,69 @@
-//! WikiCraft + FormCraft: SOPs, checklists and intake templates.
+//! Embedded full WikiCraft Studio (`wikicraft-app` + `wikicraft-core` + `wikicraft-store`).
+//!
+//! No miniature CRUD stub: this mounts the real, standalone WikiCraft application
+//! (SQLite WAL + FTS5 full-text search, Markdown reader/editor, `[[wiki-links]]`
+//! & backlinks, ADR Matrix, GitHub Wiki sync, and Static Site Export) directly
+//! inside the SMBCraft shell.
 
 use super::{sp, SubApp, SubPage};
 use crate::context::{AppLocale, Page, SmbContext};
-use crate::ui::widgets;
-use eframe::egui::{self, RichText, Ui};
-use smbcraft_core::Command;
+use eframe::egui::{RichText, Ui};
+use std::path::PathBuf;
+use wikicraft_app::{WikiCraftApp, WikiView};
 
-const PAGES: &[SubPage] = &[sp(Page::Wiki, 0, "SOPs & Checklists")];
+const PAGES: &[SubPage] = &[
+    sp(Page::Wiki, 0, "Knowledge Base"),
+    sp(Page::Wiki, 1, "Search (FTS5)"),
+    sp(Page::Wiki, 2, "ADR Matrix"),
+    sp(Page::Wiki, 3, "Wiki Graph"),
+];
 
+#[derive(Default)]
 pub struct WikiCraft {
-    pub title: String,
-    pub category: String,
-    pub body: String,
+    inner: Option<WikiCraftApp>,
+    init_error: Option<String>,
+    last_sub: Option<usize>,
 }
 
-impl Default for WikiCraft {
-    fn default() -> Self {
-        Self {
-            title: String::new(),
-            category: "SOP".into(),
-            body: String::new(),
+impl WikiCraft {
+    fn resolve_db_path(ctx: &SmbContext) -> PathBuf {
+        match &ctx.db_path {
+            None => std::env::temp_dir()
+                .join(format!("smbcraft_wiki_test_{}.db", uuid::Uuid::new_v4())),
+            Some(smb_db) => {
+                let default_smb_dir = std::env::var("LOCALAPPDATA")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| PathBuf::from("."))
+                    .join("smbcraft");
+                if smb_db.parent() == Some(default_smb_dir.as_path()) {
+                    wikicraft_app::default_db()
+                } else {
+                    smb_db
+                        .parent()
+                        .map(|p| p.join("wikicraft.db"))
+                        .unwrap_or_else(wikicraft_app::default_db)
+                }
+            }
+        }
+    }
+
+    fn ensure_open(&mut self, ctx: &SmbContext) {
+        if self.inner.is_some() || self.init_error.is_some() {
+            return;
+        }
+        let db_path = Self::resolve_db_path(ctx);
+        match WikiCraftApp::open(db_path) {
+            Ok(app) => self.inner = Some(app),
+            Err(err) => self.init_error = Some(err),
+        }
+    }
+
+    fn sub_to_view(sub: usize) -> WikiView {
+        match sub {
+            1 => WikiView::Search,
+            2 => WikiView::Adrs,
+            3 => WikiView::Graph,
+            _ => WikiView::Pages,
         }
     }
 }
@@ -28,82 +72,31 @@ impl SubApp for WikiCraft {
     fn id(&self) -> &'static str {
         "wikicraft"
     }
+
     fn monogram(&self) -> &'static str {
         "Wi"
     }
+
     fn title(&self, _locale: AppLocale) -> &'static str {
         "WikiCraft"
     }
+
     fn subpages(&self) -> &'static [SubPage] {
         PAGES
     }
-    fn render(&mut self, ui: &mut Ui, _page: Page, _sub: usize, ctx: &mut SmbContext) {
-        let pal = ctx.pal;
-        widgets::panel(ui, &pal, ctx.t("New SOP"), None, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.title).hint_text(ctx.t("SOP title")));
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.category)
-                        .desired_width(120.0)
-                        .hint_text(ctx.t("Category")),
-                );
-            });
-            ui.add(
-                egui::TextEdit::multiline(&mut self.body)
-                    .desired_rows(4)
-                    .desired_width(f32::INFINITY)
-                    .hint_text(ctx.t("Body / steps, one per line")),
-            );
-            if widgets::primary(ui, &pal, ctx.t("Add SOP")).clicked() {
-                let cmd = Command::AddWikiPage {
-                    id: None,
-                    title: self.title.clone(),
-                    category: Some(self.category.clone()),
-                    body: self.body.clone(),
-                };
-                if ctx.run_ok(cmd, "Added SOP and saved to DB.") {
-                    self.title.clear();
-                    self.body.clear();
-                }
-            }
-        });
-        ui.add_space(10.0);
-        let mut del: Option<String> = None;
-        let q = ctx.search_query.clone();
-        let pages: Vec<_> = ctx
-            .engine
-            .ws
-            .wiki_pages
-            .iter()
-            .filter(|w| widgets::matches(&q, &[&w.title, &w.category, &w.body]))
-            .collect();
-        if pages.is_empty() {
-            widgets::empty_state(ui, &pal, ctx.t("No SOPs match."));
+
+    fn render(&mut self, ui: &mut Ui, _page: Page, sub: usize, ctx: &mut SmbContext) {
+        self.ensure_open(ctx);
+        if let Some(ref err) = self.init_error {
+            ui.label(RichText::new(format!("WikiCraft failed to open: {err}")).color(ctx.pal.bad));
+            return;
         }
-        let cols = if ui.available_width() > 900.0 { 2 } else { 1 };
-        ui.columns(cols, |c| {
-            for (i, w) in pages.iter().enumerate() {
-                let ui = &mut c[i % cols];
-                widgets::card(ui, &pal, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(&w.title).size(16.0).strong().color(pal.text));
-                        widgets::badge(ui, &pal, &w.category, pal.series(i));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.small_button("Delete").clicked() {
-                                del = Some(w.id.clone());
-                            }
-                        });
-                    });
-                    ui.add_space(4.0);
-                    for line in w.body.lines() {
-                        ui.label(RichText::new(line).color(pal.text));
-                    }
-                });
-                ui.add_space(8.0);
+        if let Some(ref mut app) = self.inner {
+            if self.last_sub != Some(sub) {
+                app.set_view(Self::sub_to_view(sub));
+                self.last_sub = Some(sub);
             }
-        });
-        if let Some(id) = del {
-            ctx.run_ok(Command::DeleteWikiPage { id }, "Deleted SOP.");
+            app.render_embedded(ui);
         }
     }
 }

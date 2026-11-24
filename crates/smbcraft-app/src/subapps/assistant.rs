@@ -699,7 +699,7 @@ impl AssistantCraft {
                 ui.label("- TeamCraft + HireCraft: Directory, Onboard Employee, Employee Card.");
                 ui.label("- GainCraft + ContractCraft: Clients, Contracts.");
                 ui.label("- AssetCraft + StockCraft: Hardware Assets, Catalog & Stock.");
-                ui.label("- TaskCraft: Task Board. WikiCraft: SOPs & Checklists.");
+                ui.label("- TaskCraft: Task Board. WikiCraft: full embedded Company Knowledge Base, FTS5 Search, ADR Matrix & Wiki Graph.");
                 ui.label("- Assistant: Chat, AI Provider, Help.");
             }
             2 => {

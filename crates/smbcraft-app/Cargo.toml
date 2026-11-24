@@ -12,11 +12,13 @@ workspace = true
 [dependencies]
 smbcraft-core = { path = "../smbcraft-core" }
 smbcraft-ai = { path = "../smbcraft-ai" }
+wikicraft-app = { path = "../../../wikicraft/crates/wikicraft-app" }
 craft-i18n.workspace = true
 eframe.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 chrono.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 egui_kittest.workspace = true
