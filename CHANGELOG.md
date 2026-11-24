@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- ShopCraft link: SMBCraft reads ShopCraft's events from the craft-biz file bus (`billcraft` and `stockcraft` inboxes; protocol reimplemented and kept compatible by tests, checked end to end against ShopCraft's web shop). Paid orders become one paid sales invoice per shop and day, wholesale invoices Sent invoices, sold stock moves by SKU, refunds become tasks, unhandled events are rejected with a reason. Applied events start workflows (`order.paid`, `stock.low`, ...). FlowCraft > Shop inbox page, `smbcraft-mcp shop status|import`, `smb_shop_inbox`, `smb_import_shop_events`.
 - Workflows (FlowCraft): stored automations that run as a role, with manual, schedule, condition and event triggers and query, condition, AI, compose, approval and tool steps. A run pauses at approval steps (nothing writes before a person approves; agents over MCP cannot approve) and at AI steps (answered by the configured provider on a worker thread, by hand, or by the calling agent). Nine templates for CEO, bookkeeper, task supervisor and HR. Desktop pages for workflows (editor), runs (review, approve, answer) and templates; `smbcraft-mcp flows ...`; 14 MCP tools; HELP.md Workflows section; German labels.
 - Payment reminder level and date per invoice (`RecordReminder`, `smb_record_reminder`).
 ### Fixed

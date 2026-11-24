@@ -274,6 +274,9 @@ pub struct SmbWorkspace {
     pub workflows: Vec<crate::workflows::Workflow>,
     #[serde(default)]
     pub workflow_runs: Vec<crate::workflows::WorkflowRun>,
+    /// Events imported from ShopCraft (newest last).
+    #[serde(default)]
+    pub shop_imports: Vec<crate::shopbus::ImportRecord>,
 }
 
 pub fn format_eur(cents: i64) -> String {
@@ -522,5 +525,6 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
         }],
         workflows: crate::workflows::demo_workflows(),
         workflow_runs: Vec::new(),
+        shop_imports: Vec::new(),
     }
 }

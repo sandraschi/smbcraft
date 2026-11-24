@@ -11,6 +11,7 @@ pub mod db;
 pub mod error;
 pub mod insights;
 pub mod model;
+pub mod shopbus;
 pub mod tools;
 pub mod workflows;
 
@@ -258,6 +259,18 @@ pub enum Command {
         #[serde(default)]
         payload: Value,
     },
+    /// Waiting ShopCraft events per inbox and the import history.
+    ShopInboxStatus {
+        #[serde(default)]
+        root: Option<String>,
+    },
+    /// Import ShopCraft events from the craft-biz bus (inboxes the role may handle).
+    ImportShopEvents {
+        #[serde(default)]
+        root: Option<String>,
+        #[serde(default)]
+        dry_run: bool,
+    },
     ResetDemoSeed,
     Undo,
     Redo,
@@ -465,7 +478,9 @@ impl SmbEngine {
             | Command::SearchAll { .. }
             | Command::Undo
             | Command::Redo
-            | Command::AssistantContext => None,
+            | Command::AssistantContext
+            | Command::ShopInboxStatus { .. }
+            | Command::ImportShopEvents { .. } => None,
             Command::Insights { .. } => Some(Permission::ViewDashboard),
             Command::Summary => Some(Permission::ViewDashboard),
             Command::ExecutiveCockpit => Some(Permission::ViewCockpit),
@@ -1321,6 +1336,21 @@ impl SmbEngine {
             | Command::GetRun { .. }
             | Command::RunDueWorkflows
             | Command::WorkflowEvent { .. }) => self.workflow_command(cmd),
+            Command::ShopInboxStatus { root } => {
+                let root = root
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(shopbus::default_root);
+                Ok(self.shop_inbox_status(&root))
+            }
+            Command::ImportShopEvents { root, dry_run } => {
+                let root = root
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(shopbus::default_root);
+                if !dry_run {
+                    self.snapshot_for_undo();
+                }
+                self.shop_import(&root, dry_run)
+            }
             Command::ResetDemoSeed => {
                 self.snapshot_for_undo();
                 self.ws = seed_demo_workspace();

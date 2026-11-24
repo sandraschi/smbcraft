@@ -295,3 +295,12 @@
 	When	Wenn
 	Workflows	Workflows
 	is	ist
+	Shop inbox	Shop-Eingang
+	Events ShopCraft sent to BillCraft and StockCraft over the craft-biz bus.	Ereignisse, die ShopCraft über den craft-biz-Bus an BillCraft und StockCraft gesendet hat.
+	Paid orders go into one paid sales invoice per shop and day; wholesale invoices become Sent invoices; sold stock moves by SKU; refunds become tasks. Anything else is rejected with a reason ShopCraft can see.	Bezahlte Bestellungen landen in einer bezahlten Umsatzrechnung pro Shop und Tag; Großhandelsrechnungen werden versendete Rechnungen; verkaufter Bestand wird nach SKU abgebucht; Erstattungen werden Aufgaben. Alles andere wird mit einem für ShopCraft sichtbaren Grund abgelehnt.
+	Preview	Vorschau
+	Import now	Jetzt importieren
+	Last import	Letzter Import
+	Nothing was waiting.	Nichts hat gewartet.
+	History	Verlauf
+	No events imported yet.	Noch keine Ereignisse importiert.

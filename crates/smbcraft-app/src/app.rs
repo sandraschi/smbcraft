@@ -1116,6 +1116,8 @@ mod tests {
         }
         app.goto(Page::Workflows, 2);
         render_page_once(&mut app);
+        app.goto(Page::Workflows, 3);
+        render_page_once(&mut app);
 
         let r = app.ctx.run_cmd(Command::ApproveRun { id: approval_run });
         assert_eq!(r["data"]["run"]["status"], "completed");

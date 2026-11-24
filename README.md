@@ -25,6 +25,7 @@ SMBCraft consolidates core small-business workflows into a single native desktop
 | High-Contrast Themes & Locale | **Implemented** | WCAG AAA Light/Dark themes, `Ctrl+Wheel` zoom, `English`/`Deutsch` locale, `Ctrl+K` Command Palette |
 | Workflows (`flowcraft`) | **Implemented** | Stored, role-bound automations from the MCP tools: manual, schedule, condition and event triggers; query, condition, AI, compose, approval and tool steps; nothing writes before a person approves. Nine templates (payment reminders, month-end close, weekly briefing, runway alarm, low-stock reorder, SOP to tasks, stand-up digest, contract renewals, onboarding). App, `smbcraft-mcp flows ...` and MCP. No background scheduler: due workflows start on request. |
 | Payment reminders | **Implemented** | Reminder level and date per invoice (`smb_record_reminder`); drafts come from the AI, sending email is up to you |
+| ShopCraft link (craft-biz bus) | **Implemented** | Imports ShopCraft events from the `billcraft` and `stockcraft` inboxes: daily paid sales invoices per shop, wholesale invoices, stock by SKU, refund tasks; unhandled events rejected with a reason; events start workflows. On request, no background service. |
 | Tax / VAT Export (DATEV / USt-VA) | **Planned** | Ledger summary implemented; DATEV / CSV export planned for v0.2 |
 | NSIS Current-User Installer | **Partial** | `installer/craft-installer.nsi` + `scripts/release.ps1` scaffold vendored; release build pending |
 

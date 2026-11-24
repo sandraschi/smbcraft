@@ -37,6 +37,24 @@ struct Cli {
 }
 
 #[derive(Subcommand, Debug)]
+enum ShopAction {
+    /// Waiting ShopCraft events per inbox and the recent import history
+    Status {
+        /// Bus folder (default CRAFT_BIZ_BUS, else %LOCALAPPDATA%\craft-biz\bus)
+        #[arg(long)]
+        root: Option<String>,
+    },
+    /// Import waiting events (billcraft and stockcraft inboxes)
+    Import {
+        #[arg(long)]
+        root: Option<String>,
+        /// Report what would happen and move nothing
+        #[arg(long, default_value_t = false)]
+        dry_run: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 enum FlowAction {
     /// List workflows with trigger, role, due state and last run
     List,
@@ -90,6 +108,11 @@ enum FlowAction {
 
 #[derive(Subcommand, Debug)]
 enum CliCommand {
+    /// ShopCraft link: show waiting events, or import them
+    Shop {
+        #[command(subcommand)]
+        action: ShopAction,
+    },
     /// Workflows: list, show, templates, add, save, delete, run, approve, reject, runs
     Flows {
         #[command(subcommand)]
@@ -680,6 +703,24 @@ fn main() {
         std::process::exit(run_ai_command(&cli.command, &engine, &db_path, cli.json));
     }
 
+    if let CliCommand::Shop { action } = &cli.command {
+        let cmd = match action {
+            ShopAction::Status { root } => Command::ShopInboxStatus { root: root.clone() },
+            ShopAction::Import { root, dry_run } => Command::ImportShopEvents {
+                root: root.clone(),
+                dry_run: *dry_run,
+            },
+        };
+        let res = dispatch(&mut engine, cmd);
+        if res["ok"] == true {
+            if let Err(e) = engine.save_db(&db_path) {
+                eprintln!("Failed to persist db {}: {e}", db_path.display());
+            }
+        }
+        print_value(&res, cli.json);
+        std::process::exit(if res["ok"] == true { 0 } else { 1 });
+    }
+
     if let CliCommand::Flows { action } = &cli.command {
         std::process::exit(run_flow_command(action, &mut engine, &db_path, cli.json));
     }
@@ -874,7 +915,8 @@ fn main() {
         | CliCommand::AiModels
         | CliCommand::AiSettings { .. }
         | CliCommand::Tools { .. }
-        | CliCommand::Flows { .. } => return,
+        | CliCommand::Flows { .. }
+        | CliCommand::Shop { .. } => return,
     };
 
     let res = dispatch(&mut engine, core_cmd);

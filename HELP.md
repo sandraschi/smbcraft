@@ -130,9 +130,34 @@ A workflow file is the JSON shown under **Show JSON** in the editor, for example
 }
 ```
 
+## ShopCraft link
+
+ShopCraft writes events to the craft-biz file bus (`CRAFT_BIZ_BUS`, else `%LOCALAPPDATA%\craft-biz\bus`). SMBCraft bundles BillCraft and StockCraft, so it reads the `billcraft` and `stockcraft` inboxes; it leaves `buchcraft` (the ledger craft) alone because ShopCraft sends it copies of the same orders. Nothing runs in the background: import with **FlowCraft > Shop inbox > Import now**, `smbcraft-mcp shop import`, or `smb_import_shop_events`. **Preview** (`--dry-run`) shows what would happen and moves nothing.
+
+| Event | Inbox | What SMBCraft does |
+|---|---|---|
+| `order.paid`, `ticket.issued`, `amazon.invoice_requested` | billcraft | Adds the amount to one paid invoice per shop and day (`inv_shop_<shop>_<yyyymmdd>`, client "Shop sales"). |
+| `b2b.invoice_due` | billcraft | Its own Sent invoice for the wholesale account (client `cli_b2b_<account>`), due in 30 days. |
+| `ticket.refunded` | billcraft | A high-priority task to book the refund (the event carries no amount). |
+| `channel.sale_committed` | stockcraft | Stock goes down by SKU. SKUs not in the catalog are named; an event with no known SKU is rejected. |
+| `rental.booked`, `ticket.checked_in`, `sub.mandate_created`, `b2b.order_submitted`, `channel.stock_reserved` | either | Acknowledged, no change. |
+| anything else | either | Rejected, with the reason written into the event under `failed/` where ShopCraft can see it. |
+
+- Handled events move to `done/`, rejected ones to `failed/`, exactly as craft-biz does; unreadable files are moved to `failed/` too.
+- An event imported once is never booked twice, even if it is delivered again.
+- Billcraft events need a role that edits invoices, stockcraft events one that edits the catalog; the rest stay waiting for someone who can.
+- Each applied event starts the workflows listening for its kind (for example `order.paid`), and a product left at 5 or fewer starts `stock.low` workflows. The low-stock reorder template works well with an Event trigger on `stock.low`.
+- Each field has one owner: ShopCraft owns selling prices and sales, SMBCraft owns stock, cost and the books; the SKU joins the two catalogs.
+
+```powershell
+.\start.ps1 -Cli shop status
+.\start.ps1 -Cli shop import --dry-run
+.\start.ps1 -Cli shop import
+```
+
 ## MCP Server
 
-`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 51 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
+`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 53 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
 
 ### Connect a client
 
@@ -257,6 +282,13 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_get_run` | One run with its log, waiting approval or prompts, and the values it produced. | `id` string | all roles, full details only when the caller's role covers the run-as role, else a summary |
 | `smb_run_due_workflows` (writes) | Start every enabled workflow whose schedule or condition is due. | none | ceo, finance, ops, stockroom, runs only workflows the caller's role covers; the rest are listed as skipped |
 | `smb_workflow_event` (writes) | Start the workflows that listen for an event, as another craft (e.g. ShopCraft) would send it. | `event` string, `payload`? object | ceo, finance, ops, stockroom, starts only workflows the caller's role covers |
+
+### ShopCraft link
+
+| Tool | What it does | Arguments | Roles |
+|---|---|---|---|
+| `smb_shop_inbox` | ShopCraft events waiting on the craft-biz bus (billcraft and stockcraft inboxes) and the recent import history. | `root`? string | all roles |
+| `smb_import_shop_events` (writes) | Import waiting ShopCraft events: paid orders into one paid sales invoice per shop and day, wholesale invoices as Sent invoices, sold stock by SKU, refunds as tasks. Unhandled events are rejected with a reason. Applied events start workflows listening for their kind (and stock.low). | `root`? string, `dry_run`? boolean | all roles, imports billcraft events only with invoice editing and stockcraft events only with catalog editing; the rest stay waiting |
 
 ### Search & export
 

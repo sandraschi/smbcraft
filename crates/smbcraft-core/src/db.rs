@@ -123,6 +123,10 @@ fn ensure_schema(conn: &Connection) -> Result<(), SmbError> {
             open_risks INTEGER NOT NULL,
             briefing TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS shop_imports (
+            id TEXT PRIMARY KEY,
+            json TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS workflows (
             id TEXT PRIMARY KEY,
             json TEXT NOT NULL
@@ -217,6 +221,7 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
     tx.execute("DELETE FROM products", [])?;
     tx.execute("DELETE FROM snapshots", [])?;
     tx.execute("DELETE FROM workflows", [])?;
+    tx.execute("DELETE FROM shop_imports", [])?;
     tx.execute("DELETE FROM workflow_runs", [])?;
 
     tx.execute(
@@ -407,6 +412,14 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
                 r.status.label(),
                 j
             ])?;
+        }
+    }
+
+    {
+        let mut s = tx.prepare("INSERT INTO shop_imports (id, json) VALUES (?1, ?2)")?;
+        for r in &ws.shop_imports {
+            let j = serde_json::to_string(r).map_err(|e| SmbError::Io(e.to_string()))?;
+            s.execute(params![r.id, j])?;
         }
     }
 
@@ -690,6 +703,17 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         }
     }
 
+    let mut shop_imports = Vec::new();
+    {
+        let mut s = conn.prepare("SELECT json FROM shop_imports ORDER BY rowid")?;
+        let rows = s.query_map([], |r| r.get::<_, String>(0))?;
+        for r in rows {
+            if let Ok(w) = serde_json::from_str(&r?) {
+                shop_imports.push(w);
+            }
+        }
+    }
+
     Ok(Some(SmbWorkspace {
         title,
         clients,
@@ -705,5 +729,6 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         snapshots,
         workflows,
         workflow_runs,
+        shop_imports,
     }))
 }

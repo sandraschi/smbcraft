@@ -78,6 +78,8 @@
     { "name": "smb_get_run", "description": "One run with its log, waiting approval or prompts, and the values it produced." },
     { "name": "smb_run_due_workflows", "description": "Start every enabled workflow whose schedule or condition is due." },
     { "name": "smb_workflow_event", "description": "Start the workflows that listen for an event, as another craft (e.g. ShopCraft) would send it." },
+    { "name": "smb_shop_inbox", "description": "ShopCraft events waiting on the craft-biz bus (billcraft and stockcraft inboxes) and the recent import history." },
+    { "name": "smb_import_shop_events", "description": "Import waiting ShopCraft events: paid orders into one paid sales invoice per shop and day, wholesale invoices as Sent invoices, sold stock by SKU, refunds as tasks. Unhandled events are rejected with a reason. Applied events start workflows listening for their kind (and stock.low)." },
     { "name": "smb_search", "description": "Search across clients, invoices, expenses, contracts, and tasks." },
     { "name": "smb_export_csv", "description": "Export one entity as RFC 4180 CSV (the role needs view access to that entity)." }
   ]

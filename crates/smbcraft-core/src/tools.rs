@@ -58,16 +58,18 @@ pub enum Group {
     People,
     Data,
     Workflows,
+    Shop,
 }
 
 impl Group {
-    pub const ALL: [Group; 7] = [
+    pub const ALL: [Group; 8] = [
         Group::Overview,
         Group::Sales,
         Group::Money,
         Group::Operations,
         Group::People,
         Group::Workflows,
+        Group::Shop,
         Group::Data,
     ];
 
@@ -80,6 +82,7 @@ impl Group {
             Group::People => "Team & knowledge",
             Group::Data => "Search & export",
             Group::Workflows => "Workflows",
+            Group::Shop => "ShopCraft link",
         }
     }
 }
@@ -209,6 +212,9 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "smb_get_run", group: Group::Workflows, description: "One run with its log, waiting approval or prompts, and the values it produced.", args: &[ID], permission: Some(P::ViewWorkflows), extra: Some("full details only when the caller's role covers the run-as role, else a summary"), writes: false, example: r#"{"id": "run_from_smb_run_workflow"}"# },
     Tool { name: "smb_run_due_workflows", group: Group::Workflows, description: "Start every enabled workflow whose schedule or condition is due.", args: &[], permission: Some(P::EditWorkflows), extra: Some("runs only workflows the caller's role covers; the rest are listed as skipped"), writes: true, example: "{}" },
     Tool { name: "smb_workflow_event", group: Group::Workflows, description: "Start the workflows that listen for an event, as another craft (e.g. ShopCraft) would send it.", args: &[arg("event", Str, true, "Event kind, e.g. order.paid."), arg("payload", Object, false, "Event data, readable in steps as {{event.<field>}}.")], permission: Some(P::EditWorkflows), extra: Some("starts only workflows the caller's role covers"), writes: true, example: r#"{"event": "order.paid", "payload": {"order": "demo"}}"# },
+    // ShopCraft link
+    Tool { name: "smb_shop_inbox", group: Group::Shop, description: "ShopCraft events waiting on the craft-biz bus (billcraft and stockcraft inboxes) and the recent import history.", args: &[arg("root", Str, false, "Bus folder (default CRAFT_BIZ_BUS, else %LOCALAPPDATA%\\craft-biz\\bus).")], permission: None, extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_import_shop_events", group: Group::Shop, description: "Import waiting ShopCraft events: paid orders into one paid sales invoice per shop and day, wholesale invoices as Sent invoices, sold stock by SKU, refunds as tasks. Unhandled events are rejected with a reason. Applied events start workflows listening for their kind (and stock.low).", args: &[arg("root", Str, false, "Bus folder (default as smb_shop_inbox)."), arg("dry_run", Bool, false, "Report what would happen and move nothing (default false).")], permission: None, extra: Some("imports billcraft events only with invoice editing and stockcraft events only with catalog editing; the rest stay waiting"), writes: true, example: r#"{"dry_run": true}"# },
     // Search & export
     Tool { name: "smb_search", group: Group::Data, description: "Search across clients, invoices, expenses, contracts, and tasks.", args: &[arg("query", Str, true, "Text to look for (case-insensitive).")], permission: None, extra: None, writes: false, example: r#"{"query": "wien"}"# },
     Tool { name: "smb_export_csv", group: Group::Data, description: "Export one entity as RFC 4180 CSV (the role needs view access to that entity).", args: &[Arg { name: "entity", kind: Str, required: true, help: "Which records to export.", choices: &["clients", "invoices", "expenses", "contracts", "tasks", "accounts", "assets", "members", "wiki", "products"], range: None }], permission: None, extra: None, writes: false, example: r#"{"entity": "invoices"}"# },
@@ -372,6 +378,13 @@ pub fn command_for(name: &str, args: &Value) -> Result<Command, String> {
         },
         "smb_get_run" => Command::GetRun { id: s(args, "id") },
         "smb_run_due_workflows" => Command::RunDueWorkflows,
+        "smb_shop_inbox" => Command::ShopInboxStatus {
+            root: opt(args, "root"),
+        },
+        "smb_import_shop_events" => Command::ImportShopEvents {
+            root: opt(args, "root"),
+            dry_run: args["dry_run"].as_bool().unwrap_or(false),
+        },
         "smb_workflow_event" => Command::WorkflowEvent {
             event: s(args, "event"),
             payload: args["payload"].clone(),

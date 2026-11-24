@@ -27,6 +27,7 @@ const PAGES: &[SubPage] = &[
     sp(Page::Workflows, 0, "Workflows"),
     sp(Page::Workflows, 1, "Runs"),
     sp(Page::Workflows, 2, "Templates"),
+    sp(Page::Workflows, 3, "Shop inbox"),
 ];
 
 /// Context entries the runner fills in; not shown as outputs.
@@ -44,6 +45,7 @@ pub struct FlowCraft {
     pub filter: String,
     show_json: bool,
     ai: Option<(String, AiReply)>,
+    shop_report: Option<Value>,
     settings_path: Option<PathBuf>,
 }
 
@@ -61,6 +63,7 @@ enum Act {
     Answer(String),
     AddTemplate(&'static str),
     OpenRun(String),
+    ShopImport(bool),
 }
 
 impl SubApp for FlowCraft {
@@ -84,6 +87,7 @@ impl SubApp for FlowCraft {
         match sub {
             1 => self.runs_page(ui, ctx, &mut acts),
             2 => templates_page(ui, ctx, &mut acts),
+            3 => shop_page(ui, ctx, self.shop_report.as_ref(), &mut acts),
             _ => self.workflows_page(ui, ctx, &mut acts),
         }
         for a in acts {
@@ -428,6 +432,22 @@ impl FlowCraft {
                     self.draft = serde_json::from_value(res["data"]["workflow"].clone()).ok();
                     ctx.status("Template added; review it and save changes");
                     ctx.navigate(Page::Workflows, 0);
+                }
+            }
+            Act::ShopImport(dry_run) => {
+                let res = ctx.run_cmd(Command::ImportShopEvents {
+                    root: None,
+                    dry_run,
+                });
+                if res["ok"] == true {
+                    let n = res["data"]["events"].as_array().map_or(0, Vec::len);
+                    let runs = res["data"]["workflow_runs"].as_array().map_or(0, Vec::len);
+                    ctx.status(if dry_run {
+                        format!("Preview: {n} event(s) waiting")
+                    } else {
+                        format!("Imported {n} event(s); {runs} workflow run(s) started")
+                    });
+                    self.shop_report = Some(res["data"].clone());
                 }
             }
             Act::OpenRun(id) => {
@@ -1281,4 +1301,106 @@ fn edit_step(
             }
         }
     }
+}
+
+fn shop_page(ui: &mut Ui, ctx: &mut SmbContext, report: Option<&Value>, acts: &mut Vec<Act>) {
+    let pal = ctx.pal;
+    let status = ctx
+        .engine
+        .shop_inbox_status(&smbcraft_core::shopbus::default_root());
+    widgets::panel(
+        ui,
+        &pal,
+        ctx.t("Shop inbox"),
+        Some(ctx.t("Events ShopCraft sent to BillCraft and StockCraft over the craft-biz bus.")),
+        |ui| {
+            ui.label(
+                RichText::new(format!(
+                    "Bus folder: {}",
+                    status["root"].as_str().unwrap_or_default()
+                ))
+                .size(12.0)
+                .color(pal.muted),
+            );
+            ui.horizontal_wrapped(|ui| {
+                for ib in status["inboxes"].as_array().into_iter().flatten() {
+                    let waiting = ib["waiting"].as_u64().unwrap_or(0);
+                    let colour = if waiting > 0 { pal.warn } else { pal.good };
+                    widgets::badge(
+                        ui,
+                        &pal,
+                        &format!(
+                            "{}: {waiting} waiting",
+                            ib["inbox"].as_str().unwrap_or_default()
+                        ),
+                        colour,
+                    );
+                    if ib["can_import"] != true {
+                        widgets::badge(ui, &pal, "not for your role", pal.muted);
+                    }
+                }
+            });
+            ui.label(
+                RichText::new(ctx.t("Paid orders go into one paid sales invoice per shop and day; wholesale invoices become Sent invoices; sold stock moves by SKU; refunds become tasks. Anything else is rejected with a reason ShopCraft can see."))
+                    .size(12.5),
+            );
+            ui.horizontal(|ui| {
+                if ui.button(ctx.t("Preview")).clicked() {
+                    acts.push(Act::ShopImport(true));
+                }
+                if widgets::primary(ui, &pal, ctx.t("Import now")).clicked() {
+                    acts.push(Act::ShopImport(false));
+                }
+            });
+            if let Some(r) = report {
+                ui.add_space(8.0);
+                let title = if r["dry_run"] == true {
+                    ctx.t("Preview")
+                } else {
+                    ctx.t("Last import")
+                };
+                ui.label(RichText::new(title).strong());
+                let events = r["events"].as_array().cloned().unwrap_or_default();
+                if events.is_empty() {
+                    ui.label(RichText::new(ctx.t("Nothing was waiting.")).color(pal.muted));
+                }
+                for e in events {
+                    let c = match e["outcome"].as_str() {
+                        Some("applied") => pal.good,
+                        Some("rejected") => pal.bad,
+                        _ => pal.muted,
+                    };
+                    ui.horizontal_wrapped(|ui| {
+                        widgets::badge(ui, &pal, e["outcome"].as_str().unwrap_or_default(), c);
+                        ui.label(format!(
+                            "{} {}: {}",
+                            e["source"].as_str().unwrap_or_default(),
+                            e["kind"].as_str().unwrap_or_default(),
+                            e["note"].as_str().unwrap_or_default()
+                        ));
+                    });
+                }
+            }
+            ui.add_space(8.0);
+            ui.label(RichText::new(ctx.t("History")).strong());
+            let recent = status["recent"].as_array().cloned().unwrap_or_default();
+            if recent.is_empty() {
+                ui.label(RichText::new(ctx.t("No events imported yet.")).color(pal.muted));
+            }
+            for r in recent {
+                ui.label(
+                    RichText::new(format!(
+                        "{}  {:<8} {} {}: {}",
+                        r["at"].as_str().unwrap_or_default(),
+                        r["outcome"].as_str().unwrap_or_default(),
+                        r["source"].as_str().unwrap_or_default(),
+                        r["kind"].as_str().unwrap_or_default(),
+                        r["note"].as_str().unwrap_or_default()
+                    ))
+                    .size(12.0)
+                    .monospace(),
+                );
+            }
+        },
+    );
 }
