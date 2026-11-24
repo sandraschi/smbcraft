@@ -9,16 +9,24 @@ use super::{sp, SubApp, SubPage};
 use crate::context::{AppLocale, Page, SmbContext};
 use crate::ui::charts;
 use crate::ui::widgets;
+use chrono::{Datelike, NaiveDate};
 use eframe::egui::{self, RichText, Ui};
 use smbcraft_core::auth::Permission;
 use smbcraft_core::model::format_eur;
 use smbcraft_core::timesheet::{hours, parse_duration};
 use smbcraft_core::Command;
+use std::collections::{BTreeMap, HashMap};
 
 const PAGES: &[SubPage] = &[
-    sp(Page::Timesheet, 0, "Log time"),
-    sp(Page::Timesheet, 1, "Budgets & billing"),
+    sp(Page::Timesheet, 0, "Week"),
+    sp(Page::Timesheet, 1, "Log time"),
+    sp(Page::Timesheet, 2, "Budgets & billing"),
 ];
+
+/// A row of the week grid: a member on a contract ("" = internal time).
+type RowKey = (String, String);
+/// A cell of the week grid.
+type CellKey = (String, String, NaiveDate);
 
 pub struct TimeCraft {
     pub member: String,
@@ -29,6 +37,11 @@ pub struct TimeCraft {
     pub note: String,
     pub billable: bool,
     pub filter_member: String,
+    pub week_offset: i64,
+    cells: HashMap<CellKey, String>,
+    extra_rows: Vec<RowKey>,
+    add_member: String,
+    add_contract: String,
 }
 
 impl Default for TimeCraft {
@@ -42,11 +55,17 @@ impl Default for TimeCraft {
             note: String::new(),
             billable: true,
             filter_member: String::new(),
+            week_offset: 0,
+            cells: HashMap::new(),
+            extra_rows: Vec::new(),
+            add_member: String::new(),
+            add_contract: String::new(),
         }
     }
 }
 
 enum Act {
+    SetCell(CellKey, i64),
     Log,
     Delete(String),
     Bill(String),
@@ -67,10 +86,10 @@ impl SubApp for TimeCraft {
     }
     fn render(&mut self, ui: &mut Ui, _page: Page, sub: usize, ctx: &mut SmbContext) {
         let mut acts = Vec::new();
-        if sub == 1 {
-            budgets_page(ui, ctx, &mut acts);
-        } else {
-            self.log_page(ui, ctx, &mut acts);
+        match sub {
+            0 => self.week_page(ui, ctx, &mut acts),
+            2 => budgets_page(ui, ctx, &mut acts),
+            _ => self.log_page(ui, ctx, &mut acts),
         }
         for a in acts {
             self.apply(a, ctx);
@@ -115,6 +134,10 @@ fn pick(ui: &mut Ui, id: &str, label: &str, value: &mut String, options: &[(Stri
 impl TimeCraft {
     fn apply(&mut self, act: Act, ctx: &mut SmbContext) {
         match act {
+            Act::SetCell((member, contract, day), target) => {
+                self.cells.remove(&(member.clone(), contract.clone(), day));
+                self.set_cell(ctx, &member, &contract, day, target);
+            }
             Act::Log => {
                 let Some(minutes) = parse_duration(&self.duration) else {
                     ctx.status("Type the time as 1:30, 1.5 or 90m");
@@ -597,4 +620,312 @@ fn budgets_page(ui: &mut Ui, ctx: &mut SmbContext, acts: &mut Vec<Act>) {
         },
     );
     acts.extend(right);
+}
+
+fn day_label(ctx: &SmbContext, d: NaiveDate) -> String {
+    const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    format!(
+        "{} {}",
+        ctx.t(DAYS[d.weekday().num_days_from_monday() as usize]),
+        d.day()
+    )
+}
+
+fn hours_text(minutes: i64) -> String {
+    if minutes == 0 {
+        String::new()
+    } else if minutes % 60 == 0 {
+        format!("{}", minutes / 60)
+    } else {
+        format!("{:.2}", minutes as f64 / 60.0)
+            .trim_end_matches('0')
+            .to_string()
+    }
+}
+
+impl TimeCraft {
+    #[cfg(test)]
+    pub fn set_cell_for_test(
+        &mut self,
+        ctx: &mut SmbContext,
+        member: &str,
+        contract: &str,
+        day: NaiveDate,
+        target: i64,
+    ) {
+        self.set_cell(ctx, member, contract, day, target);
+    }
+
+    /// Make a cell hold `target` minutes: log the difference, or remove the
+    /// newest unbilled entries of the cell (logging back any excess).
+    fn set_cell(
+        &mut self,
+        ctx: &mut SmbContext,
+        member: &str,
+        contract: &str,
+        day: NaiveDate,
+        target: i64,
+    ) {
+        let date = day.format("%Y-%m-%d").to_string();
+        let cell: Vec<smbcraft_core::model::TimeEntry> = ctx
+            .engine
+            .ws
+            .time_entries
+            .iter()
+            .filter(|e| e.member_id == member && e.contract_id == contract && e.date == date)
+            .cloned()
+            .collect();
+        let current: i64 = cell.iter().map(|e| e.minutes).sum();
+        let billed: i64 = cell
+            .iter()
+            .filter(|e| !e.invoice_id.is_empty())
+            .map(|e| e.minutes)
+            .sum();
+        if target == current {
+            return;
+        }
+        if target < billed {
+            ctx.status(format!(
+                "{:.1} h of that day are billed and stay",
+                hours(billed)
+            ));
+            return;
+        }
+        let log = |ctx: &mut SmbContext, minutes: i64| {
+            ctx.run_cmd(Command::LogTime {
+                id: None,
+                member_id: member.to_string(),
+                date: Some(date.clone()),
+                minutes,
+                contract_id: (!contract.is_empty()).then(|| contract.to_string()),
+                client_id: None,
+                project: None,
+                note: Some("Week grid".into()),
+                billable: None,
+            })["ok"]
+                == true
+        };
+        if target > current {
+            if log(ctx, target - current) {
+                ctx.status(format!("{} {:.1} h", day_label(ctx, day), hours(target)));
+            }
+            return;
+        }
+        let mut to_remove = current - target;
+        let mut removed = 0;
+        for e in cell.iter().rev().filter(|e| e.invoice_id.is_empty()) {
+            if to_remove <= 0 {
+                break;
+            }
+            if ctx.run_cmd(Command::DeleteTimeEntry { id: e.id.clone() })["ok"] != true {
+                return;
+            }
+            to_remove -= e.minutes;
+            removed += e.minutes;
+        }
+        let excess = removed - (current - target);
+        if excess > 0 {
+            log(ctx, excess);
+        }
+        ctx.status(format!("{} {:.1} h", day_label(ctx, day), hours(target)));
+    }
+
+    fn week_page(&mut self, ui: &mut Ui, ctx: &mut SmbContext, acts: &mut Vec<Act>) {
+        let pal = ctx.pal;
+        let role = ctx.engine.role();
+        let can_edit = role.has(Permission::EditTime);
+        let today = ctx.engine.today();
+        let monday = today
+            - chrono::Duration::days(i64::from(today.weekday().num_days_from_monday()))
+            + chrono::Duration::weeks(self.week_offset);
+        let days: Vec<NaiveDate> = (0..7).map(|i| monday + chrono::Duration::days(i)).collect();
+        let sunday = days[6];
+        let members: Vec<(String, String)> = ctx
+            .engine
+            .ws
+            .members
+            .iter()
+            .filter(|m| m.active)
+            .map(|m| (m.id.clone(), m.name.clone()))
+            .collect();
+        let contracts: Vec<(String, String)> = if role.has(Permission::ViewContracts) {
+            ctx.engine
+                .ws
+                .contracts
+                .iter()
+                .filter(|c| c.status == smbcraft_core::model::ContractStatus::Active)
+                .map(|c| (c.id.clone(), c.title.clone()))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        // minutes per row and day, and whether any of it is billed
+        let mut grid: BTreeMap<RowKey, [(i64, bool); 7]> = BTreeMap::new();
+        for e in &ctx.engine.ws.time_entries {
+            let Ok(d) = NaiveDate::parse_from_str(&e.date, "%Y-%m-%d") else {
+                continue;
+            };
+            if d < monday || d > sunday {
+                continue;
+            }
+            let i = (d - monday).num_days() as usize;
+            let row = grid
+                .entry((e.member_id.clone(), e.contract_id.clone()))
+                .or_insert([(0, false); 7]);
+            row[i].0 += e.minutes;
+            row[i].1 |= !e.invoice_id.is_empty();
+        }
+        for r in &self.extra_rows {
+            grid.entry(r.clone()).or_insert([(0, false); 7]);
+        }
+        let name_of = |id: &str| {
+            members
+                .iter()
+                .find(|(m, _)| m == id)
+                .map_or_else(|| id.to_string(), |(_, n)| n.clone())
+        };
+        let what_of = |id: &str| {
+            if id.is_empty() {
+                ctx.t("Internal").to_string()
+            } else {
+                ctx.engine
+                    .ws
+                    .contracts
+                    .iter()
+                    .find(|c| c.id == id)
+                    .map_or_else(|| id.to_string(), |c| c.title.clone())
+            }
+        };
+
+        widgets::panel(
+            ui,
+            &pal,
+            &format!(
+                "{} {}: {} {} {}",
+                ctx.t("Week"),
+                monday.iso_week().week(),
+                monday.format("%d.%m."),
+                ctx.t("to"),
+                sunday.format("%d.%m.%Y")
+            ),
+            Some(ctx.t("Type hours into a cell (1.5, 1:30, 90m). Raising a cell logs the difference; lowering it removes the newest unbilled time of that cell.")),
+            |ui| {
+                ui.horizontal(|ui| {
+                    if ui.button(ctx.t("Previous week")).clicked() {
+                        self.week_offset -= 1;
+                        self.cells.clear();
+                    }
+                    if ui.add_enabled(self.week_offset != 0, egui::Button::new(ctx.t("This week"))).clicked() {
+                        self.week_offset = 0;
+                        self.cells.clear();
+                    }
+                    if ui.add_enabled(self.week_offset < 0, egui::Button::new(ctx.t("Next week"))).clicked() {
+                        self.week_offset += 1;
+                        self.cells.clear();
+                    }
+                });
+                ui.add_space(6.0);
+                let mut day_ids = Vec::new();
+                let mut col_totals = [0i64; 7];
+                egui::Grid::new(("week_grid", monday))
+                    .striped(true)
+                    .spacing(egui::vec2(10.0, 6.0))
+                    .min_col_width(56.0)
+                    .show(ui, |ui| {
+                        ui.scope(|ui| {
+                            ui.set_min_width(250.0);
+                            ui.label(RichText::new(ctx.t("Who and what")).strong());
+                        });
+                        for d in &days {
+                            let weekend = d.weekday().num_days_from_monday() >= 5;
+                            let colour = if *d == today {
+                                pal.accent
+                            } else if weekend {
+                                pal.muted
+                            } else {
+                                pal.text
+                            };
+                            day_ids.push(ui.label(RichText::new(day_label(ctx, *d)).strong().color(colour)).id);
+                        }
+                        ui.label(RichText::new(ctx.t("Total")).strong());
+                        ui.end_row();
+                        if grid.is_empty() {
+                            ui.label(RichText::new(ctx.t("No time this week. Add a row below.")).color(pal.muted));
+                            ui.end_row();
+                        }
+                        for ((member, contract), cells) in &grid {
+                            ui.vertical(|ui| {
+                                ui.set_min_width(250.0);
+                                ui.label(RichText::new(name_of(member)).strong());
+                                ui.label(RichText::new(what_of(contract)).size(12.0).color(pal.muted));
+                            });
+                            let mut row_total = 0;
+                            for (i, d) in days.iter().enumerate() {
+                                let (minutes, billed) = cells[i];
+                                row_total += minutes;
+                                col_totals[i] += minutes;
+                                let key = (member.clone(), contract.clone(), *d);
+                                let future = *d > today;
+                                if !can_edit || future {
+                                    let t = if minutes > 0 { format!("{:.1}", hours(minutes)) } else { String::new() };
+                                    ui.label(RichText::new(t).monospace().color(if billed { pal.good } else { pal.text }));
+                                    continue;
+                                }
+                                let buf = self.cells.entry(key.clone()).or_insert_with(|| hours_text(minutes));
+                                let mut edit = egui::TextEdit::singleline(buf).desired_width(48.0).align(egui::Align2::CENTER_CENTER);
+                                if billed {
+                                    edit = edit.text_color(pal.good);
+                                }
+                                let resp = ui.add(edit).labelled_by(day_ids[i]);
+                                if resp.lost_focus() {
+                                    let raw = buf.trim().to_string();
+                                    let target = if raw.is_empty() || raw == "0" { Some(0) } else { parse_duration(&raw) };
+                                    match target {
+                                        Some(t) if t != minutes => acts.push(Act::SetCell(key, t)),
+                                        Some(_) => {}
+                                        None => *buf = hours_text(minutes),
+                                    }
+                                } else if !resp.has_focus() && hours_text(minutes) != *buf && parse_duration(buf).is_none_or(|m| m == minutes) {
+                                    *buf = hours_text(minutes);
+                                }
+                            }
+                            ui.label(RichText::new(format!("{:.1}", hours(row_total))).monospace().strong());
+                            ui.end_row();
+                        }
+                        ui.label(RichText::new(ctx.t("Per day")).strong());
+                        for t in col_totals {
+                            ui.label(RichText::new(if t > 0 { format!("{:.1}", hours(t)) } else { String::new() }).monospace().strong());
+                        }
+                        ui.label(
+                            RichText::new(format!("{:.1} h", hours(col_totals.iter().sum())))
+                                .monospace()
+                                .strong()
+                                .color(pal.accent),
+                        );
+                        ui.end_row();
+                    });
+                if can_edit {
+                    ui.add_space(8.0);
+                    if self.add_member.is_empty() {
+                        if let Some((id, _)) = members.first() {
+                            self.add_member.clone_from(id);
+                        }
+                    }
+                    let mut row_contracts = vec![(String::new(), ctx.t("Internal").to_string())];
+                    row_contracts.extend(contracts.iter().cloned());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(ctx.t("Add row:"));
+                        pick(ui, "week_add_member", ctx.t("Who"), &mut self.add_member, &members);
+                        pick(ui, "week_add_contract", ctx.t("On"), &mut self.add_contract, &row_contracts);
+                        if ui.button(ctx.t("Add row")).clicked() && !self.add_member.is_empty() {
+                            let key = (self.add_member.clone(), self.add_contract.clone());
+                            if !self.extra_rows.contains(&key) {
+                                self.extra_rows.push(key);
+                            }
+                        }
+                    });
+                }
+            },
+        );
+    }
 }

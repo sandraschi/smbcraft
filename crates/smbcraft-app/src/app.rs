@@ -1151,7 +1151,7 @@ mod tests {
         for role in [Role::Ceo, Role::Finance, Role::Ops, Role::Stockroom] {
             let mut app = SmbCraftApp::new_headless();
             app.ctx.engine.set_role(role);
-            for sub in 0..2 {
+            for sub in 0..3 {
                 app.goto(Page::Timesheet, sub);
                 render_page_once(&mut app);
             }
@@ -1161,7 +1161,7 @@ mod tests {
         app.crafts.time.member = "mem_steve".into();
         app.crafts.time.duration = "1:30".into();
         app.crafts.time.contract = "ctr_001".into();
-        app.goto(Page::Timesheet, 0);
+        app.goto(Page::Timesheet, 1);
         render_page_once(&mut app);
         let r = app.ctx.run_cmd(Command::BillTime {
             client_id: "cli_tuw".into(),
@@ -1263,6 +1263,49 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn week_grid_cells_raise_and_lower_time_through_commands() {
+        let mut app = SmbCraftApp::new_headless();
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 11, 20);
+        app.ctx
+            .engine
+            .set_today(chrono::NaiveDate::from_ymd_opt(2026, 11, 24));
+        let Some(day) = day else { return };
+        let cell = |app: &SmbCraftApp| -> i64 {
+            app.ctx
+                .engine
+                .ws
+                .time_entries
+                .iter()
+                .filter(|e| {
+                    e.member_id == "mem_sandra"
+                        && e.contract_id == "ctr_002"
+                        && e.date == "2026-11-20"
+                })
+                .map(|e| e.minutes)
+                .sum()
+        };
+        assert_eq!(cell(&app), 300);
+        app.crafts
+            .time
+            .set_cell_for_test(&mut app.ctx, "mem_sandra", "ctr_002", day, 390);
+        assert_eq!(cell(&app), 390, "raised by logging 1.5 h");
+        app.crafts
+            .time
+            .set_cell_for_test(&mut app.ctx, "mem_sandra", "ctr_002", day, 120);
+        assert_eq!(
+            cell(&app),
+            120,
+            "lowered by removing and logging back the excess"
+        );
+        app.crafts
+            .time
+            .set_cell_for_test(&mut app.ctx, "mem_sandra", "ctr_002", day, 0);
+        assert_eq!(cell(&app), 0);
+        app.goto(Page::Timesheet, 0);
+        render_page_once(&mut app);
     }
 
     #[test]

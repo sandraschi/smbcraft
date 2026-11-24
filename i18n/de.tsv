@@ -348,3 +348,24 @@
 	Add after step	Einfügen nach Schritt
 	Cost {cost}, profit {profit} ({pct}% of the contract)	Kosten {cost}, Gewinn {profit} ({pct} % des Vertrags)
 	Cost {cost} for time worth {value} ({pct}% margin so far)	Kosten {cost} für Zeit im Wert von {value} ({pct} % Marge bisher)
+	Week	Woche
+	to	bis
+	Previous week	Vorige Woche
+	This week	Diese Woche
+	Next week	Nächste Woche
+	Who and what	Wer und was
+	Total	Summe
+	Per day	Pro Tag
+	Internal	Intern
+	No time this week. Add a row below.	Diese Woche noch keine Zeit. Fügen Sie unten eine Zeile hinzu.
+	Add row:	Zeile hinzufügen:
+	On	Auf
+	Add row	Zeile hinzufügen
+	Type hours into a cell (1.5, 1:30, 90m). Raising a cell logs the difference; lowering it removes the newest unbilled time of that cell.	Stunden in eine Zelle tippen (1,5, 1:30, 90m). Erhöhen erfasst die Differenz; Senken entfernt die neueste nicht verrechnete Zeit dieser Zelle.
+	Mon	Mo
+	Tue	Di
+	Wed	Mi
+	Thu	Do
+	Fri	Fr
+	Sat	Sa
+	Sun	So

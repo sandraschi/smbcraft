@@ -51,6 +51,8 @@ Launch with `.\start.ps1` (or `start.bat`), or from `mcp-central-docs\starts\smb
 
 ## Timesheets
 
+**TimeCraft > Week** is the quickest way in: people and contracts down the side, Monday to Sunday across. Type hours into a cell (`1.5`, `1:30`, `90m`); raising a cell logs the difference, lowering it removes the newest unbilled time of that cell, and billed time cannot be lowered. Future days are read-only. Use **Add row** for a person and contract with no time yet that week.
+
 **TimeCraft > Log time** records time per team member: a day (today by default, never in the future), a duration (`1:30`, `1.5`, `90m` or `2h`), and optionally a contract, a project and a note. Time on a contract belongs to that contract's client and is billable unless you untick it; internal time is not.
 
 - **Who sees what:** CEO, Operations and Stockroom log and delete time; Finance reads it and bills it. Hours are visible to every role with timesheet access; money (time valued at the member's hourly rate) only to roles that see the team or invoices.
