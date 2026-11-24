@@ -6,7 +6,7 @@
 mod assets;
 mod assistant;
 mod bill;
-mod flows;
+pub mod flows;
 mod gain;
 mod helm;
 mod money;
@@ -50,6 +50,10 @@ pub trait SubApp {
     fn subpages(&self) -> &'static [SubPage];
     /// Draw `page`/`sub`. Only called for pairs listed in `subpages`.
     fn render(&mut self, ui: &mut Ui, page: Page, sub: usize, ctx: &mut SmbContext);
+    /// Items waiting for the active role (shown next to the craft's name).
+    fn badge(&self, _ctx: &SmbContext) -> usize {
+        0
+    }
 }
 
 /// Every bundled craft, with typed access for the shell and tests.

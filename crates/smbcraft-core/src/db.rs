@@ -197,6 +197,10 @@ fn ensure_schema(conn: &Connection) -> Result<(), SmbError> {
             "notes",
             "ALTER TABLE members ADD COLUMN notes TEXT NOT NULL DEFAULT ''",
         ),
+        (
+            "cost_rate_cents",
+            "ALTER TABLE members ADD COLUMN cost_rate_cents INTEGER NOT NULL DEFAULT 0",
+        ),
     ] {
         let mut stmt = conn.prepare("PRAGMA table_info(members)")?;
         let exists = stmt
@@ -346,7 +350,7 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
     }
     {
         let mut s = tx.prepare(
-            "INSERT INTO members (id, name, role, hourly_rate_cents, active, email, department, start_date, rbac_role, onboarding_json, notes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            "INSERT INTO members (id, name, role, hourly_rate_cents, active, email, department, start_date, rbac_role, onboarding_json, notes, cost_rate_cents) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         )?;
         for m in &ws.members {
             let onboarding_json = serde_json::to_string(&m.onboarding_steps)
@@ -363,6 +367,7 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
                 m.rbac_role.label(),
                 onboarding_json,
                 m.notes,
+                m.cost_rate_cents,
             ])?;
         }
     }
@@ -624,7 +629,7 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
     let mut members = Vec::new();
     {
         let mut s = conn.prepare(
-            "SELECT id, name, role, hourly_rate_cents, active, email, department, start_date, rbac_role, onboarding_json, notes FROM members ORDER BY rowid",
+            "SELECT id, name, role, hourly_rate_cents, active, email, department, start_date, rbac_role, onboarding_json, notes, cost_rate_cents FROM members ORDER BY rowid",
         )?;
         let rows = s.query_map([], |r| {
             let active_i: i64 = r.get(4)?;
@@ -636,6 +641,7 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
                 name: r.get(1)?,
                 role: r.get(2)?,
                 hourly_rate_cents: r.get(3)?,
+                cost_rate_cents: r.get(11)?,
                 active: active_i != 0,
                 email: r.get(5)?,
                 department: r.get(6)?,

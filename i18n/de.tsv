@@ -334,3 +334,13 @@
 	{hours} h, {value} of {total} ({pct}%)	{hours} h, {value} von {total} ({pct} %)
 	{hours} h, {pct}% of the contract value	{hours} h, {pct} % des Vertragswerts
 	{hours} h in {n} entries since {date}	{hours} h in {n} Einträgen seit {date}
+	Rates	Sätze
+	Billing (EUR/h)	Verrechnung (EUR/h)
+	Cost (EUR/h)	Kosten (EUR/h)
+	Save rates	Sätze speichern
+	Margin per hour:	Marge pro Stunde:
+	No cost rate yet: profit per contract uses the billing rate.	Noch kein Kostensatz: Der Gewinn pro Vertrag rechnet mit dem Verrechnungssatz.
+	Cost {cost}, profit {profit} ({pct}% margin)	Kosten {cost}, Gewinn {profit} ({pct} % Marge)
+	 (estimated: someone has no cost rate)	 (geschätzt: jemand hat keinen Kostensatz)
+	waiting	wartend
+	Workflow runs waiting for approval or the AI	Workflow-Läufe, die auf Freigabe oder die KI warten

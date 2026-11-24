@@ -62,6 +62,7 @@
     { "name": "smb_adjust_stock", "description": "Adjust a catalog product stock_qty by delta_qty." },
     { "name": "smb_list_members", "description": "List all team members and contractors in SMBCraft." },
     { "name": "smb_add_member", "description": "Add a team member or contractor." },
+    { "name": "smb_set_member_rates", "description": "Set a team member's billing rate (what clients pay per hour) and cost rate (what an hour costs the business; drives profit per contract)." },
     { "name": "smb_list_wiki_pages", "description": "List all internal wiki SOP pages in SMBCraft." },
     { "name": "smb_add_wiki_page", "description": "Add an internal SOP or wiki playbook page." },
     { "name": "smb_log_time", "description": "Log time for a team member, optionally on a contract (its client is taken from it) or for a client. Time with a client is billable unless billable is false." },

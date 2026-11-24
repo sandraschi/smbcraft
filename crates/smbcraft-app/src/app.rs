@@ -31,6 +31,7 @@ struct CraftEntry {
     monogram: &'static str,
     accent: egui::Color32,
     pages: Vec<SubPage>,
+    badge: usize,
 }
 
 pub struct SmbCraftApp {
@@ -245,6 +246,7 @@ impl SmbCraftApp {
                     monogram: c.monogram(),
                     accent: self.ctx.pal.series(i),
                     pages,
+                    badge: c.badge(&self.ctx),
                 })
             })
             .collect()
@@ -569,6 +571,20 @@ impl SmbCraftApp {
                             .status(format!("Switched active role to {}", role.label()));
                     }
                 }
+                let waiting = crate::subapps::flows::waiting_runs(&self.ctx);
+                if waiting > 0 {
+                    let pal = self.ctx.pal;
+                    let label = RichText::new(format!("{waiting} {}", self.ctx.t("waiting")))
+                        .strong()
+                        .color(pal.bg);
+                    if ui
+                        .add(egui::Button::new(label).fill(pal.warn))
+                        .on_hover_text(self.ctx.t("Workflow runs waiting for approval or the AI"))
+                        .clicked()
+                    {
+                        self.goto(Page::Workflows, 1);
+                    }
+                }
                 if self.ctx.engine.role().has(Permission::ViewDashboard) {
                     ui.label(format!(
                         "Net: {}",
@@ -637,11 +653,17 @@ impl SmbCraftApp {
             .show(ui, |ui| {
                 for e in &entries {
                     let has_active = e.pages.iter().any(|s| self.is_active(s));
-                    let header = RichText::new(e.title).strong().color(if has_active {
-                        pal.text
+                    let header = if e.badge > 0 {
+                        RichText::new(format!("{}  \u{25cf} {}", e.title, e.badge))
+                            .strong()
+                            .color(pal.warn)
                     } else {
-                        pal.muted
-                    });
+                        RichText::new(e.title).strong().color(if has_active {
+                            pal.text
+                        } else {
+                            pal.muted
+                        })
+                    };
                     let mut ch = egui::CollapsingHeader::new(header)
                         .id_salt(e.id)
                         .default_open(has_active);

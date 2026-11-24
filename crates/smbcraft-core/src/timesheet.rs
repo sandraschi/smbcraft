@@ -71,6 +71,36 @@ impl SmbEngine {
             .map_or(0, |m| m.hourly_rate_cents)
     }
 
+    /// Cost of an entry at the member's cost rate (the billing rate when no
+    /// cost rate is set), in cents.
+    pub fn time_cost_cents(&self, e: &TimeEntry) -> i64 {
+        let rate = self
+            .ws
+            .members
+            .iter()
+            .find(|m| m.id == e.member_id)
+            .map_or(0, |m| {
+                if m.cost_rate_cents > 0 {
+                    m.cost_rate_cents
+                } else {
+                    m.hourly_rate_cents
+                }
+            });
+        (rate * e.minutes + 30) / 60
+    }
+
+    fn has_cost_rate(&self, member_id: &str) -> bool {
+        self.ws
+            .members
+            .iter()
+            .any(|m| m.id == member_id && m.cost_rate_cents > 0)
+    }
+
+    /// Whether the active role may see cost rates and profit (team data).
+    pub fn sees_time_cost(&self) -> bool {
+        self.role().has(Permission::ViewTeam)
+    }
+
     /// Value of an entry at the member's hourly rate, in cents.
     pub fn time_value_cents(&self, e: &TimeEntry) -> i64 {
         (self.rate_of(&e.member_id) * e.minutes + 30) / 60
@@ -163,6 +193,14 @@ impl SmbEngine {
                 }
                 let minutes: i64 = entries.iter().map(|e| e.minutes).sum();
                 let value: i64 = entries.iter().map(|e| self.time_value_cents(e)).sum();
+                let cost: i64 = entries.iter().map(|e| self.time_cost_cents(e)).sum();
+                let estimated = entries.iter().any(|e| !self.has_cost_rate(&e.member_id));
+                let profit = c.value_cents - cost;
+                let margin = if c.value_cents > 0 {
+                    ((profit as f64 / c.value_cents as f64) * 1000.0).round() / 10.0
+                } else {
+                    0.0
+                };
                 let used = if c.value_cents > 0 {
                     ((value as f64 / c.value_cents as f64) * 1000.0).round() / 10.0
                 } else {
@@ -174,6 +212,9 @@ impl SmbEngine {
                     "value_cents": value, "value": format_eur(value),
                     "contract_value_cents": c.value_cents, "contract_value": format_eur(c.value_cents),
                     "used_pct": used,
+                    "cost_cents": cost, "cost": format_eur(cost),
+                    "profit_cents": profit, "profit": format_eur(profit),
+                    "margin_pct": margin, "cost_estimated": estimated,
                 }))
             })
             .collect()
@@ -350,14 +391,27 @@ impl SmbEngine {
                         v
                     })
                     .collect();
+                let cost_visible = self.sees_time_cost();
                 let strip = |mut v: Value| {
-                    if !money {
-                        if let Some(o) = v.as_object_mut() {
+                    if let Some(o) = v.as_object_mut() {
+                        if !money {
                             for k in [
                                 "value_cents",
                                 "value",
                                 "contract_value_cents",
                                 "contract_value",
+                            ] {
+                                o.remove(k);
+                            }
+                        }
+                        if !cost_visible {
+                            for k in [
+                                "cost_cents",
+                                "cost",
+                                "profit_cents",
+                                "profit",
+                                "margin_pct",
+                                "cost_estimated",
                             ] {
                                 o.remove(k);
                             }
@@ -620,6 +674,10 @@ mod tests {
             "Ops sees hours, not rates"
         );
         assert!(s["data"]["contracts"][0].get("used_pct").is_some());
+        assert!(
+            s["data"]["contracts"][0].get("profit_cents").is_none(),
+            "cost rates are team data"
+        );
         e.set_role(Role::Viewer);
         assert_eq!(
             dispatch(
@@ -630,6 +688,58 @@ mod tests {
                 }
             )["ok"],
             false
+        );
+    }
+
+    #[test]
+    fn profit_uses_cost_rates_and_flags_estimates() {
+        let mut e = SmbEngine::new_with_demo();
+        let b = e.contract_budgets();
+        let c1 = b
+            .iter()
+            .find(|c| c["contract_id"] == "ctr_001")
+            .cloned()
+            .unwrap_or_default();
+        let cost: i64 =
+            e.ws.time_entries
+                .iter()
+                .filter(|t| t.contract_id == "ctr_001")
+                .map(|t| {
+                    let r =
+                        e.ws.members
+                            .iter()
+                            .find(|m| m.id == t.member_id)
+                            .map_or(0, |m| m.cost_rate_cents);
+                    (r * t.minutes + 30) / 60
+                })
+                .sum();
+        assert_eq!(c1["cost_cents"], cost);
+        assert_eq!(
+            c1["profit_cents"].as_i64(),
+            c1["contract_value_cents"].as_i64().map(|v| v - cost)
+        );
+        assert_eq!(c1["cost_estimated"], false);
+        dispatch(
+            &mut e,
+            Command::UpdateMember {
+                id: "mem_steve".into(),
+                role: None,
+                department: None,
+                email: None,
+                hourly_rate_cents: None,
+                cost_rate_cents: Some(0),
+                rbac_role: None,
+                notes: None,
+            },
+        );
+        let c1 = e
+            .contract_budgets()
+            .into_iter()
+            .find(|c| c["contract_id"] == "ctr_001")
+            .unwrap_or_default();
+        assert_eq!(
+            c1["cost_estimated"], true,
+            "a member without a cost rate makes it an estimate"
         );
     }
 

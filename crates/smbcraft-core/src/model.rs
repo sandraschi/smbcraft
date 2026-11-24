@@ -187,6 +187,10 @@ pub struct TeamMember {
     pub name: String,
     pub role: String,
     pub hourly_rate_cents: i64,
+    /// What an hour costs the business (wage, overhead); 0 = not set, and
+    /// cost then falls back to the billing rate.
+    #[serde(default)]
+    pub cost_rate_cents: i64,
     pub active: bool,
     #[serde(default)]
     pub email: String,
@@ -486,6 +490,7 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
                 name: "Sandra Schipal".into(),
                 role: "Founder & Principal Architect".into(),
                 hourly_rate_cents: 14_000,
+                cost_rate_cents: 9_000,
                 active: true,
                 email: "sandra@vienna-studio.example".into(),
                 department: "Executive".into(),
@@ -499,6 +504,7 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
                 name: "Steve".into(),
                 role: "Strategy & Hardware Advisor".into(),
                 hourly_rate_cents: 12_000,
+                cost_rate_cents: 7_500,
                 active: true,
                 email: "steve@vienna-studio.example".into(),
                 department: "Operations".into(),

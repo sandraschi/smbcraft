@@ -400,6 +400,7 @@ fn budgets_page(ui: &mut Ui, ctx: &mut SmbContext, acts: &mut Vec<Act>) {
     let pal = ctx.pal;
     let role = ctx.engine.role();
     let money = ctx.engine.sees_time_money();
+    let cost_visible = ctx.engine.sees_time_cost();
     let budgets = if role.has(Permission::ViewContracts) {
         ctx.engine.contract_budgets()
     } else {
@@ -474,6 +475,25 @@ fn budgets_page(ui: &mut Ui, ctx: &mut SmbContext, acts: &mut Vec<Act>) {
                                     .replace("{pct}", &format!("{used:.1}"))
                             };
                             ui.label(RichText::new(detail).size(12.5).color(pal.muted));
+                            if cost_visible {
+                                let margin = b["margin_pct"].as_f64().unwrap_or(0.0);
+                                let colour = if margin >= 30.0 {
+                                    pal.good
+                                } else if margin >= 0.0 {
+                                    pal.warn
+                                } else {
+                                    pal.bad
+                                };
+                                let mut line = ctx
+                                    .t("Cost {cost}, profit {profit} ({pct}% margin)")
+                                    .replace("{cost}", b["cost"].as_str().unwrap_or_default())
+                                    .replace("{profit}", b["profit"].as_str().unwrap_or_default())
+                                    .replace("{pct}", &format!("{margin:.1}"));
+                                if b["cost_estimated"] == true {
+                                    line.push_str(ctx.t(" (estimated: someone has no cost rate)"));
+                                }
+                                ui.label(RichText::new(line).size(12.5).color(colour));
+                            }
                         });
                         ui.add_space(6.0);
                     }

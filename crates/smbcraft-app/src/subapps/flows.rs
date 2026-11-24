@@ -79,6 +79,9 @@ impl SubApp for FlowCraft {
     fn subpages(&self) -> &'static [SubPage] {
         PAGES
     }
+    fn badge(&self, ctx: &SmbContext) -> usize {
+        waiting_runs(ctx)
+    }
     fn render(&mut self, ui: &mut Ui, _page: Page, sub: usize, ctx: &mut SmbContext) {
         if self.ai.is_some() {
             ui.ctx().request_repaint_after(Duration::from_millis(250));
@@ -94,6 +97,25 @@ impl SubApp for FlowCraft {
             self.apply(a, ctx);
         }
     }
+}
+
+/// Runs waiting for approval or the AI that the active role may act on.
+pub fn waiting_runs(ctx: &SmbContext) -> usize {
+    let role = ctx.engine.role();
+    if !role.has(Permission::EditWorkflows) {
+        return 0;
+    }
+    ctx.engine
+        .ws
+        .workflow_runs
+        .iter()
+        .filter(|r| {
+            matches!(
+                r.status,
+                RunStatus::AwaitingApproval | RunStatus::AwaitingAi
+            ) && covers(role, r.workflow.run_as)
+        })
+        .count()
 }
 
 fn status_colour(pal: &Palette, s: RunStatus) -> Color32 {

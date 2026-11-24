@@ -26,6 +26,8 @@ pub struct TeamCraft {
     pub selected_member_id: Option<String>,
     pub notes: String,
     notes_for: Option<String>,
+    pub rate_edit: String,
+    pub cost_edit: String,
 }
 
 impl Default for TeamCraft {
@@ -41,6 +43,8 @@ impl Default for TeamCraft {
             selected_member_id: Some("mem_sandra".into()),
             notes: String::new(),
             notes_for: None,
+            rate_edit: String::new(),
+            cost_edit: String::new(),
         }
     }
 }
@@ -50,6 +54,7 @@ struct CardActions {
     toggle_step: Option<(String, usize)>,
     assign_asset: Option<(String, String)>,
     save_notes: Option<(String, String)>,
+    save_rates: Option<(String, Option<i64>, Option<i64>)>,
     copied_launch: bool,
 }
 
@@ -87,6 +92,12 @@ impl TeamCraft {
     fn sync_notes(&mut self, member: &TeamMember) {
         if self.notes_for.as_deref() != Some(member.id.as_str()) {
             self.notes = member.notes.clone();
+            self.rate_edit = format!("{:.2}", member.hourly_rate_cents as f64 / 100.0);
+            self.cost_edit = if member.cost_rate_cents > 0 {
+                format!("{:.2}", member.cost_rate_cents as f64 / 100.0)
+            } else {
+                String::new()
+            };
             self.notes_for = Some(member.id.clone());
         }
     }
@@ -304,6 +315,42 @@ impl TeamCraft {
             });
 
             ui.separator();
+            ui.label(RichText::new(ctx.t("Rates")).strong());
+            ui.horizontal_wrapped(|ui| {
+                let l = ui.label(ctx.t("Billing (EUR/h)"));
+                ui.add(egui::TextEdit::singleline(&mut self.rate_edit).desired_width(80.0))
+                    .labelled_by(l.id);
+                let l = ui.label(ctx.t("Cost (EUR/h)"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.cost_edit)
+                        .hint_text("not set")
+                        .desired_width(80.0),
+                )
+                .labelled_by(l.id);
+                if ui.button(ctx.t("Save rates")).clicked() {
+                    let cost = if self.cost_edit.trim().is_empty() || self.cost_edit.trim() == "0" {
+                        Some(0)
+                    } else {
+                        parse_eur_cents(&self.cost_edit)
+                    };
+                    a.save_rates = Some((m.id.clone(), parse_eur_cents(&self.rate_edit), cost));
+                }
+            });
+            let hint = if m.cost_rate_cents > 0 && m.hourly_rate_cents > 0 {
+                let margin = m.hourly_rate_cents - m.cost_rate_cents;
+                format!(
+                    "{} {} ({}%)",
+                    ctx.t("Margin per hour:"),
+                    format_eur(margin),
+                    margin * 100 / m.hourly_rate_cents
+                )
+            } else {
+                ctx.t("No cost rate yet: profit per contract uses the billing rate.")
+                    .to_string()
+            };
+            ui.label(RichText::new(hint).size(12.0).color(pal.muted));
+
+            ui.separator();
             let done = m.onboarding_steps.iter().filter(|s| s.done).count();
             let total = m.onboarding_steps.len();
             ui.horizontal(|ui| {
@@ -415,6 +462,19 @@ impl TeamCraft {
                 "Assigned hardware.",
             );
         }
+        if let Some((id, rate, cost)) = a.save_rates {
+            let cmd = Command::UpdateMember {
+                id,
+                role: None,
+                department: None,
+                email: None,
+                hourly_rate_cents: rate,
+                cost_rate_cents: cost,
+                rbac_role: None,
+                notes: None,
+            };
+            ctx.run_ok(cmd, "Saved rates.");
+        }
         if let Some((id, notes)) = a.save_notes {
             let cmd = Command::UpdateMember {
                 id,
@@ -422,6 +482,7 @@ impl TeamCraft {
                 department: None,
                 email: None,
                 hourly_rate_cents: None,
+                cost_rate_cents: None,
                 rbac_role: None,
                 notes: Some(notes),
             };

@@ -158,6 +158,8 @@ pub enum Command {
         department: Option<String>,
         email: Option<String>,
         hourly_rate_cents: Option<i64>,
+        #[serde(default)]
+        cost_rate_cents: Option<i64>,
         rbac_role: Option<Role>,
         notes: Option<String>,
     },
@@ -1002,6 +1004,7 @@ impl SmbEngine {
                     name,
                     role: role.unwrap_or_else(|| "Contributor".into()),
                     hourly_rate_cents,
+                    cost_rate_cents: 0,
                     active: true,
                     email: String::new(),
                     department: "General".into(),
@@ -1056,6 +1059,7 @@ impl SmbEngine {
                         role_title.trim().to_string()
                     },
                     hourly_rate_cents,
+                    cost_rate_cents: 0,
                     active: true,
                     email: email.unwrap_or_default().trim().to_string(),
                     department: department
@@ -1093,6 +1097,7 @@ impl SmbEngine {
                 department,
                 email,
                 hourly_rate_cents,
+                cost_rate_cents,
                 rbac_role,
                 notes,
             } => {
@@ -1109,6 +1114,11 @@ impl SmbEngine {
                     }
                     if let Some(e) = email {
                         m.email = e.trim().to_string();
+                    }
+                    if let Some(cost) = cost_rate_cents {
+                        if cost >= 0 {
+                            m.cost_rate_cents = cost;
+                        }
                     }
                     if let Some(rate) = hourly_rate_cents {
                         if rate >= 0 {
@@ -3226,6 +3236,7 @@ mod tests {
                 department: None,
                 email: None,
                 hourly_rate_cents: Some(5000),
+                cost_rate_cents: Some(3000),
                 rbac_role: None,
                 notes: Some("Forklift certified".into()),
             },

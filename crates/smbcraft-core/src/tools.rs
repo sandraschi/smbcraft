@@ -198,6 +198,7 @@ pub const TOOLS: &[Tool] = &[
     // Team & knowledge
     Tool { name: "smb_list_members", group: Group::People, description: "List all team members and contractors in SMBCraft.", args: &[], permission: Some(P::ViewTeam), extra: None, writes: false, example: "{}" },
     Tool { name: "smb_add_member", group: Group::People, description: "Add a team member or contractor.", args: &[arg("name", Str, true, "Full name."), arg("role", Str, false, "Job title."), arg("hourly_rate_cents", Int, true, "Hourly rate in euro cents.")], permission: Some(P::EditTeam), extra: None, writes: true, example: r#"{"name": "Klara", "role": "Stockroom Lead", "hourly_rate_cents": 4200}"# },
+    Tool { name: "smb_set_member_rates", group: Group::People, description: "Set a team member's billing rate (what clients pay per hour) and cost rate (what an hour costs the business; drives profit per contract).", args: &[ID, arg("hourly_rate_cents", Int, false, "Billing rate per hour in euro cents."), arg("cost_rate_cents", Int, false, "Cost per hour in euro cents (0 = not set).")], permission: Some(P::EditTeam), extra: None, writes: true, example: r#"{"id": "mem_steve", "cost_rate_cents": 7800}"# },
     Tool { name: "smb_list_wiki_pages", group: Group::People, description: "List all internal wiki SOP pages in SMBCraft.", args: &[], permission: Some(P::ViewWiki), extra: None, writes: false, example: "{}" },
     Tool { name: "smb_add_wiki_page", group: Group::People, description: "Add an internal SOP or wiki playbook page.", args: &[arg("title", Str, true, "Page title."), arg("category", Str, false, "Category, e.g. SOP (default General)."), arg("body", Str, true, "Page text; one step per line works well.")], permission: Some(P::EditWiki), extra: None, writes: true, example: r#"{"title": "Month-end close", "category": "SOP", "body": "Reconcile accounts\nSend open invoices"}"# },
     // Timesheets
@@ -397,6 +398,16 @@ pub fn command_for(name: &str, args: &Value) -> Result<Command, String> {
             project: opt(args, "project"),
             note: opt(args, "note"),
             billable: args["billable"].as_bool(),
+        },
+        "smb_set_member_rates" => Command::UpdateMember {
+            id: s(args, "id"),
+            role: None,
+            department: None,
+            email: None,
+            hourly_rate_cents: args["hourly_rate_cents"].as_i64(),
+            cost_rate_cents: args["cost_rate_cents"].as_i64(),
+            rbac_role: None,
+            notes: None,
         },
         "smb_list_time" => Command::ListTimeEntries {
             member_id: opt(args, "member_id"),

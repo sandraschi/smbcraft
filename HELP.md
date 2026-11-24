@@ -56,6 +56,7 @@ Launch with `.\start.ps1` (or `start.bat`), or from `mcp-central-docs\starts\smb
 - **Who sees what:** CEO, Operations and Stockroom log and delete time; Finance reads it and bills it. Hours are visible to every role with timesheet access; money (time valued at the member's hourly rate) only to roles that see the team or invoices.
 - **Billing:** **TimeCraft > Budgets & billing > Bill now** (or `smbcraft-mcp time bill --client cli_tuw`, or `smb_bill_time`) turns a client's billable, unbilled time up to a date into one Draft invoice at the members' rates. Those entries then point at the invoice and cannot be deleted.
 - **Contract budgets:** per contract, the value of the time logged against the contract value ("used %"), green below 80%, amber from 80%, red from 100%.
+- **Cost and profit:** each team member has a billing rate and a cost rate (**TeamCraft > Employee Card > Rates**, or `smb_set_member_rates`). Contract budgets then show the cost of the time, the profit (contract value minus cost) and the margin, to roles that see the team. Without a cost rate the billing rate stands in and the line says it is an estimate.
 - **Workflows:** the `bill_unbilled_time` template (bookkeeper, every 30 days) drafts one invoice per client after approval; `contract_budget_watch` (task supervisor, weekly) creates a task for every contract at 80% or more. Query steps can load `unbilled_time` and `contract_budget`.
 - **Export:** `smbcraft-mcp export-csv time`.
 
@@ -174,7 +175,7 @@ ShopCraft writes events to the craft-biz file bus (`CRAFT_BIZ_BUS`, else `%LOCAL
 
 ## MCP Server
 
-`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 58 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
+`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 59 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
 
 ### Connect a client
 
@@ -278,6 +279,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 |---|---|---|---|
 | `smb_list_members` | List all team members and contractors in SMBCraft. | none | ceo |
 | `smb_add_member` (writes) | Add a team member or contractor. | `name` string, `role`? string, `hourly_rate_cents` integer | ceo |
+| `smb_set_member_rates` (writes) | Set a team member's billing rate (what clients pay per hour) and cost rate (what an hour costs the business; drives profit per contract). | `id` string, `hourly_rate_cents`? integer, `cost_rate_cents`? integer | ceo |
 | `smb_list_wiki_pages` | List all internal wiki SOP pages in SMBCraft. | none | all roles |
 | `smb_add_wiki_page` (writes) | Add an internal SOP or wiki playbook page. | `title` string, `category`? string, `body` string | ceo, ops |
 
