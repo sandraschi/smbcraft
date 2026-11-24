@@ -10,7 +10,7 @@ SMBCraft consolidates core small-business workflows into a single native desktop
 |---|---|---|
 | Executive Dashboard & P&L Rollup | **Implemented** | Real-time paid revenue, outstanding receivables, expenses, net cashflow, active contracts, open tasks |
 | CEO & CFO Cockpit (`helmcraft` pillar) | **Implemented** | Treasury cash, monthly burn, runway months, live risk radar, board briefing, SQLite snapshot history |
-| Invoicing (`billcraft` pillar) | **Implemented** | Create client-linked invoices, track `Draft` / `Sent` / `Paid`, mark paid, due-date tracking |
+| Invoicing & Subscriptions (`billcraft` embedded) | **Implemented** | Full embedded `billcraft-app`: invoices, line items, recurring subscriptions, ebInterface XML, XRechnung/Peppol parties, SEPA, Paid/Overdue KPIs |
 | Expense Tracking (`spendcraft` pillar) | **Implemented** | Log vendor expenses, categories, deductible flags, and category rollups |
 | Contracts (`contractcraft` pillar) | **Implemented** | Track client contracts, contract value, status (`Draft` / `Active` / `Completed`), renewal dates |
 | Clients & CRM (`gaincraft` pillar) | **Implemented** | Client directory with company, email, notes, and invoice/contract linkage |
