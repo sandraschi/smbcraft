@@ -12,7 +12,7 @@ SMBCraft consolidates core small-business workflows into a single native desktop
 | CEO & CFO Cockpit (`helmcraft` pillar) | **Implemented** | Treasury cash, monthly burn, runway months, live risk radar, board briefing, SQLite snapshot history |
 | Invoicing & Subscriptions (`billcraft` embedded) | **Implemented** | Full embedded `billcraft-app`: invoices, line items, recurring subscriptions, ebInterface XML, XRechnung/Peppol parties, SEPA, Paid/Overdue KPIs |
 | Expense Tracking (`spendcraft` pillar) | **Implemented** | Log vendor expenses, categories, deductible flags, and category rollups |
-| Contracts (`contractcraft` pillar) | **Implemented** | Track client contracts, contract value, status (`Draft` / `Active` / `Completed`), renewal dates |
+| Contracts & Lifecycle (`contractcraft` embedded) | **Implemented** | Full embedded `contractcraft-app`: pipeline board, clause risk scanning, version redline diff, Ed25519 seals & tamper verification, renewal deadlines, templates |
 | Clients & CRM (`gaincraft` pillar) | **Implemented** | Client directory with company, email, notes, and invoice/contract linkage |
 | Operations & Issue Tracking (`taskcraft` embedded) | **Implemented** | Full embedded `taskcraft-app` Workstation: Kanban Board with swimlanes & filters, Issues Table, Milestones & burn-up, Git Sync & commit linking, Audit Log, Inspector drawer (comments, labels, blockers/relations), and fleet Signals Dock |
 | Bank Accounts & Cash (`moneycraft` pillar) | **Implemented** | Multi-account balances, cash reserve tracking, and balance adjustments |

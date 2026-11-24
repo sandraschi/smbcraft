@@ -1,39 +1,28 @@
-//! GainCraft + ContractCraft: clients and contracts.
+//! GainCraft (clients) + Embedded full ContractCraft (`contractcraft-app`).
 
 use super::{sp, SubApp, SubPage};
-use crate::context::{euros, parse_eur_cents, AppLocale, Page, SmbContext};
+use crate::context::{euros, AppLocale, Page, SmbContext};
 use crate::insights;
 use crate::ui::charts::{self, eur_short};
 use crate::ui::widgets;
-use eframe::egui::{self, Ui};
-use smbcraft_core::model::{format_eur, ContractStatus};
+use contractcraft_app::ContractApp;
+use craft_biz_ui::app::Shell;
+use eframe::egui::{self, RichText, Ui};
 use smbcraft_core::Command;
+use std::path::PathBuf;
 
 const PAGES: &[SubPage] = &[
     sp(Page::Clients, 0, "Clients"),
     sp(Page::Contracts, 0, "Contracts"),
 ];
 
+#[derive(Default)]
 pub struct GainCraft {
     pub client_name: String,
     pub client_company: String,
     pub client_email: String,
-    pub ctr_client_idx: usize,
-    pub ctr_title: String,
-    pub ctr_eur: String,
-}
-
-impl Default for GainCraft {
-    fn default() -> Self {
-        Self {
-            client_name: String::new(),
-            client_company: String::new(),
-            client_email: String::new(),
-            ctr_client_idx: 0,
-            ctr_title: String::new(),
-            ctr_eur: "3000.00".into(),
-        }
-    }
+    contracts_shell: Option<Shell<ContractApp>>,
+    contracts_err: Option<String>,
 }
 
 impl SubApp for GainCraft {
@@ -134,113 +123,44 @@ impl GainCraft {
         );
     }
 
-    fn contracts(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
-        let pal = ctx.pal;
-        widgets::panel(ui, &pal, ctx.t("New contract"), None, |ui| {
-            if ctx.engine.ws.clients.is_empty() {
-                widgets::empty_state(ui, &pal, ctx.t("Add a client first."));
-                return;
-            }
-            if self.ctr_client_idx >= ctx.engine.ws.clients.len() {
-                self.ctr_client_idx = 0;
-            }
-            ui.horizontal_wrapped(|ui| {
-                egui::ComboBox::from_label(ctx.t("Client"))
-                    .selected_text(&ctx.engine.ws.clients[self.ctr_client_idx].company)
-                    .show_ui(ui, |ui| {
-                        for (idx, c) in ctx.engine.ws.clients.iter().enumerate() {
-                            ui.selectable_value(&mut self.ctr_client_idx, idx, &c.company);
-                        }
-                    });
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.ctr_title)
-                        .hint_text(ctx.t("Contract title")),
-                );
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.ctr_eur)
-                        .desired_width(90.0)
-                        .hint_text("EUR"),
-                );
-                if widgets::primary(ui, &pal, ctx.t("Add Contract")).clicked() {
-                    match parse_eur_cents(&self.ctr_eur) {
-                        Some(cents) => {
-                            let client_id = ctx.engine.ws.clients[self.ctr_client_idx].id.clone();
-                            let cmd = Command::AddContract {
-                                id: None,
-                                client_id,
-                                title: self.ctr_title.clone(),
-                                value_cents: cents,
-                                renewal_date: None,
-                            };
-                            if ctx.run_ok(cmd, "Added contract and saved to DB.") {
-                                self.ctr_title.clear();
-                            }
-                        }
-                        None => ctx.status("Enter a valid positive EUR amount."),
-                    }
+    fn resolve_contracts_db(ctx: &SmbContext) -> PathBuf {
+        match &ctx.db_path {
+            None => std::env::temp_dir()
+                .join(format!("smbcraft_contract_test_{}.db", uuid::Uuid::new_v4())),
+            Some(smb_db) => {
+                let default_smb_dir = std::env::var("LOCALAPPDATA")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| PathBuf::from("."))
+                    .join("smbcraft");
+                if smb_db.parent() == Some(default_smb_dir.as_path()) {
+                    contractcraft_app::default_db()
+                } else {
+                    smb_db
+                        .parent()
+                        .map(|p| p.join("contractcraft.db"))
+                        .unwrap_or_else(contractcraft_app::default_db)
                 }
-            });
-        });
-        ui.add_space(10.0);
-        let mut complete: Option<String> = None;
-        let q = ctx.search_query.clone();
-        widgets::two_up(
-            ui,
-            |ui| {
-                widgets::panel(ui, &pal, ctx.t("Contracts"), None, |ui| {
-                    let ws = &ctx.engine.ws;
-                    egui::Grid::new("contracts_grid")
-                        .striped(true)
-                        .min_col_width(90.0)
-                        .show(ui, |ui| {
-                            for h in [
-                                "ID", "Title", "Client", "Value", "Status", "Renewal", "Action",
-                            ] {
-                                widgets::th(ui, &pal, h);
-                            }
-                            ui.end_row();
-                            for c in ws.contracts.iter().filter(|c| {
-                                widgets::matches(
-                                    &q,
-                                    &[&c.title, &c.id, &insights::client_name(ws, &c.client_id)],
-                                )
-                            }) {
-                                ui.monospace(&c.id);
-                                ui.label(&c.title);
-                                ui.label(insights::client_name(ws, &c.client_id));
-                                ui.label(format_eur(c.value_cents));
-                                let col = if c.status == ContractStatus::Active {
-                                    pal.good
-                                } else {
-                                    pal.muted
-                                };
-                                widgets::badge(ui, &pal, c.status.label(), col);
-                                ui.label(&c.renewal_date);
-                                if c.status == ContractStatus::Active {
-                                    if ui.button("Complete").clicked() {
-                                        complete = Some(c.id.clone());
-                                    }
-                                } else {
-                                    ui.label("-");
-                                }
-                                ui.end_row();
-                            }
-                        });
-                });
-            },
-            |ui| {
-                widgets::panel(ui, &pal, ctx.t("Portfolio by status"), None, |ui| {
-                    let items: Vec<_> = insights::contracts_by_status(&ctx.engine.ws)
-                        .into_iter()
-                        .enumerate()
-                        .map(|(i, (l, v))| (l, euros(v), pal.series(i)))
-                        .collect();
-                    charts::donut(ui, &pal, &items, 190.0, ctx.t("contract value"), &eur_short);
-                });
-            },
-        );
-        if let Some(id) = complete {
-            ctx.run_ok(Command::CompleteContract { id }, "Contract completed.");
+            }
+        }
+    }
+
+    fn contracts(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
+        if self.contracts_shell.is_none() && self.contracts_err.is_none() {
+            let db = Self::resolve_contracts_db(ctx);
+            match contractcraft_app::open_embedded(&db) {
+                Ok(shell) => self.contracts_shell = Some(shell),
+                Err(err) => self.contracts_err = Some(err),
+            }
+        }
+        if let Some(ref err) = self.contracts_err {
+            ui.label(
+                RichText::new(format!("ContractCraft failed to open: {err}")).color(ctx.pal.bad),
+            );
+            return;
+        }
+        if let Some(ref mut shell) = self.contracts_shell {
+            shell.set_lang_de(ctx.locale == AppLocale::Deutsch);
+            shell.show(ui);
         }
     }
 }
