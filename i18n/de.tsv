@@ -331,3 +331,6 @@
 	Bill now	Jetzt verrechnen
 	Billing needs a role that edits invoices.	Zum Verrechnen braucht es eine Rolle, die Rechnungen bearbeitet.
 	Used at least (%)	Mindestens verbraucht (%)
+	{hours} h, {value} of {total} ({pct}%)	{hours} h, {value} von {total} ({pct} %)
+	{hours} h, {pct}% of the contract value	{hours} h, {pct} % des Vertragswerts
+	{hours} h in {n} entries since {date}	{hours} h in {n} Einträgen seit {date}

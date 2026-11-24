@@ -767,10 +767,13 @@ fn run_detail(
                         .color(pal.muted),
                     );
                     ui.horizontal(|ui| {
-                        if ui
-                            .add_enabled(mine, egui::Button::new(ctx.t("Approve")))
-                            .clicked()
-                        {
+                        let approve = egui::Button::new(
+                            RichText::new(ctx.t("Approve"))
+                                .color(pal.on_accent)
+                                .strong(),
+                        )
+                        .fill(pal.accent);
+                        if ui.add_enabled(mine, approve).clicked() {
                             acts.push(Act::Approve(run.id.clone()));
                         }
                         if ui
@@ -824,15 +827,17 @@ fn run_detail(
                     }
                     let filled =
                         !answers.is_empty() && answers.iter().all(|a| !a.trim().is_empty());
-                    if ui
-                        .add_enabled(
-                            mine && filled && !busy,
-                            egui::Button::new(ctx.t("Hand in my answers")),
-                        )
-                        .clicked()
-                    {
-                        acts.push(Act::Answer(run.id.clone()));
-                    }
+                    ui.horizontal(|ui| {
+                        if ui
+                            .add_enabled(
+                                mine && filled && !busy,
+                                egui::Button::new(ctx.t("Hand in my answers")),
+                            )
+                            .clicked()
+                        {
+                            acts.push(Act::Answer(run.id.clone()));
+                        }
+                    });
                 });
             }
             _ => {}
@@ -948,12 +953,7 @@ fn edit_workflow(
     };
     widgets::panel(ui, &pal, title, subtitle.as_deref(), |ui| {
         text_field(ui, ctx.t("Name"), &mut d.name, "");
-        text_field(
-            ui,
-            ctx.t("Description"),
-            &mut d.description,
-            "what it is for",
-        );
+        text_area(ui, ctx.t("Description"), &mut d.description, 2);
         pick(
             ui,
             "wf_run_as",

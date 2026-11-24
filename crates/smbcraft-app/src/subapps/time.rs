@@ -284,12 +284,15 @@ impl TimeCraft {
                             egui::Checkbox::new(&mut self.billable, ctx.t("Billable")),
                         );
                         let ok = can_edit && parsed.is_some() && !self.member.is_empty();
-                        if ui
-                            .add_enabled(ok, egui::Button::new(ctx.t("Log")))
-                            .clicked()
-                        {
-                            left.push(Act::Log);
-                        }
+                        ui.horizontal(|ui| {
+                            let log = egui::Button::new(
+                                RichText::new(ctx.t("Log")).color(pal.on_accent).strong(),
+                            )
+                            .fill(pal.accent);
+                            if ui.add_enabled(ok, log).clicked() {
+                                left.push(Act::Log);
+                            }
+                        });
                     },
                 );
                 ui.add_space(10.0);
@@ -326,22 +329,14 @@ impl TimeCraft {
                             widgets::empty_state(ui, &pal, ctx.t("No time logged yet."));
                         }
                         for e in &entries {
-                            ui.horizontal_wrapped(|ui| {
+                            ui.horizontal(|ui| {
                                 ui.label(RichText::new(&e.date).monospace());
                                 ui.label(
-                                    RichText::new(format!("{:>5.1} h", hours(e.minutes)))
+                                    RichText::new(format!("{:>4.1} h", hours(e.minutes)))
                                         .monospace()
                                         .strong(),
                                 );
                                 ui.label(name_of(&e.member_id));
-                                let what = if e.contract_id.is_empty() {
-                                    e.project.clone()
-                                } else {
-                                    contract_of(&e.contract_id)
-                                };
-                                if !what.is_empty() {
-                                    widgets::badge(ui, &pal, &what, pal.info);
-                                }
                                 if !e.invoice_id.is_empty() {
                                     widgets::badge(
                                         ui,
@@ -351,23 +346,46 @@ impl TimeCraft {
                                     );
                                 } else if e.billable {
                                     widgets::badge(ui, &pal, "billable", pal.warn);
+                                } else {
+                                    widgets::badge(ui, &pal, "internal", pal.muted);
                                 }
-                                if money {
-                                    ui.label(
-                                        RichText::new(format_eur(ctx.engine.time_value_cents(e)))
-                                            .color(pal.muted),
+                                if can_edit && e.invoice_id.is_empty() {
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            if ui.small_button("Delete").clicked() {
+                                                right.push(Act::Delete(e.id.clone()));
+                                            }
+                                        },
                                     );
                                 }
-                                if !e.note.is_empty() {
-                                    ui.label(RichText::new(&e.note).color(pal.muted));
-                                }
-                                if can_edit
-                                    && e.invoice_id.is_empty()
-                                    && ui.small_button("Delete").clicked()
-                                {
-                                    right.push(Act::Delete(e.id.clone()));
-                                }
                             });
+                            let what = if e.contract_id.is_empty() {
+                                e.project.clone()
+                            } else {
+                                contract_of(&e.contract_id)
+                            };
+                            let mut parts: Vec<String> = Vec::new();
+                            if !what.is_empty() {
+                                parts.push(what);
+                            }
+                            if money {
+                                parts.push(format_eur(ctx.engine.time_value_cents(e)));
+                            }
+                            if !e.note.is_empty() {
+                                parts.push(e.note.clone());
+                            }
+                            if !parts.is_empty() {
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(parts.join("  \u{b7}  "))
+                                            .size(12.5)
+                                            .color(pal.muted),
+                                    )
+                                    .wrap(),
+                                );
+                            }
+                            ui.add_space(4.0);
                         }
                     },
                 );
@@ -442,14 +460,18 @@ fn budgets_page(ui: &mut Ui, ctx: &mut SmbContext, acts: &mut Vec<Act>) {
                                 ui.available_width(),
                             );
                             let detail = if money {
-                                format!(
-                                    "{} h, {} of {} ({used:.1}%)",
-                                    b["hours"],
-                                    b["value"].as_str().unwrap_or_default(),
-                                    b["contract_value"].as_str().unwrap_or_default()
-                                )
+                                ctx.t("{hours} h, {value} of {total} ({pct}%)")
+                                    .replace("{hours}", &b["hours"].to_string())
+                                    .replace("{value}", b["value"].as_str().unwrap_or_default())
+                                    .replace(
+                                        "{total}",
+                                        b["contract_value"].as_str().unwrap_or_default(),
+                                    )
+                                    .replace("{pct}", &format!("{used:.1}"))
                             } else {
-                                format!("{} h, {used:.1}% of the contract value", b["hours"])
+                                ctx.t("{hours} h, {pct}% of the contract value")
+                                    .replace("{hours}", &b["hours"].to_string())
+                                    .replace("{pct}", &format!("{used:.1}"))
                             };
                             ui.label(RichText::new(detail).size(12.5).color(pal.muted));
                         });
@@ -484,34 +506,48 @@ fn budgets_page(ui: &mut Ui, ctx: &mut SmbContext, acts: &mut Vec<Act>) {
                         ui.add_space(6.0);
                     }
                     for u in &unbilled {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                RichText::new(u["client_name"].as_str().unwrap_or_default())
-                                    .strong(),
-                            );
-                            ui.label(format!(
-                                "{} h in {} entries since {}",
-                                u["hours"],
-                                u["entries"],
-                                u["since"].as_str().unwrap_or_default()
-                            ));
-                            if money {
-                                widgets::badge(
-                                    ui,
-                                    &pal,
-                                    u["value"].as_str().unwrap_or_default(),
-                                    pal.accent,
+                        widgets::card(ui, &pal, |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new(u["client_name"].as_str().unwrap_or_default())
+                                        .strong(),
                                 );
-                            }
-                            if ui
-                                .add_enabled(can_bill, egui::Button::new(ctx.t("Bill now")))
-                                .clicked()
-                            {
-                                right.push(Act::Bill(
-                                    u["client_id"].as_str().unwrap_or_default().to_string(),
-                                ));
-                            }
+                                if money {
+                                    widgets::badge(
+                                        ui,
+                                        &pal,
+                                        u["value"].as_str().unwrap_or_default(),
+                                        pal.accent,
+                                    );
+                                }
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui
+                                            .add_enabled(
+                                                can_bill,
+                                                egui::Button::new(ctx.t("Bill now")),
+                                            )
+                                            .clicked()
+                                        {
+                                            right.push(Act::Bill(
+                                                u["client_id"]
+                                                    .as_str()
+                                                    .unwrap_or_default()
+                                                    .to_string(),
+                                            ));
+                                        }
+                                    },
+                                );
+                            });
+                            let detail = ctx
+                                .t("{hours} h in {n} entries since {date}")
+                                .replace("{hours}", &u["hours"].to_string())
+                                .replace("{n}", &u["entries"].to_string())
+                                .replace("{date}", u["since"].as_str().unwrap_or_default());
+                            ui.label(RichText::new(detail).size(12.5).color(pal.muted));
                         });
+                        ui.add_space(6.0);
                     }
                     if !can_bill && !unbilled.is_empty() {
                         ui.label(
