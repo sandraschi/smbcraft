@@ -5,12 +5,16 @@ use crate::context::{euros, AppLocale, Page, SmbContext};
 use crate::insights;
 use crate::ui::charts::{self, eur_short, Series};
 use crate::ui::widgets::{self, Kpi};
+use craft_biz_ui::app::Shell;
 use eframe::egui::{self, RichText, Ui};
+use helmcraft_app::HelmApp;
 use smbcraft_core::model::format_eur;
 use smbcraft_core::Command;
+use std::path::PathBuf;
 
 const PAGES: &[SubPage] = &[
     sp(Page::Dashboard, 0, "Overview"),
+    sp(Page::Dashboard, 1, "HelmCraft Studio"),
     sp(Page::Cockpit, 0, "Treasury & Runway"),
     sp(Page::Cockpit, 1, "Risk Radar"),
     sp(Page::Cockpit, 2, "Briefing & Snapshots"),
@@ -19,6 +23,8 @@ const PAGES: &[SubPage] = &[
 #[derive(Default)]
 pub struct HelmCraft {
     pub snapshot_note: String,
+    helm_shell: Option<Shell<HelmApp>>,
+    helm_err: Option<String>,
 }
 
 impl SubApp for HelmCraft {
@@ -36,10 +42,54 @@ impl SubApp for HelmCraft {
     }
     fn render(&mut self, ui: &mut Ui, page: Page, sub: usize, ctx: &mut SmbContext) {
         match (page, sub) {
+            (Page::Dashboard, 1) => self.embedded_studio(ui, ctx),
             (Page::Dashboard, _) => overview(ui, ctx),
             (Page::Cockpit, 1) => risk_radar(ui, ctx),
             (Page::Cockpit, 2) => self.briefing(ui, ctx),
             _ => treasury(ui, ctx),
+        }
+    }
+}
+
+impl HelmCraft {
+    fn resolve_db(ctx: &SmbContext) -> PathBuf {
+        match &ctx.db_path {
+            None => std::env::temp_dir()
+                .join(format!("smbcraft_helm_test_{}.db", uuid::Uuid::new_v4())),
+            Some(smb_db) => {
+                let default_smb_dir = std::env::var("LOCALAPPDATA")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| PathBuf::from("."))
+                    .join("smbcraft");
+                if smb_db.parent() == Some(default_smb_dir.as_path()) {
+                    helmcraft_app::default_db()
+                } else {
+                    smb_db
+                        .parent()
+                        .map(|p| p.join("helmcraft.db"))
+                        .unwrap_or_else(helmcraft_app::default_db)
+                }
+            }
+        }
+    }
+
+    fn embedded_studio(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
+        if self.helm_shell.is_none() && self.helm_err.is_none() {
+            let db = Self::resolve_db(ctx);
+            match helmcraft_app::open_embedded(&db) {
+                Ok(shell) => self.helm_shell = Some(shell),
+                Err(err) => self.helm_err = Some(err),
+            }
+        }
+        if let Some(ref err) = self.helm_err {
+            ui.label(
+                RichText::new(format!("HelmCraft Studio failed to open: {err}")).color(ctx.pal.bad),
+            );
+            return;
+        }
+        if let Some(ref mut shell) = self.helm_shell {
+            shell.set_lang_de(ctx.locale == AppLocale::Deutsch);
+            shell.show(ui);
         }
     }
 }

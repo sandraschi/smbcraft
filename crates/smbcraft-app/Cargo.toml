@@ -20,6 +20,7 @@ contractcraft-app = { path = "../../../contractcraft/crates/contractcraft-app" }
 deskcraft-app = { path = "../../../deskcraft/crates/deskcraft-app" }
 formcraft-app = { path = "../../../formcraft/crates/formcraft-app" }
 gaincraft-app = { path = "../../../gaincraft/crates/gaincraft-app" }
+helmcraft-app = { path = "../../../helmcraft/crates/helmcraft-app" }
 taskcraft-app = { path = "../../../taskcraft/crates/taskcraft-app" }
 wikicraft-app = { path = "../../../wikicraft/crates/wikicraft-app" }
 craft-i18n.workspace = true
