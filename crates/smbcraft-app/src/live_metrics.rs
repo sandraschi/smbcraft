@@ -382,6 +382,20 @@ pub fn seed_all_suite_apps(smb_db: Option<&Path>) -> (usize, Vec<String>) {
         "team_demo_seed"
     );
 
+    // Also seed custom-engine crafts (BillCraft + SpendCraft) so invoicing and
+    // expenses look rich out of the box when seeding a demo company.
+    let bill_path = resolve_sibling(smb_db, "billcraft.db", billcraft_app::default_db);
+    match billcraft_app::seed_demo_at(&bill_path) {
+        Ok(_) => ok += 1,
+        Err(e) => errs.push(format!("BillCraft: {e}")),
+    }
+
+    let spend_path = resolve_sibling(smb_db, "spendcraft.db", spendcraft_app::default_db);
+    match spendcraft_app::seed_demo_at(&spend_path) {
+        Ok(_) => ok += 1,
+        Err(e) => errs.push(format!("SpendCraft: {e}")),
+    }
+
     (ok, errs)
 }
 
@@ -397,12 +411,14 @@ mod tests {
 
         let (seeded, errs) = seed_all_suite_apps(Some(&smb_db));
         assert!(errs.is_empty(), "seed errors: {errs:?}");
-        assert_eq!(seeded, 5);
+        assert_eq!(seeded, 7);
 
         let metrics = LiveFleetMetrics::collect(Some(&smb_db));
-        assert!(metrics.sources_online >= 4, "sources_online={}", metrics.sources_online);
+        assert!(metrics.sources_online >= 6, "sources_online={}", metrics.sources_online);
         assert!(metrics.gain_active_accounts > 0);
         assert!(metrics.team_employees > 0);
+        assert!(metrics.spend_pending_claims > 0);
+        assert!(metrics.bill_receivables_cents > 0 || metrics.bill_open_invoices > 0);
 
         let ai_ctx = metrics.summary_for_ai().unwrap_or_default();
         assert!(ai_ctx.contains("GainCraft:"));

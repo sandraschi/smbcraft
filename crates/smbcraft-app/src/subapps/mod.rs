@@ -82,23 +82,28 @@ pub struct Crafts {
 }
 
 impl Crafts {
-    /// Sidebar order.
+    /// Sidebar order (grouped contiguously by domain).
     pub fn list(&self) -> [&dyn SubApp; 16] {
         [
+            // EXECUTIVE
             &self.helm,
+            // FINANCE & BILLING
             &self.bill,
             &self.buch,
             &self.spend,
             &self.money,
-            &self.team,
-            &self.hire,
+            // SALES & OPERATIONS
             &self.gain,
             &self.assets,
             &self.task,
             &self.desk,
+            // PEOPLE & KNOWLEDGE
+            &self.team,
+            &self.hire,
             &self.time,
             &self.wiki,
             &self.form,
+            // AUTOMATION & AI
             &self.flows,
             &self.assistant,
         ]

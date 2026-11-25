@@ -573,7 +573,7 @@ pub fn apply(ctx: &egui::Context, pal: &Palette) {
     v.override_text_color = Some(pal.text);
     v.panel_fill = pal.panel;
     v.window_fill = pal.card;
-    v.extreme_bg_color = Palette::mix(pal.card, pal.bg, 0.6);
+    v.extreme_bg_color = Palette::mix(pal.card, pal.bg, 0.30);
     v.faint_bg_color = Palette::mix(pal.card, pal.border, 0.25);
     v.code_bg_color = Palette::mix(pal.card, pal.bg, 0.5);
     v.hyperlink_color = pal.accent;
@@ -602,10 +602,10 @@ pub fn apply(ctx: &egui::Context, pal: &Palette) {
     w.noninteractive.fg_stroke = Stroke::new(1.0, pal.text);
     w.noninteractive.corner_radius = radius;
 
-    let control = Palette::mix(pal.card, pal.outline, 0.12);
+    let control = Palette::mix(pal.card, pal.outline, 0.16);
     w.inactive.bg_fill = control;
     w.inactive.weak_bg_fill = control;
-    w.inactive.bg_stroke = Stroke::new(1.0, pal.outline);
+    w.inactive.bg_stroke = Stroke::new(1.2, pal.outline);
     w.inactive.fg_stroke = Stroke::new(1.0, pal.text);
     w.inactive.corner_radius = radius;
 
