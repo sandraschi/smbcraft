@@ -136,6 +136,7 @@ impl AssetCraft {
         }
         if let Some(ref mut app) = self.inner {
             app.set_lang_de(ctx.locale == AppLocale::Deutsch);
+            app.set_search(&ctx.search_query);
             if self.last_sub != Some(sub) {
                 app.set_tab(Self::sub_to_tab(sub));
                 self.last_sub = Some(sub);

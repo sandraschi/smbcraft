@@ -92,6 +92,7 @@ impl SubApp for WikiCraft {
             return;
         }
         if let Some(ref mut app) = self.inner {
+            app.set_search(&ctx.search_query);
             if self.last_sub != Some(sub) {
                 app.set_view(Self::sub_to_view(sub));
                 self.last_sub = Some(sub);
