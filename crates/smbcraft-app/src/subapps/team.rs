@@ -1,21 +1,28 @@
-//! TeamCraft + HireCraft: directory, onboarding and the employee card.
+//! TeamCraft: embeds the full standalone `teamcraft-app` (Time Clock, AZG Timesheet,
+//! Absence Calendar, Leave Board, Balances, Capacity, Working Time Law, Team & KV)
+//! alongside SMBCraft's RBAC onboarding and employee card.
 
 use super::{sp, SubApp, SubPage};
 use crate::context::{parse_eur_cents, AppLocale, Page, SmbContext};
 use crate::ui::charts;
 use crate::ui::widgets;
+use craft_biz_ui::app::Shell;
 use eframe::egui::{self, RichText, Ui};
 use smbcraft_core::auth::Role;
 use smbcraft_core::model::{format_eur, TeamMember};
 use smbcraft_core::Command;
+use std::path::PathBuf;
+use teamcraft_app::TeamApp;
 
 const PAGES: &[SubPage] = &[
-    sp(Page::Team, 0, "Directory"),
+    sp(Page::Team, 0, "TeamCraft (Time, Leave & KV)"),
     sp(Page::Team, 1, "Onboard Employee"),
     sp(Page::Team, 2, "Employee Card"),
 ];
 
 pub struct TeamCraft {
+    inner: Option<Shell<TeamApp>>,
+    init_err: Option<String>,
     pub new_name: String,
     pub new_role: String,
     pub new_rate: String,
@@ -33,6 +40,8 @@ pub struct TeamCraft {
 impl Default for TeamCraft {
     fn default() -> Self {
         Self {
+            inner: None,
+            init_err: None,
             new_name: String::new(),
             new_role: "Warehouse Specialist".into(),
             new_rate: "45.00".into(),
@@ -66,7 +75,7 @@ impl SubApp for TeamCraft {
         "Te"
     }
     fn title(&self, _locale: AppLocale) -> &'static str {
-        "TeamCraft + HireCraft"
+        "TeamCraft"
     }
     fn subpages(&self) -> &'static [SubPage] {
         PAGES
@@ -75,7 +84,7 @@ impl SubApp for TeamCraft {
         match sub {
             1 => self.onboard(ui, ctx),
             2 => self.card_page(ui, ctx),
-            _ => self.directory(ui, ctx),
+            _ => self.teamcraft_studio(ui, ctx),
         }
     }
 }
@@ -102,112 +111,48 @@ impl TeamCraft {
         }
     }
 
-    fn directory(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
-        let pal = ctx.pal;
-        let mut toggle_id: Option<String> = None;
-        let mut select_id: Option<String> = None;
-        let mut open_card = false;
-        let q = ctx.search_query.clone();
-        let sel = self.selected_member_id.clone();
-        let mut actions = CardActions::default();
-        let member = self.selected(ctx);
-        let ro: &SmbContext = ctx;
-        widgets::two_up_at(
-            ui,
-            1280.0,
-            |ui| {
-                widgets::panel(
-                    ui,
-                    &pal,
-                    ro.t("Team directory"),
-                    Some(ro.t("Select a row to open the employee card")),
-                    |ui| {
-                        egui::Grid::new("team_grid")
-                            .striped(true)
-                            .min_col_width(80.0)
-                            .show(ui, |ui| {
-                                for h in ["Name", "Title", "Access", "Onboarding", "Status"] {
-                                    widgets::th(ui, &pal, h);
-                                }
-                                ui.end_row();
-                                for m in ro.engine.ws.members.iter().filter(|m| {
-                                    widgets::matches(
-                                        &q,
-                                        &[&m.name, &m.role, &m.department, &m.email],
-                                    )
-                                }) {
-                                    let is_sel = sel.as_deref() == Some(&m.id);
-                                    let resp = ui.selectable_label(is_sel, &m.name);
-                                    if resp.clicked() {
-                                        select_id = Some(m.id.clone());
-                                    }
-                                    if resp.double_clicked() {
-                                        open_card = true;
-                                    }
-                                    ui.label(&m.role);
-                                    ui.monospace(m.rbac_role.label());
-                                    let done = m.onboarding_steps.iter().filter(|s| s.done).count();
-                                    let total = m.onboarding_steps.len().max(1);
-                                    ui.horizontal(|ui| {
-                                        charts::meter(
-                                            ui,
-                                            &pal,
-                                            done as f32 / total as f32,
-                                            pal.good,
-                                            70.0,
-                                        );
-                                        ui.label(
-                                            RichText::new(format!(
-                                                "{done}/{}",
-                                                m.onboarding_steps.len()
-                                            ))
-                                            .size(12.0),
-                                        );
-                                    });
-                                    let (lbl, col) = if m.active {
-                                        ("Active", pal.good)
-                                    } else {
-                                        ("Inactive", pal.muted)
-                                    };
-                                    if widgets::badge(ui, &pal, lbl, col)
-                                        .interact(egui::Sense::click())
-                                        .on_hover_text("Toggle active")
-                                        .clicked()
-                                    {
-                                        toggle_id = Some(m.id.clone());
-                                    }
-                                    ui.end_row();
-                                }
-                            });
-                    },
-                );
-            },
-            |ui| match &member {
-                Some(m) => {
-                    self.sync_notes(m);
-                    actions = self.card(ui, ro, m);
+    fn resolve_db_path(ctx: &SmbContext) -> PathBuf {
+        match &ctx.db_path {
+            None => std::env::temp_dir()
+                .join(format!("smbcraft_team_test_{}.db", uuid::Uuid::new_v4())),
+            Some(smb_db) => {
+                let default_smb_dir = std::env::var("LOCALAPPDATA")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|_| PathBuf::from("."))
+                    .join("smbcraft");
+                if smb_db.parent() == Some(default_smb_dir.as_path()) {
+                    teamcraft_app::default_db()
+                } else {
+                    smb_db
+                        .parent()
+                        .map(|p| p.join("teamcraft.db"))
+                        .unwrap_or_else(teamcraft_app::default_db)
                 }
-                None => {
-                    widgets::panel(ui, &pal, ro.t("Employee card"), None, |ui| {
-                        widgets::empty_state(
-                            ui,
-                            &pal,
-                            ro.t("Select a team member to view their card."),
-                        );
-                    });
-                }
-            },
-        );
-        if let Some(id) = select_id {
-            self.selected_member_id = Some(id);
+            }
         }
-        if open_card {
-            ctx.navigate(Page::Team, 2);
+    }
+
+    fn ensure_open(&mut self, ctx: &SmbContext) {
+        if self.inner.is_some() || self.init_err.is_some() {
+            return;
         }
-        if let Some(id) = toggle_id {
-            ctx.run_ok(Command::ToggleMemberActive { id }, "Updated member status.");
+        let db = Self::resolve_db_path(ctx);
+        match teamcraft_app::open_embedded(&db) {
+            Ok(shell) => self.inner = Some(shell),
+            Err(e) => self.init_err = Some(e),
         }
-        self.apply(ctx, actions);
+    }
+
+    fn teamcraft_studio(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
+        self.ensure_open(ctx);
+        if let Some(err) = &self.init_err {
+            ui.colored_label(ctx.pal.bad, format!("TeamCraft failed to open: {err}"));
+            return;
+        }
+        if let Some(shell) = self.inner.as_mut() {
+            shell.set_lang_de(ctx.locale == AppLocale::Deutsch);
+            shell.show(ui);
+        }
     }
 
     fn card_page(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {

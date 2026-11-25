@@ -4816,6 +4816,7 @@ dependencies = [
  "spendcraft-app",
  "stockcraft-app",
  "taskcraft-app",
+ "teamcraft-app",
  "uuid",
  "wikicraft-app",
 ]
@@ -5155,6 +5156,42 @@ name = "taskcraft-store"
 version = "0.1.4"
 dependencies = [
  "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "teamcraft-app"
+version = "0.3.1"
+dependencies = [
+ "chrono",
+ "craft-biz",
+ "craft-biz-ui",
+ "egui",
+ "serde_json",
+ "teamcraft-core",
+ "teamcraft-store",
+]
+
+[[package]]
+name = "teamcraft-core"
+version = "0.3.1"
+dependencies = [
+ "chrono",
+ "craft-biz",
+ "serde",
+ "serde_json",
+ "teamcraft-store",
+]
+
+[[package]]
+name = "teamcraft-store"
+version = "0.3.1"
+dependencies = [
+ "chrono",
+ "craft-biz",
  "rusqlite",
  "serde",
  "serde_json",
