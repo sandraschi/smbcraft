@@ -1048,8 +1048,22 @@ impl SmbCraftApp {
                         .iter()
                         .filter(|(l, _)| f.is_empty() || l.to_lowercase().contains(&f))
                         .collect();
+                    let fleet_hits: Vec<_> = if f.len() >= 2 {
+                        crate::live_metrics::search_live_fleet(
+                            self.ctx.db_path.as_deref(),
+                            &f,
+                            10,
+                        )
+                        .into_iter()
+                        .filter(|h| self.ctx.can_view(h.page))
+                        .collect()
+                    } else {
+                        Vec::new()
+                    };
                     if ui.input(|i| i.key_pressed(Key::Enter)) {
-                        chosen = matches.first().map(|m| m.1);
+                        chosen = matches.first().map(|m| m.1).or_else(|| {
+                            fleet_hits.first().map(|h| PaletteAction::Go(h.page, h.sub))
+                        });
                     }
                     egui::ScrollArea::vertical()
                         .max_height(320.0)
@@ -1059,8 +1073,25 @@ impl SmbCraftApp {
                                     chosen = Some(*a);
                                 }
                             }
-                            if matches.is_empty() {
-                                ui.label("No matching command.");
+                            if !fleet_hits.is_empty() {
+                                ui.add_space(6.0);
+                                ui.separator();
+                                ui.label(
+                                    RichText::new("LIVE CRAFT RECORDS")
+                                        .size(10.5)
+                                        .strong()
+                                        .color(self.ctx.pal.muted),
+                                );
+                                for h in &fleet_hits {
+                                    let row = format!("[{}] {} ({})", h.craft, h.title, h.detail);
+                                    if ui.selectable_label(false, row).clicked() {
+                                        self.ctx.search_query = self.palette_filter.clone();
+                                        chosen = Some(PaletteAction::Go(h.page, h.sub));
+                                    }
+                                }
+                            }
+                            if matches.is_empty() && fleet_hits.is_empty() {
+                                ui.label("No matching command or record.");
                             }
                         });
                 });

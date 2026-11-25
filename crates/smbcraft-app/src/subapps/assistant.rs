@@ -104,10 +104,14 @@ impl AssistantCraft {
             return false;
         }
         let history = self.turns();
-        let context = self
-            .settings
-            .ground
-            .then(|| smbcraft_core::assistant::context(&ctx.engine));
+        let context = self.settings.ground.then(|| {
+            let mut base = smbcraft_core::assistant::context(&ctx.engine);
+            if let Some(live) = ctx.live.summary_for_ai() {
+                base.push_str("\n\n");
+                base.push_str(&live);
+            }
+            base
+        });
         self.log.push(ChatEntry {
             kind: EntryKind::User,
             text: q.clone(),

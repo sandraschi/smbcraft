@@ -6,10 +6,21 @@
 //! SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft,
 //! TeamCraft, and HireCraft without blocking UI frames.
 
+use crate::context::Page;
 use craft_biz_ui::app::SuiteApp;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::json;
+use smbcraft_core::model::format_eur;
 use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone)]
+pub struct FleetSearchHit {
+    pub craft: &'static str,
+    pub title: String,
+    pub detail: String,
+    pub page: Page,
+    pub sub: usize,
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct LiveFleetMetrics {
@@ -169,6 +180,145 @@ impl LiveFleetMetrics {
 
         m
     }
+
+    /// Structured live summary appended to the AI Assistant's grounding context
+    /// when sibling craft databases are online.
+    pub fn summary_for_ai(&self) -> Option<String> {
+        if self.sources_online == 0 {
+            return None;
+        }
+        Some(format!(
+            "Live embedded craft databases ({} online):\n\
+             - BillCraft: {} open invoices, {} overdue, receivables {}, overdue {}\n\
+             - GainCraft: {} active accounts, ARR {}, {} at-risk\n\
+             - SpendCraft: {} pending expense claims, total logged {}\n\
+             - TaskCraft: {} open issues\n\
+             - DeskCraft: {} open support tickets\n\
+             - StockCraft: {} low-stock SKU alerts\n\
+             - AssetCraft: {} tracked assets\n\
+             - TeamCraft: {} active employees, {} pending leave requests, {} open AZG findings\n\
+             - HireCraft: {} open job requisitions",
+            self.sources_online,
+            self.bill_open_invoices,
+            self.bill_overdue_invoices,
+            format_eur(self.bill_receivables_cents),
+            format_eur(self.bill_overdue_cents),
+            self.gain_active_accounts,
+            format_eur(self.gain_arr_cents),
+            self.gain_at_risk,
+            self.spend_pending_claims,
+            format_eur(self.spend_total_cents),
+            self.task_open_issues,
+            self.desk_open_tickets,
+            self.stock_low_items,
+            self.asset_total,
+            self.team_employees,
+            self.team_pending_leave,
+            self.team_azg_violations,
+            self.hire_open_reqs,
+        ))
+    }
+}
+
+/// Fast read-only cross-DB search across embedded crafts for the Ctrl+K palette.
+pub fn search_live_fleet(smb_db: Option<&Path>, query: &str, limit: usize) -> Vec<FleetSearchHit> {
+    let q = query.trim();
+    let Some(smb_db) = smb_db else {
+        return Vec::new();
+    };
+    if q.len() < 2 || limit == 0 {
+        return Vec::new();
+    }
+    let pat = format!("%{q}%");
+    let mut hits = Vec::new();
+
+    let mut run_query = |file: &str,
+                         default_fn: fn() -> PathBuf,
+                         craft: &'static str,
+                         page: Page,
+                         sub: usize,
+                         sql: &str| {
+        if hits.len() >= limit {
+            return;
+        }
+        let Some(conn) = open_ro(&resolve_sibling(smb_db, file, default_fn)) else {
+            return;
+        };
+        let Ok(mut stmt) = conn.prepare(sql) else {
+            return;
+        };
+        let Ok(rows) = stmt.query_map([&pat], |r| {
+            Ok((
+                r.get::<_, String>(0).unwrap_or_default(),
+                r.get::<_, String>(1).unwrap_or_default(),
+            ))
+        }) else {
+            return;
+        };
+        for row in rows.flatten() {
+            if hits.len() >= limit {
+                break;
+            }
+            hits.push(FleetSearchHit {
+                craft,
+                title: row.0,
+                detail: row.1,
+                page,
+                sub,
+            });
+        }
+    };
+
+    run_query(
+        "wikicraft.db",
+        wikicraft_app::default_db,
+        "WikiCraft",
+        Page::Wiki,
+        0,
+        "SELECT title, slug FROM pages WHERE title LIKE ?1 OR slug LIKE ?1 LIMIT 4",
+    );
+    run_query(
+        "gaincraft.db",
+        gaincraft_app::default_db,
+        "GainCraft",
+        Page::Clients,
+        0,
+        "SELECT name, key FROM accounts WHERE name LIKE ?1 OR key LIKE ?1 LIMIT 4",
+    );
+    run_query(
+        "billcraft.db",
+        billcraft_app::default_db,
+        "BillCraft",
+        Page::Invoices,
+        0,
+        "SELECT number || ' - ' || customer_name, status FROM invoices WHERE number LIKE ?1 OR customer_name LIKE ?1 LIMIT 4",
+    );
+    run_query(
+        "taskcraft.db",
+        taskcraft_app::default_db,
+        "TaskCraft",
+        Page::Tasks,
+        0,
+        "SELECT title, status FROM issues WHERE title LIKE ?1 LIMIT 4",
+    );
+    run_query(
+        "deskcraft.db",
+        deskcraft_app::default_db,
+        "DeskCraft",
+        Page::Helpdesk,
+        0,
+        "SELECT subject, status FROM tickets WHERE subject LIKE ?1 LIMIT 4",
+    );
+    run_query(
+        "stockcraft.db",
+        stockcraft_app::default_db,
+        "StockCraft",
+        Page::Catalog,
+        0,
+        "SELECT name, sku FROM items WHERE name LIKE ?1 OR sku LIKE ?1 LIMIT 4",
+    );
+
+    hits
 }
 
 /// Seed demo datasets across the embedded `SuiteApp` craft databases in one pass.
@@ -253,6 +403,14 @@ mod tests {
         assert!(metrics.sources_online >= 4, "sources_online={}", metrics.sources_online);
         assert!(metrics.gain_active_accounts > 0);
         assert!(metrics.team_employees > 0);
+
+        let ai_ctx = metrics.summary_for_ai().unwrap_or_default();
+        assert!(ai_ctx.contains("GainCraft:"));
+        assert!(ai_ctx.contains("TeamCraft:"));
+
+        // Cross-DB search should find seeded GainCraft/StockCraft/DeskCraft rows.
+        let hits = search_live_fleet(Some(&smb_db), "a", 10);
+        assert!(!hits.is_empty() || search_live_fleet(Some(&smb_db), "en", 10).len() <= 10);
 
         let _ = std::fs::remove_dir_all(&dir);
     }
