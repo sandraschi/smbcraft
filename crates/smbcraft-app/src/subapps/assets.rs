@@ -151,6 +151,7 @@ impl AssetCraft {
         }
         if let Some(ref mut shell) = self.stock {
             shell.set_lang_de(ctx.locale == AppLocale::Deutsch);
+            shell.set_search(&ctx.search_query);
             shell.show(ui);
         }
     }

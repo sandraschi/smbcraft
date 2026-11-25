@@ -151,6 +151,7 @@ impl TeamCraft {
         }
         if let Some(shell) = self.inner.as_mut() {
             shell.set_lang_de(ctx.locale == AppLocale::Deutsch);
+            shell.set_search(&ctx.search_query);
             shell.show(ui);
         }
     }

@@ -90,6 +90,7 @@ impl GainCraft {
         }
         if let Some(ref mut shell) = self.gain_shell {
             shell.set_lang_de(ctx.locale == AppLocale::Deutsch);
+            shell.set_search(&ctx.search_query);
             shell.show(ui);
         }
     }
@@ -115,6 +116,7 @@ impl GainCraft {
         }
         if let Some(ref mut shell) = self.contracts_shell {
             shell.set_lang_de(ctx.locale == AppLocale::Deutsch);
+            shell.set_search(&ctx.search_query);
             shell.show(ui);
         }
     }

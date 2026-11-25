@@ -27,11 +27,24 @@ enum PaletteAction {
 /// navigate while iterating.
 struct CraftEntry {
     id: &'static str,
+    domain: &'static str,
     title: &'static str,
     monogram: &'static str,
     accent: egui::Color32,
     pages: Vec<SubPage>,
     badge: usize,
+}
+
+fn craft_domain(id: &str) -> &'static str {
+    match id {
+        "helmcraft" => "EXECUTIVE",
+        "billcraft" | "buchcraft" | "spendcraft" | "moneycraft" => "FINANCE & BILLING",
+        "gaincraft" | "assetcraft" | "taskcraft" | "deskcraft" => "SALES & OPERATIONS",
+        "teamcraft" | "hirecraft" | "timecraft" | "wikicraft" | "formcraft" => {
+            "PEOPLE & KNOWLEDGE"
+        }
+        _ => "AUTOMATION & AI",
+    }
 }
 
 pub struct SmbCraftApp {
@@ -242,6 +255,7 @@ impl SmbCraftApp {
                     .collect();
                 (!pages.is_empty()).then(|| CraftEntry {
                     id: c.id(),
+                    domain: craft_domain(c.id()),
                     title: c.title(self.ctx.locale),
                     monogram: c.monogram(),
                     accent: self.ctx.pal.series(i),
@@ -651,7 +665,21 @@ impl SmbCraftApp {
         egui::ScrollArea::vertical()
             .id_salt("sidebar_scroll")
             .show(ui, |ui| {
+                let mut current_domain: Option<&'static str> = None;
                 for e in &entries {
+                    if current_domain != Some(e.domain) {
+                        if current_domain.is_some() {
+                            ui.add_space(10.0);
+                        }
+                        ui.label(
+                            RichText::new(e.domain)
+                                .size(10.5)
+                                .strong()
+                                .color(pal.muted),
+                        );
+                        ui.add_space(2.0);
+                        current_domain = Some(e.domain);
+                    }
                     let has_active = e.pages.iter().any(|s| self.is_active(s));
                     let header = if e.badge > 0 {
                         RichText::new(format!("{}  ({})", e.title, e.badge))
@@ -667,8 +695,8 @@ impl SmbCraftApp {
                     let mut ch = egui::CollapsingHeader::new(header)
                         .id_salt(e.id)
                         .default_open(has_active);
-                    if reveal && has_active {
-                        ch = ch.open(Some(true));
+                    if reveal {
+                        ch = ch.open(Some(has_active));
                     }
                     ch.show(ui, |ui| {
                         for s in &e.pages {
