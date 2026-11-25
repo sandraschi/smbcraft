@@ -76,4 +76,8 @@ impl SubApp for HireCraft {
             app.render_embedded(ui);
         }
     }
+
+    fn badge(&self, ctx: &SmbContext) -> usize {
+        ctx.live.hire_open_reqs
+    }
 }

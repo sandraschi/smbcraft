@@ -91,4 +91,7 @@ impl SubApp for SpendCraft {
             app.render_embedded(ui);
         }
     }
+    fn badge(&self, ctx: &SmbContext) -> usize {
+        ctx.live.spend_pending_claims
+    }
 }

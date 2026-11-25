@@ -103,4 +103,8 @@ impl SubApp for TaskCraft {
             app.render_embedded(ui);
         }
     }
+
+    fn badge(&self, ctx: &SmbContext) -> usize {
+        ctx.live.task_open_issues
+    }
 }

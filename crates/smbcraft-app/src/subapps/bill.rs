@@ -85,4 +85,8 @@ impl SubApp for BillCraft {
             app.render_embedded(ui);
         }
     }
+
+    fn badge(&self, ctx: &SmbContext) -> usize {
+        ctx.live.bill_overdue_invoices
+    }
 }

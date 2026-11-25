@@ -46,6 +46,9 @@ impl SubApp for AssetCraft {
             self.hardware(ui, sub, ctx);
         }
     }
+    fn badge(&self, ctx: &SmbContext) -> usize {
+        ctx.live.stock_low_items
+    }
 }
 
 impl AssetCraft {

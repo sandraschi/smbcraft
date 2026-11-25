@@ -78,4 +78,8 @@ impl SubApp for DeskCraft {
             shell.show(ui);
         }
     }
+
+    fn badge(&self, ctx: &SmbContext) -> usize {
+        ctx.live.desk_open_tickets
+    }
 }

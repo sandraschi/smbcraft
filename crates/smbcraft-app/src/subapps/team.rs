@@ -87,6 +87,9 @@ impl SubApp for TeamCraft {
             _ => self.teamcraft_studio(ui, ctx),
         }
     }
+    fn badge(&self, ctx: &SmbContext) -> usize {
+        ctx.live.team_pending_leave + ctx.live.team_azg_violations
+    }
 }
 
 impl TeamCraft {
