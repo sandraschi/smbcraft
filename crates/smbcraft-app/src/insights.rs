@@ -54,14 +54,6 @@ pub fn monthly_flow(
     }
 }
 
-/// Per client: (name, paid cents, unpaid cents, active contract cents).
-pub fn client_revenue(ws: &SmbWorkspace) -> Vec<(String, i64, i64, i64)> {
-    smbcraft_core::insights::client_revenue(ws)
-        .into_iter()
-        .map(|c| (c.name, c.paid, c.open, c.active_contracts))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
