@@ -1,0 +1,259 @@
+//! Read-only cross-DB metrics collector and unified demo seeder for the
+//! embedded back-office craft fleet.
+//!
+//! Queries sibling SQLite DBs in read-only mode so SMBCraft's Executive
+//! Dashboard and sidebar badges reflect real live activity across BillCraft,
+//! SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft,
+//! TeamCraft, and HireCraft without blocking UI frames.
+
+use craft_biz_ui::app::SuiteApp;
+use rusqlite::{Connection, OpenFlags};
+use serde_json::json;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone, Default)]
+pub struct LiveFleetMetrics {
+    pub sources_online: usize,
+    pub bill_open_invoices: usize,
+    pub bill_overdue_invoices: usize,
+    pub bill_receivables_cents: i64,
+    pub bill_overdue_cents: i64,
+    pub spend_pending_claims: usize,
+    pub spend_total_cents: i64,
+    pub gain_active_accounts: usize,
+    pub gain_arr_cents: i64,
+    pub gain_at_risk: usize,
+    pub task_open_issues: usize,
+    pub desk_open_tickets: usize,
+    pub stock_low_items: usize,
+    pub asset_total: usize,
+    pub team_employees: usize,
+    pub team_pending_leave: usize,
+    pub team_azg_violations: usize,
+    pub hire_open_reqs: usize,
+}
+
+fn default_smb_dir() -> PathBuf {
+    std::env::var("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("smbcraft")
+}
+
+fn resolve_sibling(smb_db: &Path, filename: &str, default_fn: fn() -> PathBuf) -> PathBuf {
+    if smb_db.parent() == Some(default_smb_dir().as_path()) {
+        default_fn()
+    } else {
+        smb_db
+            .parent()
+            .map(|p| p.join(filename))
+            .unwrap_or_else(default_fn)
+    }
+}
+
+fn open_ro(path: &Path) -> Option<Connection> {
+    if !path.is_file() {
+        return None;
+    }
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(path, flags).ok()?;
+    let _ = conn.busy_timeout(std::time::Duration::from_millis(250));
+    Some(conn)
+}
+
+fn query_i64(conn: &Connection, sql: &str) -> i64 {
+    conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap_or(0)
+}
+
+fn query_usize(conn: &Connection, sql: &str) -> usize {
+    query_i64(conn, sql).max(0) as usize
+}
+
+impl LiveFleetMetrics {
+    /// Collect live metrics from all existing sibling craft SQLite DBs.
+    /// Returns zeroed defaults immediately when `smb_db` is `None` (headless tests).
+    pub fn collect(smb_db: Option<&Path>) -> Self {
+        let Some(smb_db) = smb_db else {
+            return Self::default();
+        };
+        let mut m = Self::default();
+
+        if let Some(c) = open_ro(&resolve_sibling(smb_db, "billcraft.db", billcraft_app::default_db)) {
+            m.sources_online += 1;
+            m.bill_open_invoices =
+                query_usize(&c, "SELECT COUNT(*) FROM invoices WHERE status = 'issued'");
+            m.bill_overdue_invoices = query_usize(
+                &c,
+                "SELECT COUNT(*) FROM invoices WHERE status = 'overdue' OR (status = 'issued' AND due_date < date('now'))",
+            );
+            m.bill_receivables_cents = query_i64(
+                &c,
+                "SELECT COALESCE(SUM(gross_cents), 0) FROM invoices WHERE status IN ('issued', 'overdue')",
+            );
+            m.bill_overdue_cents = query_i64(
+                &c,
+                "SELECT COALESCE(SUM(gross_cents), 0) FROM invoices WHERE status = 'overdue' OR (status = 'issued' AND due_date < date('now'))",
+            );
+        }
+
+        if let Some(c) = open_ro(&resolve_sibling(smb_db, "spendcraft.db", spendcraft_app::default_db)) {
+            m.sources_online += 1;
+            m.spend_pending_claims =
+                query_usize(&c, "SELECT COUNT(*) FROM expense_claims WHERE status = 'submitted'");
+            m.spend_total_cents =
+                query_i64(&c, "SELECT COALESCE(SUM(amount_cents), 0) FROM expense_claims");
+        }
+
+        if let Some(c) = open_ro(&resolve_sibling(smb_db, "gaincraft.db", gaincraft_app::default_db)) {
+            m.sources_online += 1;
+            m.gain_active_accounts =
+                query_usize(&c, "SELECT COUNT(*) FROM accounts WHERE active = 1");
+            m.gain_arr_cents = query_i64(
+                &c,
+                "SELECT COALESCE(SUM(arr_cents), 0) FROM accounts WHERE active = 1",
+            );
+            m.gain_at_risk = query_usize(
+                &c,
+                "SELECT COUNT(*) FROM accounts a
+                 JOIN snapshots s ON s.account_id = a.id
+                 WHERE a.active = 1
+                   AND s.date = (SELECT MAX(s2.date) FROM snapshots s2 WHERE s2.account_id = a.id)
+                   AND (s.band = 'red' OR s.score < 40)",
+            );
+        }
+
+        if let Some(c) = open_ro(&resolve_sibling(smb_db, "taskcraft.db", taskcraft_app::default_db)) {
+            m.sources_online += 1;
+            m.task_open_issues = query_usize(
+                &c,
+                "SELECT COUNT(*) FROM issues WHERE status IN ('todo', 'in_progress', 'in_review')",
+            );
+        }
+
+        if let Some(c) = open_ro(&resolve_sibling(smb_db, "deskcraft.db", deskcraft_app::default_db)) {
+            m.sources_online += 1;
+            m.desk_open_tickets = query_usize(
+                &c,
+                "SELECT COUNT(*) FROM tickets WHERE status IN ('open', 'pending', 'in_progress')",
+            );
+        }
+
+        if let Some(c) = open_ro(&resolve_sibling(smb_db, "stockcraft.db", stockcraft_app::default_db)) {
+            m.sources_online += 1;
+            m.stock_low_items = query_usize(
+                &c,
+                "SELECT COUNT(*) FROM items WHERE qty_on_hand <= min_stock",
+            );
+        }
+
+        if let Some(c) = open_ro(&resolve_sibling(smb_db, "assetcraft.db", assetcraft_app::default_db)) {
+            m.sources_online += 1;
+            m.asset_total = query_usize(&c, "SELECT COUNT(*) FROM assets");
+        }
+
+        if let Some(c) = open_ro(&resolve_sibling(smb_db, "teamcraft.db", teamcraft_app::default_db)) {
+            m.sources_online += 1;
+            m.team_employees =
+                query_usize(&c, "SELECT COUNT(*) FROM employees WHERE active = 1");
+            m.team_pending_leave =
+                query_usize(&c, "SELECT COUNT(*) FROM leaves WHERE status = 'requested'");
+            m.team_azg_violations =
+                query_usize(&c, "SELECT COUNT(*) FROM violations WHERE cleared_at IS NULL");
+        }
+
+        if let Some(c) = open_ro(&resolve_sibling(smb_db, "hirecraft.db", hirecraft_app::default_db)) {
+            m.sources_online += 1;
+            m.hire_open_reqs =
+                query_usize(&c, "SELECT COUNT(*) FROM job_requisitions WHERE status = 'open'");
+        }
+
+        m
+    }
+}
+
+/// Seed demo datasets across the embedded `SuiteApp` craft databases in one pass.
+/// Returns `(seeded_count, errors)`.
+pub fn seed_all_suite_apps(smb_db: Option<&Path>) -> (usize, Vec<String>) {
+    let Some(smb_db) = smb_db else {
+        return (0, Vec::new());
+    };
+    let mut ok = 0usize;
+    let mut errs = Vec::new();
+
+    macro_rules! seed_suite {
+        ($name:expr, $file:expr, $default_fn:path, $open_fn:path, $tool:expr) => {{
+            let path = resolve_sibling(smb_db, $file, $default_fn);
+            if let Some(parent) = path.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            match $open_fn(&path) {
+                Ok(mut app) => match app.call($tool, &json!({})) {
+                    Ok(_) => ok += 1,
+                    Err(e) => errs.push(format!("{}: {e}", $name)),
+                },
+                Err(e) => errs.push(format!("{} open: {e}", $name)),
+            }
+        }};
+    }
+
+    seed_suite!(
+        "GainCraft",
+        "gaincraft.db",
+        gaincraft_app::default_db,
+        gaincraft_app::open,
+        "gain_demo_seed"
+    );
+    seed_suite!(
+        "ContractCraft",
+        "contractcraft.db",
+        contractcraft_app::default_db,
+        contractcraft_app::open,
+        "contract_demo_seed"
+    );
+    seed_suite!(
+        "DeskCraft",
+        "deskcraft.db",
+        deskcraft_app::default_db,
+        deskcraft_app::open,
+        "desk_demo_seed"
+    );
+    seed_suite!(
+        "StockCraft",
+        "stockcraft.db",
+        stockcraft_app::default_db,
+        stockcraft_app::open,
+        "stock_seed"
+    );
+    seed_suite!(
+        "TeamCraft",
+        "teamcraft.db",
+        teamcraft_app::default_db,
+        teamcraft_app::open,
+        "team_demo_seed"
+    );
+
+    (ok, errs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seed_all_suite_apps_populates_live_fleet_metrics() {
+        let dir = std::env::temp_dir().join(format!("smbcraft_live_test_{}", uuid::Uuid::new_v4()));
+        let _ = std::fs::create_dir_all(&dir);
+        let smb_db = dir.join("smbcraft.db");
+
+        let (seeded, errs) = seed_all_suite_apps(Some(&smb_db));
+        assert!(errs.is_empty(), "seed errors: {errs:?}");
+        assert_eq!(seeded, 5);
+
+        let metrics = LiveFleetMetrics::collect(Some(&smb_db));
+        assert!(metrics.sources_online >= 4, "sources_online={}", metrics.sources_online);
+        assert!(metrics.gain_active_accounts > 0);
+        assert!(metrics.team_employees > 0);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

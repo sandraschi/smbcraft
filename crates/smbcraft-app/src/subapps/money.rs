@@ -4,6 +4,7 @@ use super::{sp, SubApp, SubPage};
 use crate::context::{AppLocale, Page, SmbContext};
 use eframe::egui::Ui;
 use moneycraft_ui::{ActiveWorkspace, MoneyCraftGui};
+use std::path::PathBuf;
 
 const PAGES: &[SubPage] = &[
     sp(Page::Accounts, 0, "Wealth & Cashflow"),
@@ -18,11 +19,30 @@ pub struct MoneyCraft {
 }
 
 impl MoneyCraft {
-    fn ensure_open(&mut self) {
+    fn resolve_db_path(ctx: &SmbContext) -> Option<PathBuf> {
+        let smb_db = ctx.db_path.as_ref()?;
+        let default_smb_dir = std::env::var("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join("smbcraft");
+        if smb_db.parent() == Some(default_smb_dir.as_path()) {
+            Some(moneycraft_ui::default_db())
+        } else {
+            Some(
+                smb_db
+                    .parent()
+                    .map(|p| p.join("moneycraft.db"))
+                    .unwrap_or_else(moneycraft_ui::default_db),
+            )
+        }
+    }
+
+    fn ensure_open(&mut self, ctx: &SmbContext) {
         if self.inner.is_some() || self.init_err.is_some() {
             return;
         }
-        match MoneyCraftGui::open_embedded() {
+        let db = Self::resolve_db_path(ctx);
+        match MoneyCraftGui::open_embedded_at(db.as_deref()) {
             Ok(app) => self.inner = Some(app),
             Err(e) => self.init_err = Some(e),
         }
@@ -43,7 +63,7 @@ impl SubApp for MoneyCraft {
         PAGES
     }
     fn render(&mut self, ui: &mut Ui, _page: Page, sub: usize, ctx: &mut SmbContext) {
-        self.ensure_open();
+        self.ensure_open(ctx);
         if let Some(err) = &self.init_err {
             ui.colored_label(
                 ctx.pal.bad,

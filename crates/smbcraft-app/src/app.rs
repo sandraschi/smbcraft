@@ -402,6 +402,26 @@ impl SmbCraftApp {
                     self.ctx.status("Restored Vienna Studio demo dataset.");
                     ui.close();
                 }
+                if self.ctx.engine.role().has(Permission::AdminReset)
+                    && ui.button("Seed All Craft DBs (Demo Company)").clicked()
+                {
+                    let _ = self.ctx.run_cmd(Command::ResetDemoSeed);
+                    let (seeded, errs) =
+                        crate::live_metrics::seed_all_suite_apps(self.ctx.db_path.as_deref());
+                    self.ctx.refresh_live_metrics();
+                    if errs.is_empty() {
+                        self.ctx.status(format!(
+                            "Seeded SMBCraft + {seeded} embedded craft DBs."
+                        ));
+                    } else {
+                        self.ctx.status(format!(
+                            "Seeded {seeded} craft DBs ({} warnings: {}).",
+                            errs.len(),
+                            errs.join("; ")
+                        ));
+                    }
+                    ui.close();
+                }
                 ui.separator();
                 if ui.button("Exit").clicked() {
                     ectx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -1061,6 +1081,7 @@ impl SmbCraftApp {
 
 impl eframe::App for SmbCraftApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.ctx.maybe_refresh_live_metrics();
         self.draw(ui);
     }
 }

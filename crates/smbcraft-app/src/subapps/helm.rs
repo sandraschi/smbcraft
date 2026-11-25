@@ -105,6 +105,136 @@ fn to_f(v: &[i64]) -> Vec<f64> {
 
 fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
     let pal = ctx.pal;
+    if ctx.live.sources_online > 0 {
+        let live = ctx.live.clone();
+        let mut refresh_now = false;
+        let mut jump: Option<(Page, usize)> = None;
+        widgets::panel(
+            ui,
+            &pal,
+            ctx.t("Live Craft Fleet Pulse"),
+            Some(&format!(
+                "{} embedded craft databases online (auto-refreshed)",
+                live.sources_online
+            )),
+            |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let chips: &[(&str, String, egui::Color32, Page, usize)] = &[
+                        (
+                            "BillCraft Receivables",
+                            format!(
+                                "{} ({} open, {} overdue)",
+                                format_eur(live.bill_receivables_cents),
+                                live.bill_open_invoices,
+                                live.bill_overdue_invoices
+                            ),
+                            if live.bill_overdue_invoices > 0 {
+                                pal.bad
+                            } else {
+                                pal.good
+                            },
+                            Page::Invoices,
+                            0,
+                        ),
+                        (
+                            "GainCraft ARR",
+                            format!(
+                                "{} ({} accounts, {} at risk)",
+                                format_eur(live.gain_arr_cents),
+                                live.gain_active_accounts,
+                                live.gain_at_risk
+                            ),
+                            if live.gain_at_risk > 0 {
+                                pal.warn
+                            } else {
+                                pal.accent
+                            },
+                            Page::Clients,
+                            0,
+                        ),
+                        (
+                            "SpendCraft Claims",
+                            format!(
+                                "{} pending ({})",
+                                live.spend_pending_claims,
+                                format_eur(live.spend_total_cents)
+                            ),
+                            if live.spend_pending_claims > 0 {
+                                pal.warn
+                            } else {
+                                pal.info
+                            },
+                            Page::Expenses,
+                            0,
+                        ),
+                        (
+                            "TaskCraft Open",
+                            format!("{} issues", live.task_open_issues),
+                            pal.accent,
+                            Page::Tasks,
+                            0,
+                        ),
+                        (
+                            "DeskCraft Tickets",
+                            format!("{} open", live.desk_open_tickets),
+                            if live.desk_open_tickets > 0 {
+                                pal.warn
+                            } else {
+                                pal.good
+                            },
+                            Page::Helpdesk,
+                            0,
+                        ),
+                        (
+                            "StockCraft Low SKU",
+                            format!("{} alerts ({} assets)", live.stock_low_items, live.asset_total),
+                            if live.stock_low_items > 0 {
+                                pal.bad
+                            } else {
+                                pal.good
+                            },
+                            Page::Catalog,
+                            0,
+                        ),
+                        (
+                            "TeamCraft",
+                            format!(
+                                "{} staff, {} leave, {} AZG",
+                                live.team_employees,
+                                live.team_pending_leave,
+                                live.team_azg_violations
+                            ),
+                            if live.team_azg_violations > 0 {
+                                pal.bad
+                            } else {
+                                pal.info
+                            },
+                            Page::Team,
+                            0,
+                        ),
+                    ];
+                    for (label, val, col, page, sub) in chips {
+                        let resp = ui.button(
+                            RichText::new(format!("{label}: {val}")).color(*col),
+                        );
+                        if resp.clicked() {
+                            jump = Some((*page, *sub));
+                        }
+                    }
+                    if ui.button("Refresh Live Fleet").clicked() {
+                        refresh_now = true;
+                    }
+                });
+            },
+        );
+        ui.add_space(10.0);
+        if refresh_now {
+            ctx.refresh_live_metrics();
+        }
+        if let Some((p, s)) = jump {
+            ctx.navigate(p, s);
+        }
+    }
     let s = ctx.summary.clone();
     let flow = insights::monthly_flow(&ctx.engine.ws, 6, today(), ctx.locale);
     let paid = to_f(&flow.paid);

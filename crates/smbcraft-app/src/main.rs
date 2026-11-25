@@ -9,6 +9,7 @@ mod app;
 mod context;
 mod i18n;
 mod insights;
+mod live_metrics;
 mod prefs;
 mod subapps;
 mod ui;

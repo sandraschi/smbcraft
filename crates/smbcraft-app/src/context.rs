@@ -4,12 +4,14 @@
 //! A craft receives `&mut SmbContext` in `SubApp::render` and owns only its
 //! own form/selection state, so it can later move into its own crate.
 
+use crate::live_metrics::LiveFleetMetrics;
 use crate::ui::theme::{Palette, Skin};
 use serde::{Deserialize, Serialize};
 use smbcraft_core::auth::Permission;
 use smbcraft_core::model::LedgerSummary;
 use smbcraft_core::{dispatch, Command, SmbEngine};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Page {
@@ -86,6 +88,8 @@ impl AppLocale {
 pub struct SmbContext {
     pub engine: SmbEngine,
     pub summary: LedgerSummary,
+    pub live: LiveFleetMetrics,
+    live_refreshed_at: Option<Instant>,
     pub status_message: String,
     pub db_path: Option<PathBuf>,
     pub locale: AppLocale,
@@ -102,6 +106,8 @@ impl SmbContext {
         Self {
             engine,
             summary,
+            live: LiveFleetMetrics::default(),
+            live_refreshed_at: None,
             status_message: "Ready - SMBCraft Backoffice Suite".into(),
             db_path: None,
             locale: AppLocale::English,
@@ -109,6 +115,24 @@ impl SmbContext {
             skin,
             pal: skin.palette(),
             nav_request: None,
+        }
+    }
+
+    pub fn refresh_live_metrics(&mut self) {
+        self.live = LiveFleetMetrics::collect(self.db_path.as_deref());
+        self.live_refreshed_at = Some(Instant::now());
+    }
+
+    pub fn maybe_refresh_live_metrics(&mut self) {
+        if self.db_path.is_none() {
+            return;
+        }
+        let stale = self
+            .live_refreshed_at
+            .map(|t| t.elapsed() >= Duration::from_secs(5))
+            .unwrap_or(true);
+        if stale {
+            self.refresh_live_metrics();
         }
     }
 
