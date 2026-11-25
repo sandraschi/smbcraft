@@ -1881,4 +1881,69 @@ mod tests {
         app.step_page(1);
         assert_eq!((app.page, app.subpage), start);
     }
+
+    #[test]
+    #[ignore = "Manual GPU screenshot capture for docs/screenshots/"]
+    fn capture_doc_screenshots() {
+        let out_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("docs")
+            .join("screenshots");
+        let _ = std::fs::create_dir_all(&out_dir);
+
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "smbcraft_doc_shots_{}",
+            uuid::Uuid::new_v4()
+        ));
+        let _ = std::fs::create_dir_all(&tmp_dir);
+        let smb_db = tmp_dir.join("smbcraft.db");
+        let _ = crate::live_metrics::seed_all_suite_apps(Some(&smb_db));
+
+        let shots: &[(&str, Skin, Page, usize)] = &[
+            ("00_overview_midnight.png", Skin::Midnight, Page::Dashboard, 0),
+            ("00_overview_daylight.png", Skin::Daylight, Page::Dashboard, 0),
+            ("00_overview_lcars.png", Skin::LcarsStarfleet, Page::Dashboard, 0),
+            ("00_overview_baroque.png", Skin::BaroqueGold, Page::Dashboard, 0),
+            ("00_overview_synthwave.png", Skin::SynthwaveOutrun, Page::Dashboard, 0),
+            ("00_overview_carbon.png", Skin::CarbonStudio, Page::Dashboard, 0),
+            ("01_helmcraft_studio.png", Skin::Midnight, Page::Dashboard, 1),
+            ("02_billcraft.png", Skin::Midnight, Page::Invoices, 0),
+            ("03_buchcraft.png", Skin::Midnight, Page::Bookkeeping, 0),
+            ("04_spendcraft.png", Skin::Midnight, Page::Expenses, 0),
+            ("05_moneycraft.png", Skin::Midnight, Page::Accounts, 0),
+            ("06_gaincraft.png", Skin::Midnight, Page::Clients, 0),
+            ("07_contractcraft.png", Skin::Midnight, Page::Contracts, 0),
+            ("08_assetcraft.png", Skin::Midnight, Page::Assets, 0),
+            ("09_stockcraft.png", Skin::Midnight, Page::Catalog, 0),
+            ("10_taskcraft.png", Skin::Midnight, Page::Tasks, 0),
+            ("11_deskcraft.png", Skin::Midnight, Page::Helpdesk, 0),
+            ("12_teamcraft.png", Skin::Midnight, Page::Team, 0),
+            ("13_hirecraft.png", Skin::Midnight, Page::Hiring, 0),
+            ("14_wikicraft.png", Skin::Midnight, Page::Wiki, 0),
+            ("15_formcraft.png", Skin::Midnight, Page::Forms, 0),
+            ("16_workflows.png", Skin::Midnight, Page::Workflows, 0),
+            ("17_assistant.png", Skin::Midnight, Page::Chat, 0),
+        ];
+
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.db_path = Some(smb_db);
+        app.ctx.refresh_live_metrics();
+
+        for &(filename, skin, page, sub) in shots {
+            app.set_skin(skin);
+            app.goto(page, sub);
+            let mut harness = Harness::builder()
+                .with_size(vec2(1280.0, 760.0))
+                .with_context_setup(craft_biz_ui::theme::install_fonts)
+                .wgpu()
+                .build_ui(|ui| app.draw(ui));
+            harness.run_steps(2);
+            if let Ok(img) = harness.render() {
+                let _ = img.save(out_dir.join(filename));
+            }
+        }
+
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
 }

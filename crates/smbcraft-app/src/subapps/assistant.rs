@@ -683,28 +683,36 @@ impl AssistantCraft {
         ui.add_space(6.0);
         widgets::card(ui, &pal, |ui| match self.help_tab {
             0 => {
-                ui.strong("What is this?");
+                ui.strong("What is SMBCraft?");
                 ui.label("SMBCraft is a pure-Rust, local-first small business and freelancer backoffice suite.");
-                ui.label("It bundles the backoffice crafts on one SQLite-backed engine shared by the desktop app, the CLI and MCP.");
+                ui.label("It embeds all 15 standalone back-office craft applications in-process (rusqlite 0.43), sharing live SQLite databases with each standalone exe.");
                 ui.add_space(6.0);
-                ui.strong("Find your way");
-                ui.label("- Each craft has its own section; open a section to see its pages.");
-                ui.label("- Click a KPI tile on the Overview to jump to its module.");
-                ui.label("- The filter box narrows every table on the current page.");
+                ui.strong("Quick start");
+                ui.label("- Open File > Seed All Craft DBs (Demo Company) to populate SMBCraft and the embedded SuiteApp DBs in one click.");
+                ui.label("- Sidebar crafts are grouped into 5 domains (Executive, Finance & Billing, Sales & Operations, People & Knowledge, Automation & AI) with live warning badges.");
+                ui.label("- Press Ctrl+K to run commands OR search live records across WikiCraft, GainCraft, BillCraft, TaskCraft, DeskCraft, and StockCraft.");
+                ui.label("- Click any KPI chip in the Live Craft Fleet Pulse on Overview to jump straight to that craft.");
+                ui.label("- See docs/SUBAPPS.md for screenshots and full guides to every sub-app.");
             }
             1 => {
-                ui.strong("Bundled crafts");
-                ui.label(
-                    "- HelmCraft: Overview, Treasury & Runway, Risk Radar, Briefing & Snapshots.",
-                );
-                ui.label("- BillCraft: Invoices, Receivables (aging, by client, open items).");
-                ui.label("- SpendCraft: Expenses, Deductibles & Categories.");
-                ui.label("- MoneyCraft: Bank Accounts, Cash Reserves.");
-                ui.label("- TeamCraft + HireCraft: Directory, Onboard Employee, Employee Card.");
-                ui.label("- GainCraft + ContractCraft: Clients, Contracts.");
-                ui.label("- AssetCraft + StockCraft: Hardware Assets, Catalog & Stock.");
-                ui.label("- TaskCraft: full embedded Kanban Board, Issues Table, Milestones, Git Sync & Audit Log. WikiCraft: full embedded Company Knowledge Base, FTS5 Search, ADR Matrix & Wiki Graph.");
-                ui.label("- Assistant: Chat, AI Provider, Help.");
+                ui.strong("15 Embedded Back-Office Crafts + Workflows & AI");
+                ui.label("EXECUTIVE:");
+                ui.label("  - HelmCraft (CEO): Executive Overview + Live Craft Fleet Pulse, Treasury, Risk Radar, Briefing & full 10-view HelmCraft Studio.");
+                ui.label("FINANCE & BILLING:");
+                ui.label("  - BillCraft: Invoices, recurring subscriptions, ebInterface/XRechnung/Peppol, SEPA, live overdue badge.");
+                ui.label("  - BuchCraft: Double-entry EKR bookkeeping, Austrian U30 VAT prefill, bank CSV inbox, storno, drafts.");
+                ui.label("  - SpendCraft: Claims Inbox, Fahrtenbuch mileage, Austrian EStG per diem, UK/US mileage, SEPA pain.001 XML.");
+                ui.label("  - MoneyCraft: 11-workspace terminal (Personal Wealth, Sovereign Portfolio Ledger with KESt, Market Terminal, Backtester).");
+                ui.label("SALES & OPERATIONS:");
+                ui.label("  - GainCraft + ContractCraft: Customer 360 CRM, health/ARR, CTA board + Contract pipeline, risk scan, redline, Ed25519 seals.");
+                ui.label("  - AssetCraft + StockCraft: Hardware/licenses/AfA depreciation/QR labels + Warehouse stock, lots/MHD, pick lists, Inventur.");
+                ui.label("  - TaskCraft: Kanban board, issues table, milestones, Git sync, audit log. DeskCraft: Support tickets, SLA radar, macros.");
+                ui.label("PEOPLE & KNOWLEDGE:");
+                ui.label("  - TeamCraft: Time Clock, AZG timesheet, absence calendar, Leave Kanban, balances, KV wage check + RBAC Onboarding/Card.");
+                ui.label("  - HireCraft: Job requisitions, candidate pipeline, scorecards, offers. TimeCraft: Contract week grid & billing.");
+                ui.label("  - WikiCraft: Seeded Company Handbook & SOPs, Markdown editor, FTS5 search, ADR Matrix, Graph. FormCraft: Forms & NPS.");
+                ui.label("AUTOMATION & AI:");
+                ui.label("  - FlowCraft: Approval-gated workflows (9 templates). Assistant: Live-grounded AI chat & Help.");
             }
             2 => {
                 ui.strong("Providers");
@@ -714,21 +722,24 @@ impl AssistantCraft {
                 ui.strong("Keys");
                 ui.label("SMBCraft never stores API keys. Name the environment variable that holds the key (for example DEEPSEEK_API_KEY) and restart the app after setting it.");
                 ui.add_space(6.0);
-                ui.strong("Business data");
-                ui.label("With 'Include business data' on, each question carries a summary of the records your role may view, capped per list. 'What the model sees' shows it exactly.");
+                ui.strong("Live cross-DB grounding");
+                ui.label("With 'Include business data' on, each question carries both SMBCraft's role-filtered summary AND live read-only KPIs from all online embedded craft DBs (BillCraft receivables/overdue, GainCraft ARR, SpendCraft claims, TaskCraft issues, DeskCraft tickets, StockCraft low SKUs, TeamCraft leave/AZG, HireCraft reqs).");
                 ui.label("Settings are saved next to the database as <name>.ai.json and shared with the CLI.");
             }
             3 => {
                 ui.strong("Layouts (View > Layout, Ctrl+Shift+L)");
-                ui.label("- Sidebar: collapsible craft tree on the left.");
+                ui.label("- Sidebar: 5-domain accordion craft tree with live badges on the left.");
                 ui.label("- Tabs: crafts across the top, pages as a second row.");
                 ui.label("- Rail: compact icon rail, pages as tabs above the content.");
                 ui.label(
                     "- Split: two pages side by side; pick the right-hand page from its menu.",
                 );
                 ui.add_space(6.0);
-                ui.strong("Skins (View > Skin, Ctrl+Shift+T)");
-                ui.label("Midnight, Daylight, Fjord, Sakura, Ember and High Contrast. All meet WCAG AA text contrast.");
+                ui.strong("Skins (Top-bar Skin picker, Sun/Moon toggle, Ctrl+Shift+T)");
+                ui.label("10 WCAG-verified skins modeled on DJCraft's Pro Skin Engine:");
+                ui.label("- Midnight, Daylight, Fjord, Sakura, Ember, Carbon Studio (DropShadow + Carbon Weave),");
+                ui.label("- Star Trek LCARS (LcarsBracket + Starfield Grid), Baroque Velvet & Gold (Ornate Double Frame + Damask),");
+                ui.label("- Synthwave Outrun (Neon Outer Glow + Horizon), and High Contrast (WCAG AAA).");
                 ui.label("Skin, layout, language and zoom are remembered next to the database.");
             }
             4 => {

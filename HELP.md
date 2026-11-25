@@ -1,32 +1,46 @@
 # SMBCraft Help
 
+> For screenshots and full descriptions of every embedded sub-app and skin, see the [Sub-Apps Visual Guide](docs/SUBAPPS.md).
+
 ## Get Started
 
 ### What is this?
 
-SMBCraft is a **pure-Rust, local-first Small Business & Freelancer Backoffice Suite**. It bundles invoicing, expense tracking, contracts, client CRM, and operational tasks into one native desktop app backed by a single SQLite database (`%LOCALAPPDATA%\smbcraft\smbcraft.db` or `--db <PATH>`).
+SMBCraft is a **pure-Rust, local-first Small Business & Freelancer Backoffice Suite**. It embeds **15 complete, standalone back-office craft applications** in-process inside one native GPU desktop workbench (`smbcraft-app`), backed by SQLite (`rusqlite 0.43`) databases under `%LOCALAPPDATA%\<craft>\` (or siblings of `--db <PATH>`).
 
 ### How does it tie in?
 
-SMBCraft is the unified consolidation umbrella for the backoffice Craft apps (`billcraft`, `spendcraft`, `buchcraft`, `contractcraft`, `gaincraft`, `taskcraft`), sharing one `Command::dispatch` core across the desktop workbench (`smbcraft-app`), CLI (`smbcraft-mcp`), and MCP `2026-07-28` stdio server.
+SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (`helmcraft`, `billcraft`, `buchcraft`, `spendcraft`, `moneycraft`, `gaincraft`, `contractcraft`, `assetcraft`, `stockcraft`, `taskcraft`, `deskcraft`, `teamcraft`, `hirecraft`, `wikicraft`, `formcraft`), plus SMBCraft's own Workflows (`FlowCraft`), Timesheets (`TimeCraft`), and live-grounded `AI Assistant`.
 
-Launch with `.\start.ps1` (or `start.bat`), or from `mcp-central-docs\starts\smbcraft-start.bat`. Use `View` -> `Dark` / `Light` for themes and `View` -> `English` / `Deutsch` for UI language.
+- Launch with `.\start.ps1` (or `start.bat`, or `target\release\smbcraft-app.exe`).
+- Open **File > Seed All Craft DBs (Demo Company)** to seed SMBCraft and the embedded SuiteApp databases in one click.
+- Use the **Sun/Moon** button or **Skin dropdown** in the top bar (`Ctrl+Shift+T`) to switch between **10 WCAG-verified skins** (`Midnight`, `Daylight`, `Fjord`, `Sakura`, `Ember`, `Carbon Studio`, `Star Trek LCARS`, `Baroque Velvet & Gold`, `Synthwave Outrun`, `High Contrast`).
+- Press **`Ctrl+K`** to run any command OR search live records across `WikiCraft`, `GainCraft`, `BillCraft`, `TaskCraft`, `DeskCraft`, and `StockCraft`.
+- Use `View > English / Deutsch` to switch UI language across SMBCraft and the embedded apps.
 
-## Functions
+## Embedded Sub-Apps (by Sidebar Domain)
 
-- **Dashboard**: Live P&L / cashflow rollup (paid revenue, outstanding invoices, expenses, net balance, active contracts, open tasks).
-- **CEO Cockpit (`helmcraft`)**: Treasury cash, monthly burn, runway, executive risk radar, board briefing, and saved SQLite snapshots.
-- **Invoices**: Create invoices tied to clients, track `Draft` / `Sent` / `Paid`, and mark invoices paid in one click.
-- **Expenses**: Log vendor expenses with categories and tax-deductible flags.
-- **Contracts**: Track client agreements, values, and renewal dates.
-- **Clients**: Maintain your customer directory with company, email, and notes.
-- **Tasks**: Track deliverables by project and priority.
-- **Accounts (`moneycraft`)**: Track bank/cash accounts and total reserves.
-- **Assets (`assetcraft`)**: Track hardware and company equipment values.
-- **Team (`teamcraft`/`hirecraft`)**: Manage team members, contractors, and hourly rates.
-- **Wiki (`wikicraft`/`formcraft`)**: Store internal SOPs and intake checklists.
-- **Catalog (`stockcraft`/`shopcraft`)**: Manage SKUs, unit prices, and stock quantities.
-- **Chat**: Local assistant panel in the `Chat` tab. Enter a model name before sending; an empty model displays `no model selected` and makes no network calls.
+- **Executive**
+  - **HelmCraft (CEO)**: Executive Overview with clickable **Live Craft Fleet Pulse** (real-time cross-DB KPIs), Treasury & Runway, Risk Radar, Briefing & Snapshots, plus full embedded `helmcraft-app` Studio (10 views).
+- **Finance & Billing**
+  - **BillCraft**: Full `billcraft-app` (invoices, line items, recurring subscriptions, ebInterface/XRechnung/Peppol, SEPA, live overdue sidebar badge).
+  - **BuchCraft**: Full `buchcraft-app` (double-entry EKR ledger, Austrian U30 VAT prefill, bank CSV inbox, journal, balances, storno, draft approvals).
+  - **SpendCraft**: Full `spendcraft-app` (Claims Inbox, Austrian Fahrtenbuch, `§26 EStG` domestic/foreign per diem, UK AMAP & US IRS mileage, ISO 20022 SEPA `pain.001` XML, live pending badge).
+  - **MoneyCraft**: Full `moneycraft-ui` (11 workspaces: Personal Wealth & Inflation Simulator, Sovereign Portfolio Ledger with FIFO/KESt, Market Terminal, Multi-Compare, Derivatives, Paper Trade, Auditor, Backtester; persisted to `moneycraft.db`).
+- **Sales & Operations**
+  - **GainCraft + ContractCraft**: Full `gaincraft-app` (Accounts, Customer 360, health scores, CTA board, renewals, live ARR) + full `contractcraft-app` (pipeline, clause risk scan, redline diff, Ed25519 seals).
+  - **AssetCraft + StockCraft**: Full `assetcraft-app` (hardware/software registry, AfA depreciation, licenses, expiries, QR labels) + full `stockcraft-app` (moving-average inventory, lots/MHD, pick lists, Inventur, barcode scan, live low-stock badge).
+  - **TaskCraft**: Full `taskcraft-app` (Kanban board, issues table, milestones, Git sync, audit log, live open-issues badge).
+  - **DeskCraft**: Full `deskcraft-app` (support ticket queues, reply composer, status board, SLA radar, macros, live open-tickets badge).
+- **People & Knowledge**
+  - **TeamCraft**: Full `teamcraft-app` (Time Clock, AZG section 26 timesheet, absence calendar, Leave Approval Kanban, balances, capacity, KV wage check, live leave/AZG badge) + SMBCraft RBAC Onboarding & Employee Card.
+  - **HireCraft**: Full `hirecraft-app` (job requisitions, candidate pipeline, scorecards, offers, live open-reqs badge).
+  - **TimeCraft**: Contract time logging, week grid, budget meters, unbilled-to-draft invoice billing.
+  - **WikiCraft**: Full `wikicraft-app` (seeded Company Handbook & SOPs, Markdown editor, FTS5 search, `[[wiki-links]]`, ADR Matrix, Wiki Graph, static site export).
+  - **FormCraft**: Full `formcraft-app` (form designer, responses, NPS & sentiment analytics).
+- **Automation & AI**
+  - **FlowCraft**: Approval-gated workflows with 9 templates and ShopCraft bus integration.
+  - **Assistant**: Local/cloud AI chat grounded in SMBCraft + live metrics from all online embedded craft DBs, plus in-app Help.
 
 ## Usage
 
