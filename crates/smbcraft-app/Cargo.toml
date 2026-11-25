@@ -24,6 +24,7 @@ helmcraft-app = { path = "../../../helmcraft/crates/helmcraft-app" }
 hirecraft-app = { path = "../../../hirecraft/crates/hirecraft-app" }
 moneycraft-ui = { path = "../../../moneycraft/crates/moneycraft-ui" }
 spendcraft-app = { path = "../../../spendcraft/crates/spendcraft-app" }
+stockcraft-app = { path = "../../../stockcraft/crates/stockcraft-app" }
 taskcraft-app = { path = "../../../taskcraft/crates/taskcraft-app" }
 wikicraft-app = { path = "../../../wikicraft/crates/wikicraft-app" }
 craft-i18n.workspace = true
