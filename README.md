@@ -18,6 +18,7 @@ SMBCraft consolidates core small-business workflows into a single native desktop
 | Support Helpdesk (`deskcraft` embedded) | **Implemented** | Full embedded `deskcraft-app`: ticket views, conversation & reply composer, status board, SLA/unhappy-customer radar, macros, email ingest |
 | Bank Accounts & Cash (`moneycraft` pillar) | **Implemented** | Multi-account balances, cash reserve tracking, and balance adjustments |
 | Assets & Equipment (`assetcraft` embedded) | **Implemented** | Full embedded `assetcraft-app`: hardware & software inventory, Austrian AfA linear depreciation cockpit, software licenses & seat assignment, expiries/deadlines, QR labels & barcodes |
+| Recruiting & Hiring (`hirecraft` embedded) | **Implemented** | Full embedded `hirecraft-app`: job requisitions, candidate pipeline, interview scorecards, offers, hire-to-bus events |
 | Team & Contractors (`teamcraft` + `hirecraft`) | **Implemented** | Member directory, roles, hourly rates, and active status toggle |
 | Company Knowledge Base (`wikicraft` embedded) | **Implemented** | Full embedded `wikicraft-app` Studio: starter Company Handbook & SOPs, Markdown reader/editor, SQLite FTS5 full-text search, `[[wiki-links]]` & backlinks, ADR Matrix, GitHub Wiki sync, Static Site Export |
 | Forms & NPS Surveys (`formcraft` embedded) | **Implemented** | Full embedded `formcraft-app`: intake/survey form designer, live responses, NPS & sentiment analytics, detractor routing |

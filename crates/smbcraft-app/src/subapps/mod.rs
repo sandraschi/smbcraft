@@ -12,6 +12,7 @@ pub mod flows;
 mod form;
 mod gain;
 mod helm;
+mod hire;
 mod money;
 mod spend;
 mod task;
@@ -68,6 +69,7 @@ pub struct Crafts {
     pub spend: spend::SpendCraft,
     pub money: money::MoneyCraft,
     pub team: team::TeamCraft,
+    pub hire: hire::HireCraft,
     pub gain: gain::GainCraft,
     pub assets: assets::AssetCraft,
     pub task: task::TaskCraft,
@@ -81,7 +83,7 @@ pub struct Crafts {
 
 impl Crafts {
     /// Sidebar order.
-    pub fn list(&self) -> [&dyn SubApp; 15] {
+    pub fn list(&self) -> [&dyn SubApp; 16] {
         [
             &self.helm,
             &self.bill,
@@ -89,6 +91,7 @@ impl Crafts {
             &self.spend,
             &self.money,
             &self.team,
+            &self.hire,
             &self.gain,
             &self.assets,
             &self.task,
@@ -110,6 +113,7 @@ impl Crafts {
             Page::Expenses => &mut self.spend,
             Page::Accounts => &mut self.money,
             Page::Team => &mut self.team,
+            Page::Hiring => &mut self.hire,
             Page::Clients | Page::Contracts => &mut self.gain,
             Page::Assets | Page::Catalog => &mut self.assets,
             Page::Tasks => &mut self.task,
