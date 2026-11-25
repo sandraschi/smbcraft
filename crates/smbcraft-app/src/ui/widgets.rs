@@ -1,23 +1,149 @@
 //! Shared building blocks: cards, KPI tiles, status badges, page header.
 
 use super::charts;
-use super::theme::Palette;
+use super::theme::{CardDecorStyle, Palette};
 use eframe::egui::{
-    self, vec2, Color32, CornerRadius, Margin, Response, RichText, Sense, Stroke, Ui,
+    self, vec2, Color32, CornerRadius, Margin, Response, RichText, Sense, Shadow, Stroke,
+    StrokeKind, Ui,
 };
 
-/// A raised surface for grouping content.
-pub fn card<R>(ui: &mut Ui, pal: &Palette, add: impl FnOnce(&mut Ui) -> R) -> R {
+fn card_frame(pal: &Palette, margin: i8) -> egui::Frame {
+    let corner = match pal.decor {
+        CardDecorStyle::LcarsBracket => CornerRadius::same(14),
+        CardDecorStyle::OrnateDoubleBorder => CornerRadius::same(4),
+        _ => CornerRadius::same(12),
+    };
+    let bw = match pal.decor {
+        CardDecorStyle::Clean => 1.0,
+        CardDecorStyle::DropShadow => 1.0,
+        _ => 1.8,
+    };
+    let border_col = match pal.decor {
+        CardDecorStyle::NeonGlow => pal.accent,
+        _ => pal.border,
+    };
+    let shadow = match pal.decor {
+        CardDecorStyle::Clean => Shadow::NONE,
+        CardDecorStyle::DropShadow => Shadow {
+            offset: [3, 4],
+            blur: 14,
+            spread: 1,
+            color: Color32::from_rgba_unmultiplied(0, 0, 0, if pal.dark { 125 } else { 42 }),
+        },
+        CardDecorStyle::NeonGlow => Shadow {
+            offset: [0, 0],
+            blur: 16,
+            spread: 1,
+            color: Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 110),
+        },
+        CardDecorStyle::OrnateDoubleBorder => Shadow {
+            offset: [3, 4],
+            blur: 12,
+            spread: 1,
+            color: Color32::from_rgba_unmultiplied(pal.border.r(), pal.border.g(), pal.border.b(), 64),
+        },
+        CardDecorStyle::LcarsBracket => Shadow {
+            offset: [0, 0],
+            blur: 12,
+            spread: 1,
+            color: Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 72),
+        },
+    };
     egui::Frame::new()
         .fill(pal.card)
-        .stroke(Stroke::new(1.0, pal.border))
-        .corner_radius(CornerRadius::same(12))
-        .inner_margin(Margin::same(16))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            add(ui)
-        })
-        .inner
+        .stroke(Stroke::new(bw, border_col))
+        .shadow(shadow)
+        .corner_radius(corner)
+        .inner_margin(Margin::same(margin))
+}
+
+fn paint_card_decor(ui: &Ui, pal: &Palette, rect: egui::Rect) {
+    let painter = ui.painter();
+    match pal.decor {
+        CardDecorStyle::OrnateDoubleBorder => {
+            let inset = rect.shrink(4.0);
+            let gold = Color32::from_rgba_unmultiplied(pal.border.r(), pal.border.g(), pal.border.b(), 175);
+            painter.rect_stroke(inset, CornerRadius::same(2), Stroke::new(1.0, gold), StrokeKind::Inside);
+            for pt in [rect.left_top(), rect.right_top(), rect.left_bottom(), rect.right_bottom()] {
+                painter.circle_filled(pt, 3.0, pal.accent);
+            }
+        }
+        CardDecorStyle::LcarsBracket => {
+            let left_bar = egui::Rect::from_min_max(
+                egui::pos2(rect.left() + 1.5, rect.top() + 10.0),
+                egui::pos2(rect.left() + 6.5, rect.bottom() - 10.0),
+            );
+            painter.rect_filled(left_bar, CornerRadius::same(3), pal.accent);
+            let top_pill = egui::Rect::from_min_max(
+                egui::pos2(rect.left() + 12.0, rect.top() + 1.5),
+                egui::pos2((rect.left() + 74.0).min(rect.right() - 12.0), rect.top() + 5.0),
+            );
+            painter.rect_filled(top_pill, CornerRadius::same(2), pal.accent_alt());
+        }
+        CardDecorStyle::NeonGlow => {
+            let alt = pal.accent_alt();
+            painter.rect_stroke(
+                rect.shrink(2.0),
+                CornerRadius::same(10),
+                Stroke::new(1.0, Color32::from_rgba_unmultiplied(alt.r(), alt.g(), alt.b(), 110)),
+                StrokeKind::Inside,
+            );
+        }
+        _ => {}
+    }
+}
+
+/// A raised surface for grouping content, styled with the active DJCraft-inspired skin decor.
+pub fn card<R>(ui: &mut Ui, pal: &Palette, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let inner = card_frame(pal, 16).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        add(ui)
+    });
+    paint_card_decor(ui, pal, inner.response.rect);
+    inner.inner
+}
+
+/// Vector-painted 26x26 Sun / Crescent Moon toggle (switches between Daylight and dark skin).
+pub fn theme_toggle_button(ui: &mut Ui, pal: &Palette) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::click());
+    if ui.is_rect_visible(rect) {
+        let visuals = ui.style().interact(&resp);
+        ui.painter().rect(
+            rect,
+            CornerRadius::same(6),
+            visuals.bg_fill,
+            visuals.bg_stroke,
+            StrokeKind::Inside,
+        );
+        let center = rect.center();
+        let painter = ui.painter();
+        if pal.dark {
+            let sun = Color32::from_rgb(251, 191, 36);
+            painter.circle_filled(center, 4.2, sun);
+            for i in 0..8 {
+                let angle = (i as f32) * std::f32::consts::TAU / 8.0;
+                let dir = vec2(angle.cos(), angle.sin());
+                painter.line_segment([center + dir * 6.0, center + dir * 8.6], Stroke::new(1.5, sun));
+            }
+        } else {
+            let moon = pal.accent;
+            painter.circle_filled(center, 6.2, moon);
+            painter.circle_filled(center + vec2(3.0, -2.0), 5.2, visuals.bg_fill);
+        }
+    }
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            true,
+            if pal.dark { "Switch to Daylight" } else { "Switch to Dark Skin" },
+        )
+    });
+    resp.on_hover_text(if pal.dark {
+        "Switch to Daylight (Light)"
+    } else {
+        "Switch to Dark Skin"
+    })
+    .clicked()
 }
 
 /// A titled card.
@@ -94,30 +220,26 @@ pub fn kpi_row(ui: &mut Ui, pal: &Palette, tiles: &[Kpi<'_>]) -> Option<usize> {
 }
 
 fn kpi_tile(ui: &mut Ui, pal: &Palette, t: &Kpi<'_>, width: f32) -> Response {
-    let inner = egui::Frame::new()
-        .fill(pal.card)
-        .stroke(Stroke::new(1.0, pal.border))
-        .corner_radius(CornerRadius::same(12))
-        .inner_margin(Margin::same(14))
-        .show(ui, |ui| {
-            ui.set_width(width - 30.0);
-            ui.vertical(|ui| {
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(vec2(4.0, 16.0), Sense::hover());
-                    ui.painter().rect_filled(r, CornerRadius::same(2), t.accent);
-                    ui.label(RichText::new(t.title).size(12.5).color(pal.muted));
-                });
-                ui.label(RichText::new(&t.value).size(23.0).strong().color(pal.text));
-                match t.trend {
-                    Some(v) if v.len() > 1 => {
-                        charts::sparkline(ui, v, t.accent, vec2(width - 30.0, 30.0));
-                    }
-                    _ => {
-                        ui.add_space(30.0);
-                    }
-                }
+    let inner = card_frame(pal, 14).show(ui, |ui| {
+        ui.set_width(width - 30.0);
+        ui.vertical(|ui| {
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(4.0, 16.0), Sense::hover());
+                ui.painter().rect_filled(r, CornerRadius::same(2), t.accent);
+                ui.label(RichText::new(t.title).size(12.5).color(pal.muted));
             });
+            ui.label(RichText::new(&t.value).size(23.0).strong().color(pal.text));
+            match t.trend {
+                Some(v) if v.len() > 1 => {
+                    charts::sparkline(ui, v, t.accent, vec2(width - 30.0, 30.0));
+                }
+                _ => {
+                    ui.add_space(30.0);
+                }
+            }
         });
+    });
+    paint_card_decor(ui, pal, inner.response.rect);
     let resp = inner.response.interact(Sense::click());
     if resp.hovered() {
         ui.painter().rect_stroke(

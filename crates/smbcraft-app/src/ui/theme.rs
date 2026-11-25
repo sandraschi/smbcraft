@@ -1,11 +1,35 @@
-//! Skins: named colour palettes plus the egui style built from them.
+//! Skins: DJCraft-inspired studio skin engine with 10 WCAG-checked palettes,
+//! card decoration styles (DropShadow, NeonGlow, OrnateDoubleBorder, LcarsBracket),
+//! and subtle vector-painted backdrops.
 //!
 //! Every colour the app draws comes from a [`Palette`], so switching the skin
-//! restyles widgets, charts and badges together. Palettes are checked for
-//! WCAG contrast in the tests below (text 4.5:1, controls and chart marks 3:1).
+//! restyles widgets, cards, backdrops, charts, and badges together. Palettes are
+//! mathematically checked for WCAG 2 contrast in unit tests (text 4.5:1,
+//! controls and chart marks 3:1).
 
 use eframe::egui::{self, Color32, CornerRadius, Stroke};
 use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum CardDecorStyle {
+    Clean,
+    #[default]
+    DropShadow,
+    NeonGlow,
+    OrnateDoubleBorder,
+    LcarsBracket,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum BackdropStyle {
+    #[default]
+    Solid,
+    AmbientGlow,
+    CarbonWeave,
+    StarfieldGrid,
+    BaroqueDamask,
+    NeonHorizon,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Skin {
@@ -15,16 +39,24 @@ pub enum Skin {
     Fjord,
     Sakura,
     Ember,
+    CarbonStudio,
+    LcarsStarfleet,
+    BaroqueGold,
+    SynthwaveOutrun,
     HighContrast,
 }
 
 impl Skin {
-    pub const ALL: [Skin; 6] = [
+    pub const ALL: [Skin; 10] = [
         Skin::Midnight,
         Skin::Daylight,
         Skin::Fjord,
         Skin::Sakura,
         Skin::Ember,
+        Skin::CarbonStudio,
+        Skin::LcarsStarfleet,
+        Skin::BaroqueGold,
+        Skin::SynthwaveOutrun,
         Skin::HighContrast,
     ];
 
@@ -35,6 +67,10 @@ impl Skin {
             Skin::Fjord => "Fjord",
             Skin::Sakura => "Sakura",
             Skin::Ember => "Ember",
+            Skin::CarbonStudio => "Carbon Studio",
+            Skin::LcarsStarfleet => "Star Trek LCARS",
+            Skin::BaroqueGold => "Baroque Velvet & Gold",
+            Skin::SynthwaveOutrun => "Synthwave Outrun",
             Skin::HighContrast => "High Contrast",
         }
     }
@@ -71,6 +107,8 @@ impl Skin {
                     hex(0x2DD4BF),
                     hex(0xE879F9),
                 ],
+                decor: CardDecorStyle::DropShadow,
+                backdrop: BackdropStyle::AmbientGlow,
             },
             Skin::Daylight => Palette {
                 dark: false,
@@ -97,6 +135,8 @@ impl Skin {
                     hex(0x0F766E),
                     hex(0xA21CAF),
                 ],
+                decor: CardDecorStyle::DropShadow,
+                backdrop: BackdropStyle::Solid,
             },
             Skin::Fjord => Palette {
                 dark: true,
@@ -123,6 +163,8 @@ impl Skin {
                     hex(0x8FBCBB),
                     hex(0xE8959A),
                 ],
+                decor: CardDecorStyle::DropShadow,
+                backdrop: BackdropStyle::AmbientGlow,
             },
             Skin::Sakura => Palette {
                 dark: false,
@@ -149,6 +191,8 @@ impl Skin {
                     hex(0x00796B),
                     hex(0x8E24AA),
                 ],
+                decor: CardDecorStyle::DropShadow,
+                backdrop: BackdropStyle::Solid,
             },
             Skin::Ember => Palette {
                 dark: true,
@@ -175,6 +219,120 @@ impl Skin {
                     hex(0xFCA5A5),
                     hex(0xFDBA74),
                 ],
+                decor: CardDecorStyle::DropShadow,
+                backdrop: BackdropStyle::AmbientGlow,
+            },
+            Skin::CarbonStudio => Palette {
+                dark: true,
+                bg: hex(0x0E1014),
+                panel: hex(0x14181F),
+                card: hex(0x1D222B),
+                border: hex(0x3D4657),
+                outline: hex(0x8692A6),
+                text: hex(0xF4F7FA),
+                muted: hex(0xB0B9C8),
+                accent: hex(0x2DD4BF),
+                on_accent: hex(0x082622),
+                good: hex(0x4ADE80),
+                warn: hex(0xFBBF24),
+                bad: hex(0xFB7185),
+                info: hex(0x60A5FA),
+                series: [
+                    hex(0x2DD4BF),
+                    hex(0xFB923C),
+                    hex(0x60A5FA),
+                    hex(0xFACC15),
+                    hex(0x4ADE80),
+                    hex(0xFB7185),
+                    hex(0xC084FC),
+                    hex(0xF472B6),
+                ],
+                decor: CardDecorStyle::DropShadow,
+                backdrop: BackdropStyle::CarbonWeave,
+            },
+            Skin::LcarsStarfleet => Palette {
+                dark: true,
+                bg: hex(0x060710),
+                panel: hex(0x101224),
+                card: hex(0x161830),
+                border: hex(0xFF9900),
+                outline: hex(0xCC99FF),
+                text: hex(0xFFF4D6),
+                muted: hex(0xCC99FF),
+                accent: hex(0xFF9900),
+                on_accent: hex(0x140A00),
+                good: hex(0x55CCFF),
+                warn: hex(0xFFCC66),
+                bad: hex(0xFF6666),
+                info: hex(0x9999FF),
+                series: [
+                    hex(0xFF9900),
+                    hex(0x9999FF),
+                    hex(0x55CCFF),
+                    hex(0xFFCC66),
+                    hex(0xFF9966),
+                    hex(0xCC99CC),
+                    hex(0xFF6666),
+                    hex(0x66EEAA),
+                ],
+                decor: CardDecorStyle::LcarsBracket,
+                backdrop: BackdropStyle::StarfieldGrid,
+            },
+            Skin::BaroqueGold => Palette {
+                dark: true,
+                bg: hex(0x18060E),
+                panel: hex(0x260A15),
+                card: hex(0x320E1B),
+                border: hex(0xE5B84B),
+                outline: hex(0xD4A843),
+                text: hex(0xFFF6E0),
+                muted: hex(0xECCB86),
+                accent: hex(0xF5C542),
+                on_accent: hex(0x1E080F),
+                good: hex(0x34D399),
+                warn: hex(0xFBBF24),
+                bad: hex(0xFB7185),
+                info: hex(0x93C5FD),
+                series: [
+                    hex(0xF5C542),
+                    hex(0x34D399),
+                    hex(0x93C5FD),
+                    hex(0xFB7185),
+                    hex(0xC084FC),
+                    hex(0xFDBA74),
+                    hex(0xF472B6),
+                    hex(0xFDE047),
+                ],
+                decor: CardDecorStyle::OrnateDoubleBorder,
+                backdrop: BackdropStyle::BaroqueDamask,
+            },
+            Skin::SynthwaveOutrun => Palette {
+                dark: true,
+                bg: hex(0x0D0624),
+                panel: hex(0x180A3E),
+                card: hex(0x210F52),
+                border: hex(0x00F0FF),
+                outline: hex(0xF472B6),
+                text: hex(0xFCF6FF),
+                muted: hex(0xF0A6FF),
+                accent: hex(0x00F0FF),
+                on_accent: hex(0x0A0420),
+                good: hex(0x4ADE80),
+                warn: hex(0xFFB800),
+                bad: hex(0xFF5C8D),
+                info: hex(0xC084FC),
+                series: [
+                    hex(0x00F0FF),
+                    hex(0xFF5CA8),
+                    hex(0xFFB800),
+                    hex(0xC084FC),
+                    hex(0x4ADE80),
+                    hex(0x67E8F9),
+                    hex(0xFDE047),
+                    hex(0xFB7185),
+                ],
+                decor: CardDecorStyle::NeonGlow,
+                backdrop: BackdropStyle::NeonHorizon,
             },
             Skin::HighContrast => Palette {
                 dark: true,
@@ -201,6 +359,8 @@ impl Skin {
                     hex(0xFFFFFF),
                     hex(0x00FFFF),
                 ],
+                decor: CardDecorStyle::Clean,
+                backdrop: BackdropStyle::Solid,
             },
         }
     }
@@ -225,6 +385,8 @@ pub struct Palette {
     pub bad: Color32,
     pub info: Color32,
     pub series: [Color32; 8],
+    pub decor: CardDecorStyle,
+    pub backdrop: BackdropStyle,
 }
 
 impl Palette {
@@ -241,12 +403,17 @@ impl Palette {
 
     /// Fill behind selected items; body text stays readable on it.
     pub fn selection(&self) -> Color32 {
-        Self::mix(self.card, self.accent, if self.dark { 0.32 } else { 0.22 })
+        Self::mix(self.card, self.accent, if self.dark { 0.30 } else { 0.22 })
     }
 
     /// A colour as a faint fill on a card.
     pub fn tint(&self, c: Color32, strength: f32) -> Color32 {
         Self::mix(self.card, c, strength)
+    }
+
+    /// Secondary accent colour (used for LCARS elbow caps, neon rims, and highlights).
+    pub fn accent_alt(&self) -> Color32 {
+        self.series[1]
     }
 }
 
@@ -277,6 +444,104 @@ pub fn contrast(a: Color32, b: Color32) -> f32 {
     let (la, lb) = (rel_luminance(a), rel_luminance(b));
     let (hi, lo) = if la > lb { (la, lb) } else { (lb, la) };
     (hi + 0.05) / (lo + 0.05)
+}
+
+/// Paint a crisp, deterministic DJCraft-inspired backdrop on the background layer.
+pub fn paint_backdrop(ctx: &egui::Context, pal: &Palette) {
+    let rect = ctx.content_rect();
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    painter.rect_filled(rect, 0.0, pal.bg);
+
+    match pal.backdrop {
+        BackdropStyle::Solid => {}
+        BackdropStyle::AmbientGlow => {
+            let glow_a = Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 18);
+            let glow_b = Color32::from_rgba_unmultiplied(pal.info.r(), pal.info.g(), pal.info.b(), 14);
+            painter.circle_filled(
+                egui::pos2(rect.left() + rect.width() * 0.18, rect.top() + rect.height() * 0.14),
+                260.0,
+                glow_a,
+            );
+            painter.circle_filled(
+                egui::pos2(rect.left() + rect.width() * 0.84, rect.top() + rect.height() * 0.78),
+                300.0,
+                glow_b,
+            );
+        }
+        BackdropStyle::CarbonWeave => {
+            let step = 18.0_f32;
+            let col_a = Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 20);
+            let col_b = Color32::from_rgba_unmultiplied(pal.border.r(), pal.border.g(), pal.border.b(), 24);
+            let h = rect.height();
+            let mut x = rect.left() - h;
+            let mut i = 0u32;
+            while x < rect.right() + h {
+                let c = if i.is_multiple_of(2) { col_a } else { col_b };
+                painter.line_segment([egui::pos2(x, rect.top()), egui::pos2(x + h, rect.bottom())], Stroke::new(1.2, c));
+                x += step;
+                i += 1;
+            }
+        }
+        BackdropStyle::StarfieldGrid => {
+            // Subtle Starfleet tactical grid + deterministic starfield dots.
+            let grid_col = Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 18);
+            let step = 64.0_f32;
+            let mut x = rect.left();
+            while x < rect.right() {
+                painter.line_segment([egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())], Stroke::new(0.8, grid_col));
+                x += step;
+            }
+            let mut y = rect.top();
+            while y < rect.bottom() {
+                painter.line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], Stroke::new(0.8, grid_col));
+                y += step;
+            }
+            let star_col = Color32::from_rgba_unmultiplied(255, 244, 214, 70);
+            for i in 0..42u32 {
+                let fx = ((i.wrapping_mul(73) % 97) as f32 + 1.5) / 100.0;
+                let fy = ((i.wrapping_mul(41) % 89) as f32 + 2.5) / 94.0;
+                let r = if i.is_multiple_of(5) { 1.8 } else { 1.1 };
+                painter.circle_filled(
+                    egui::pos2(rect.left() + rect.width() * fx, rect.top() + rect.height() * fy),
+                    r,
+                    star_col,
+                );
+            }
+        }
+        BackdropStyle::BaroqueDamask => {
+            // Subtle gilded diamond lattice on deep velvet.
+            let gold = Color32::from_rgba_unmultiplied(pal.border.r(), pal.border.g(), pal.border.b(), 24);
+            let step = 48.0_f32;
+            let h = rect.height();
+            let mut x = rect.left() - h;
+            while x < rect.right() + h {
+                painter.line_segment([egui::pos2(x, rect.top()), egui::pos2(x + h, rect.bottom())], Stroke::new(0.9, gold));
+                painter.line_segment([egui::pos2(x + h, rect.top()), egui::pos2(x, rect.bottom())], Stroke::new(0.9, gold));
+                x += step;
+            }
+        }
+        BackdropStyle::NeonHorizon => {
+            // Outrun cyan/magenta ambient orbs + perspective horizon lines.
+            let cyan = Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 22);
+            let mag = Color32::from_rgba_unmultiplied(pal.accent_alt().r(), pal.accent_alt().g(), pal.accent_alt().b(), 22);
+            painter.circle_filled(
+                egui::pos2(rect.left() + rect.width() * 0.22, rect.top() + rect.height() * 0.22),
+                240.0,
+                mag,
+            );
+            painter.circle_filled(
+                egui::pos2(rect.left() + rect.width() * 0.78, rect.top() + rect.height() * 0.75),
+                280.0,
+                cyan,
+            );
+            let horizon_y = rect.top() + rect.height() * 0.62;
+            for i in 0..8 {
+                let t = (i as f32) / 7.0;
+                let y = horizon_y + (rect.bottom() - horizon_y) * (t * t);
+                painter.line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], Stroke::new(1.0, cyan));
+            }
+        }
+    }
 }
 
 /// Install the palette as the egui style for both light and dark themes.
@@ -314,14 +579,22 @@ pub fn apply(ctx: &egui::Context, pal: &Palette) {
     v.hyperlink_color = pal.accent;
     v.warn_fg_color = pal.warn;
     v.error_fg_color = pal.bad;
-    v.window_stroke = Stroke::new(1.0, pal.border);
-    v.window_corner_radius = CornerRadius::same(12);
+    v.window_stroke = Stroke::new(1.2, pal.border);
+    v.window_corner_radius = match pal.decor {
+        CardDecorStyle::LcarsBracket => CornerRadius::same(14),
+        CardDecorStyle::OrnateDoubleBorder => CornerRadius::same(4),
+        _ => CornerRadius::same(12),
+    };
     v.menu_corner_radius = CornerRadius::same(8);
     v.striped = true;
     v.selection.bg_fill = pal.selection();
     v.selection.stroke = Stroke::new(1.5, pal.accent);
 
-    let radius = CornerRadius::same(7);
+    let radius = match pal.decor {
+        CardDecorStyle::LcarsBracket => CornerRadius::same(10),
+        CardDecorStyle::OrnateDoubleBorder => CornerRadius::same(4),
+        _ => CornerRadius::same(7),
+    };
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = pal.card;
     w.noninteractive.weak_bg_fill = pal.card;

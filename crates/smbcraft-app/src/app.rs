@@ -323,6 +323,7 @@ impl SmbCraftApp {
             self.applied_skin = Some(self.ctx.skin);
         }
         let pal = self.ctx.pal;
+        theme::paint_backdrop(&ectx, &pal);
         let bar = egui::Frame::new()
             .fill(pal.panel)
             .inner_margin(Margin::symmetric(10, 6));
@@ -366,10 +367,15 @@ impl SmbCraftApp {
                     .show(ui, |ui| self.render_rail(ui));
             }
         }
+        let canvas_fill = if pal.backdrop == theme::BackdropStyle::Solid {
+            pal.bg
+        } else {
+            egui::Color32::TRANSPARENT
+        };
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(pal.bg)
+                    .fill(canvas_fill)
                     .inner_margin(Margin::same(18)),
             )
             .show(ui, |ui| {
@@ -573,12 +579,29 @@ impl SmbCraftApp {
             });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .button(self.ctx.skin.label())
-                    .on_hover_text("Next skin (Ctrl+Shift+T)")
-                    .clicked()
-                {
-                    self.set_skin(self.ctx.skin.next());
+                if widgets::theme_toggle_button(ui, &self.ctx.pal) {
+                    let target = if self.ctx.pal.dark {
+                        Skin::Daylight
+                    } else {
+                        Skin::Midnight
+                    };
+                    self.set_skin(target);
+                }
+                let mut skin = self.ctx.skin;
+                let skin_resp = egui::ComboBox::from_id_salt("top_skin_pick")
+                    .selected_text(skin.label())
+                    .width(148.0)
+                    .show_ui(ui, |ui| {
+                        for s in Skin::ALL {
+                            ui.selectable_value(&mut skin, s, s.label());
+                        }
+                    })
+                    .response;
+                skin_resp.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Skin")
+                });
+                if skin != self.ctx.skin {
+                    self.set_skin(skin);
                 }
                 if ui
                     .button(self.layout.label())
