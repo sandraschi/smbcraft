@@ -1863,6 +1863,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "formcraft-app"
+version = "0.1.0"
+dependencies = [
+ "craft-biz",
+ "craft-biz-ui",
+ "eframe",
+ "egui",
+ "formcraft-core",
+ "formcraft-store",
+ "serde_json",
+]
+
+[[package]]
+name = "formcraft-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "craft-biz",
+ "formcraft-store",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "formcraft-store"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "craft-biz",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4361,6 +4398,7 @@ dependencies = [
  "deskcraft-app",
  "eframe",
  "egui_kittest",
+ "formcraft-app",
  "serde",
  "serde_json",
  "smbcraft-ai",
