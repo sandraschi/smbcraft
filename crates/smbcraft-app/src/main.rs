@@ -21,7 +21,7 @@ use std::path::PathBuf;
 
 fn print_help() {
     println!(
-        "smbcraft-app {}\n\nUSAGE:\n    smbcraft-app [OPTIONS]\n\nOPTIONS:\n    --db <PATH>              SQLite database path (default: per-user app data dir)\n    --role <ROLE>            Lock session role (ceo, finance, ops, stockroom, viewer)\n    --smoke, --smoke-test    Run headless smoke checks and exit\n    -h, --help               Print this help message and exit\n    -V, --version            Print version and exit",
+        "smbcraft-app {}\n\nUSAGE:\n    smbcraft-app [OPTIONS]\n\nOPTIONS:\n    --db <PATH>              SQLite database path (default: per-user app data dir)\n    --role <ROLE>            Lock session role (ceo, finance, ops, stockroom, viewer)\n    --skin <SKIN>            Launch with a specific skin (midnight, daylight, fjord, sakura, ember, carbon, lcars, baroque, synthwave, highcontrast)\n    --page <CRAFT>           Open directly on a craft (overview, billcraft, buchcraft, spendcraft, moneycraft, gaincraft, contractcraft, assetcraft, stockcraft, taskcraft, deskcraft, teamcraft, hirecraft, timecraft, wikicraft, formcraft, flowcraft, assistant)\n    --smoke, --smoke-test    Run headless smoke checks and exit\n    -h, --help               Print this help message and exit\n    -V, --version            Print version and exit",
         env!("CARGO_PKG_VERSION")
     );
 }
@@ -94,6 +94,27 @@ fn main() {
         None => (Role::Ceo, false),
     };
 
+    let cli_skin = match parse_flag_value(&args, "--skin") {
+        Some(raw) => match ui::theme::Skin::from_str_loose(&raw) {
+            Some(s) => Some(s),
+            None => {
+                eprintln!("Invalid skin '{raw}' (expected: midnight, daylight, fjord, sakura, ember, carbon, lcars, baroque, synthwave, highcontrast)");
+                std::process::exit(2);
+            }
+        },
+        None => None,
+    };
+    let cli_page = match parse_flag_value(&args, "--page") {
+        Some(raw) => match context::Page::from_str_loose(&raw) {
+            Some(p) => Some(p),
+            None => {
+                eprintln!("Invalid page/craft '{raw}' (e.g. overview, billcraft, spendcraft, moneycraft, teamcraft, wikicraft)");
+                std::process::exit(2);
+            }
+        },
+        None => None,
+    };
+
     let native_options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([1360.0, 860.0])
@@ -107,12 +128,9 @@ fn main() {
         native_options,
         Box::new(move |cc| {
             craft_biz_ui::theme::install_fonts(&cc.egui_ctx);
-            Ok(Box::new(SmbCraftApp::new_with_db(
-                cc,
-                db_path,
-                role,
-                role_locked,
-            )))
+            let mut app = SmbCraftApp::new_with_db(cc, db_path, role, role_locked);
+            app.apply_cli_overrides(&cc.egui_ctx, cli_skin, cli_page);
+            Ok(Box::new(app))
         }),
     ) {
         eprintln!("Failed to launch SMBCraft UI: {err}");

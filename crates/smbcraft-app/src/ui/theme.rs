@@ -80,6 +80,27 @@ impl Skin {
         Self::ALL[(idx + 1) % Self::ALL.len()]
     }
 
+    pub fn from_str_loose(raw: &str) -> Option<Skin> {
+        match raw
+            .trim()
+            .to_ascii_lowercase()
+            .replace(['-', '_', ' '], "")
+            .as_str()
+        {
+            "midnight" | "dark" => Some(Skin::Midnight),
+            "daylight" | "light" => Some(Skin::Daylight),
+            "fjord" | "nord" => Some(Skin::Fjord),
+            "sakura" | "blossom" => Some(Skin::Sakura),
+            "ember" | "amber" => Some(Skin::Ember),
+            "carbon" | "carbonstudio" | "studio" => Some(Skin::CarbonStudio),
+            "lcars" | "starfleet" | "lcarsstarfleet" | "startrek" => Some(Skin::LcarsStarfleet),
+            "baroque" | "baroquegold" | "gold" | "velvet" => Some(Skin::BaroqueGold),
+            "synthwave" | "synthwaveoutrun" | "outrun" | "neon" => Some(Skin::SynthwaveOutrun),
+            "highcontrast" | "hc" | "contrast" => Some(Skin::HighContrast),
+            _ => None,
+        }
+    }
+
     pub fn palette(self) -> Palette {
         match self {
             Skin::Midnight => Palette {

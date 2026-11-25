@@ -108,6 +108,24 @@ impl SmbCraftApp {
         app
     }
 
+    pub fn apply_cli_overrides(
+        &mut self,
+        ctx: &eframe::egui::Context,
+        skin: Option<crate::ui::theme::Skin>,
+        page: Option<Page>,
+    ) {
+        if let Some(s) = skin {
+            self.ctx.set_skin(s);
+            theme::apply(ctx, &self.ctx.pal);
+            self.applied_skin = Some(s);
+        }
+        if let Some(p) = page {
+            self.page = p;
+            self.subpage = 0;
+            self.ensure_allowed_page();
+        }
+    }
+
     pub fn new_headless() -> Self {
         Self::with_engine(SmbEngine::new_with_demo())
     }

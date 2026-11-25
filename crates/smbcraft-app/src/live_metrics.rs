@@ -396,6 +396,12 @@ pub fn seed_all_suite_apps(smb_db: Option<&Path>) -> (usize, Vec<String>) {
         Err(e) => errs.push(format!("SpendCraft: {e}")),
     }
 
+    let hire_path = resolve_sibling(smb_db, "hirecraft.db", hirecraft_app::default_db);
+    match hirecraft_app::seed_demo_at(&hire_path) {
+        Ok(_) => ok += 1,
+        Err(e) => errs.push(format!("HireCraft: {e}")),
+    }
+
     (ok, errs)
 }
 
@@ -411,13 +417,14 @@ mod tests {
 
         let (seeded, errs) = seed_all_suite_apps(Some(&smb_db));
         assert!(errs.is_empty(), "seed errors: {errs:?}");
-        assert_eq!(seeded, 7);
+        assert_eq!(seeded, 8);
 
         let metrics = LiveFleetMetrics::collect(Some(&smb_db));
-        assert!(metrics.sources_online >= 6, "sources_online={}", metrics.sources_online);
+        assert!(metrics.sources_online >= 7, "sources_online={}", metrics.sources_online);
         assert!(metrics.gain_active_accounts > 0);
         assert!(metrics.team_employees > 0);
         assert!(metrics.spend_pending_claims > 0);
+        assert!(metrics.hire_open_reqs > 0);
         assert!(metrics.bill_receivables_cents > 0 || metrics.bill_open_invoices > 0);
 
         let ai_ctx = metrics.summary_for_ai().unwrap_or_default();

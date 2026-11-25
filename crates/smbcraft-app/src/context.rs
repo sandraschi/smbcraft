@@ -37,6 +37,39 @@ pub enum Page {
     Help,
 }
 
+impl Page {
+    pub fn from_str_loose(raw: &str) -> Option<Page> {
+        match raw
+            .trim()
+            .to_ascii_lowercase()
+            .replace(['-', '_', ' '], "")
+            .as_str()
+        {
+            "overview" | "dashboard" | "helm" | "helmcraft" => Some(Page::Dashboard),
+            "cockpit" | "treasury" => Some(Page::Cockpit),
+            "bill" | "billcraft" | "invoices" | "invoicing" => Some(Page::Invoices),
+            "buch" | "buchcraft" | "bookkeeping" | "ledger" => Some(Page::Bookkeeping),
+            "spend" | "spendcraft" | "expenses" => Some(Page::Expenses),
+            "money" | "moneycraft" | "accounts" | "wealth" => Some(Page::Accounts),
+            "gain" | "gaincraft" | "clients" | "crm" => Some(Page::Clients),
+            "contract" | "contractcraft" | "contracts" => Some(Page::Contracts),
+            "asset" | "assetcraft" | "assets" => Some(Page::Assets),
+            "stock" | "stockcraft" | "catalog" | "inventory" => Some(Page::Catalog),
+            "task" | "taskcraft" | "tasks" | "kanban" => Some(Page::Tasks),
+            "desk" | "deskcraft" | "helpdesk" | "tickets" => Some(Page::Helpdesk),
+            "team" | "teamcraft" | "hr" => Some(Page::Team),
+            "hire" | "hirecraft" | "hiring" | "recruiting" => Some(Page::Hiring),
+            "time" | "timecraft" | "timesheet" | "timesheets" => Some(Page::Timesheet),
+            "wiki" | "wikicraft" | "handbook" | "sops" => Some(Page::Wiki),
+            "form" | "formcraft" | "forms" | "nps" => Some(Page::Forms),
+            "flow" | "flowcraft" | "flows" | "workflows" => Some(Page::Workflows),
+            "ai" | "chat" | "assistant" => Some(Page::Chat),
+            "help" => Some(Page::Help),
+            _ => None,
+        }
+    }
+}
+
 #[cfg(test)]
 impl Page {
     pub const ALL: [Page; 20] = [
