@@ -249,6 +249,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_assistant_context` | Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model. | none | all roles |
 | `smb_save_snapshot` (writes) | Save a timestamped CEO executive snapshot to SQLite. | `note`? string | ceo |
 | `smb_list_snapshots` | List all saved CEO executive snapshots in SMBCraft. | none | ceo |
+| `smb_fleet_status` | Read-only live KPIs and online status across all 15 embedded omnibus craft databases (BillCraft, SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft, TeamCraft, HireCraft, etc.). | `db_dir`? string | all roles |
 
 ### Clients, invoices & contracts
 
@@ -340,6 +341,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
 | `smb_search` | Search across clients, invoices, expenses, contracts, and tasks. | `query` string | all roles |
+| `smb_fleet_search` | Search across embedded omnibus craft SQLite databases (WikiCraft, GainCraft, BillCraft, SpendCraft, TaskCraft, DeskCraft, StockCraft, HireCraft). | `query` string, `limit`? integer (1-100), `db_dir`? string | all roles |
 | `smb_export_csv` | Export one entity as RFC 4180 CSV (the role needs view access to that entity). | `entity` string (clients/invoices/expenses/contracts/tasks/accounts/assets/members/wiki/products/time) | all roles |
 
 `?` marks an optional argument. Amounts are integer euro cents.

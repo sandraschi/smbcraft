@@ -168,6 +168,7 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "smb_assistant_context", group: Group::Overview, description: "Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model.", args: &[], permission: None, extra: None, writes: false, example: "{}" },
     Tool { name: "smb_save_snapshot", group: Group::Overview, description: "Save a timestamped CEO executive snapshot to SQLite.", args: &[arg("note", Str, false, "Optional note stored with the snapshot.")], permission: Some(P::ManageSnapshots), extra: None, writes: true, example: r#"{"note": "Board review"}"# },
     Tool { name: "smb_list_snapshots", group: Group::Overview, description: "List all saved CEO executive snapshots in SMBCraft.", args: &[], permission: Some(P::ManageSnapshots), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_fleet_status", group: Group::Overview, description: "Read-only live KPIs and online status across all 15 embedded omnibus craft databases (BillCraft, SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft, TeamCraft, HireCraft, etc.).", args: &[arg("db_dir", Str, false, "Optional folder holding sibling craft *.db files (default per-user %LOCALAPPDATA%).")], permission: None, extra: None, writes: false, example: "{}" },
     // Clients, invoices & contracts
     Tool { name: "smb_list_clients", group: Group::Sales, description: "List all clients in SMBCraft.", args: &[], permission: Some(P::ViewClients), extra: None, writes: false, example: "{}" },
     Tool { name: "smb_add_client", group: Group::Sales, description: "Add a client to SMBCraft.", args: &[arg("name", Str, true, "Contact name."), arg("company", Str, false, "Company name."), arg("email", Str, false, "Contact email."), arg("notes", Str, false, "Free-text notes.")], permission: Some(P::EditClients), extra: None, writes: true, example: r#"{"name": "Ada Lovelace", "company": "Analytical Engines", "email": "ada@example.com"}"# },
@@ -227,6 +228,7 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "smb_import_shop_events", group: Group::Shop, description: "Import waiting ShopCraft events: paid orders into one paid sales invoice per shop and day, wholesale invoices as Sent invoices, sold stock by SKU, refunds as tasks. Unhandled events are rejected with a reason. Applied events start workflows listening for their kind (and stock.low).", args: &[arg("root", Str, false, "Bus folder (default as smb_shop_inbox)."), arg("dry_run", Bool, false, "Report what would happen and move nothing (default false).")], permission: None, extra: Some("imports billcraft events only with invoice editing and stockcraft events only with catalog editing; the rest stay waiting"), writes: true, example: r#"{"dry_run": true}"# },
     // Search & export
     Tool { name: "smb_search", group: Group::Data, description: "Search across clients, invoices, expenses, contracts, and tasks.", args: &[arg("query", Str, true, "Text to look for (case-insensitive).")], permission: None, extra: None, writes: false, example: r#"{"query": "wien"}"# },
+    Tool { name: "smb_fleet_search", group: Group::Data, description: "Search across embedded omnibus craft SQLite databases (WikiCraft, GainCraft, BillCraft, SpendCraft, TaskCraft, DeskCraft, StockCraft, HireCraft).", args: &[arg("query", Str, true, "Text to search for (min 2 chars, case-insensitive)."), Arg { name: "limit", kind: Int, required: false, help: "Maximum hits to return (default 20).", choices: &[], range: Some((1, 100)) }, arg("db_dir", Str, false, "Optional folder holding sibling craft *.db files.")], permission: None, extra: None, writes: false, example: r#"{"query": "demo"}"# },
     Tool { name: "smb_export_csv", group: Group::Data, description: "Export one entity as RFC 4180 CSV (the role needs view access to that entity).", args: &[Arg { name: "entity", kind: Str, required: true, help: "Which records to export.", choices: &["clients", "invoices", "expenses", "contracts", "tasks", "accounts", "assets", "members", "wiki", "products", "time"], range: None }], permission: None, extra: None, writes: false, example: r#"{"entity": "invoices"}"# },
 ];
 
@@ -434,6 +436,14 @@ pub fn command_for(name: &str, args: &Value) -> Result<Command, String> {
         "smb_workflow_event" => Command::WorkflowEvent {
             event: s(args, "event"),
             payload: args["payload"].clone(),
+        },
+        "smb_fleet_status" => Command::FleetStatus {
+            db_dir: opt(args, "db_dir"),
+        },
+        "smb_fleet_search" => Command::FleetSearch {
+            query: s(args, "query"),
+            limit: args["limit"].as_u64().map(|v| v as usize),
+            db_dir: opt(args, "db_dir"),
         },
         other => return Err(format!("Unknown tool: {other}")),
     })

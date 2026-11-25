@@ -36,6 +36,7 @@
     { "name": "smb_assistant_context", "description": "Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model." },
     { "name": "smb_save_snapshot", "description": "Save a timestamped CEO executive snapshot to SQLite." },
     { "name": "smb_list_snapshots", "description": "List all saved CEO executive snapshots in SMBCraft." },
+    { "name": "smb_fleet_status", "description": "Read-only live KPIs and online status across all 15 embedded omnibus craft databases (BillCraft, SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft, TeamCraft, HireCraft, etc.)." },
     { "name": "smb_list_clients", "description": "List all clients in SMBCraft." },
     { "name": "smb_add_client", "description": "Add a client to SMBCraft." },
     { "name": "smb_delete_client", "description": "Delete an unreferenced client by id (fails while invoices or contracts point at it)." },
@@ -87,6 +88,7 @@
     { "name": "smb_shop_inbox", "description": "ShopCraft events waiting on the craft-biz bus (billcraft and stockcraft inboxes) and the recent import history." },
     { "name": "smb_import_shop_events", "description": "Import waiting ShopCraft events: paid orders into one paid sales invoice per shop and day, wholesale invoices as Sent invoices, sold stock by SKU, refunds as tasks. Unhandled events are rejected with a reason. Applied events start workflows listening for their kind (and stock.low)." },
     { "name": "smb_search", "description": "Search across clients, invoices, expenses, contracts, and tasks." },
+    { "name": "smb_fleet_search", "description": "Search across embedded omnibus craft SQLite databases (WikiCraft, GainCraft, BillCraft, SpendCraft, TaskCraft, DeskCraft, StockCraft, HireCraft)." },
     { "name": "smb_export_csv", "description": "Export one entity as RFC 4180 CSV (the role needs view access to that entity)." }
   ]
 }

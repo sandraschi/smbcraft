@@ -9,6 +9,7 @@ pub mod assistant;
 pub mod auth;
 pub mod db;
 pub mod error;
+pub mod fleet;
 pub mod insights;
 pub mod model;
 pub mod shopbus;
@@ -318,6 +319,19 @@ pub enum Command {
         #[serde(default)]
         dry_run: bool,
     },
+    /// Read-only live KPIs and online status across all 15 embedded omnibus crafts.
+    FleetStatus {
+        #[serde(default)]
+        db_dir: Option<String>,
+    },
+    /// Read-only cross-DB search across embedded omnibus craft SQLite databases.
+    FleetSearch {
+        query: String,
+        #[serde(default)]
+        limit: Option<usize>,
+        #[serde(default)]
+        db_dir: Option<String>,
+    },
     ResetDemoSeed,
     Undo,
     Redo,
@@ -527,7 +541,9 @@ impl SmbEngine {
             | Command::Redo
             | Command::AssistantContext
             | Command::ShopInboxStatus { .. }
-            | Command::ImportShopEvents { .. } => None,
+            | Command::ImportShopEvents { .. }
+            | Command::FleetStatus { .. }
+            | Command::FleetSearch { .. } => None,
             Command::Insights { .. } => Some(Permission::ViewDashboard),
             Command::Summary => Some(Permission::ViewDashboard),
             Command::ExecutiveCockpit => Some(Permission::ViewCockpit),
@@ -1416,6 +1432,25 @@ impl SmbEngine {
                     self.snapshot_for_undo();
                 }
                 self.shop_import(&root, dry_run)
+            }
+            Command::FleetStatus { db_dir } => {
+                let dir = db_dir.as_deref().map(Path::new);
+                let st = fleet::collect_status(dir);
+                Ok(serde_json::to_value(st).unwrap_or_else(|_| json!({})))
+            }
+            Command::FleetSearch {
+                query,
+                limit,
+                db_dir,
+            } => {
+                let dir = db_dir.as_deref().map(Path::new);
+                let lim = limit.unwrap_or(20).clamp(1, 100);
+                let hits = fleet::search_fleet(dir, &query, lim);
+                Ok(json!({
+                    "query": query,
+                    "count": hits.len(),
+                    "hits": hits,
+                }))
             }
             Command::ResetDemoSeed => {
                 self.snapshot_for_undo();

@@ -110,6 +110,29 @@ enum ShopAction {
 }
 
 #[derive(Subcommand, Debug)]
+enum FleetAction {
+    /// Live KPIs and online status across all 15 embedded omnibus craft databases
+    Status {
+        /// Optional directory holding sibling craft *.db files
+        #[arg(long)]
+        db_dir: Option<String>,
+    },
+    /// Cross-DB search across embedded omnibus craft SQLite databases
+    Search {
+        query: String,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        #[arg(long)]
+        db_dir: Option<String>,
+    },
+    /// List all 15 embedded omnibus crafts, domains, and DB status
+    Crafts {
+        #[arg(long)]
+        db_dir: Option<String>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 enum FlowAction {
     /// List workflows with trigger, role, due state and last run
     List,
@@ -172,6 +195,11 @@ enum CliCommand {
     Shop {
         #[command(subcommand)]
         action: ShopAction,
+    },
+    /// Omnibus 15-craft fleet: live status, cross-DB search, craft roster
+    Fleet {
+        #[command(subcommand)]
+        action: FleetAction,
     },
     /// Workflows: list, show, templates, add, save, delete, run, approve, reject, runs
     Flows {
@@ -866,6 +894,56 @@ fn main() {
         std::process::exit(if res["ok"] == true { 0 } else { 1 });
     }
 
+    if let CliCommand::Fleet { action } = &cli.command {
+        match action {
+            FleetAction::Status { db_dir } => {
+                let res = dispatch(
+                    &mut engine,
+                    Command::FleetStatus {
+                        db_dir: db_dir.clone(),
+                    },
+                );
+                print_value(&res, cli.json);
+                std::process::exit(if res["ok"] == true { 0 } else { 1 });
+            }
+            FleetAction::Search {
+                query,
+                limit,
+                db_dir,
+            } => {
+                let res = dispatch(
+                    &mut engine,
+                    Command::FleetSearch {
+                        query: query.clone(),
+                        limit: Some(*limit),
+                        db_dir: db_dir.clone(),
+                    },
+                );
+                print_value(&res, cli.json);
+                std::process::exit(if res["ok"] == true { 0 } else { 1 });
+            }
+            FleetAction::Crafts { db_dir } => {
+                let st = smbcraft_core::fleet::collect_status(db_dir.as_deref().map(Path::new));
+                if cli.json {
+                    print_value(&json!({ "ok": true, "crafts": st.crafts }), true);
+                } else {
+                    println!(
+                        "SMBCraft Omnibus Fleet ({}/{} online)\n",
+                        st.crafts_online, st.crafts_total
+                    );
+                    for c in &st.crafts {
+                        let mark = if c.online { "[ONLINE ]" } else { "[offline]" };
+                        println!(
+                            "  {} {:14} {:20} {}",
+                            mark, c.name, c.domain, c.summary
+                        );
+                    }
+                }
+                return;
+            }
+        }
+    }
+
     if let CliCommand::Flows { action } = &cli.command {
         std::process::exit(run_flow_command(action, &mut engine, &db_path, cli.json));
     }
@@ -1062,6 +1140,7 @@ fn main() {
         | CliCommand::Tools { .. }
         | CliCommand::Flows { .. }
         | CliCommand::Shop { .. }
+        | CliCommand::Fleet { .. }
         | CliCommand::Time { .. } => return,
     };
 
