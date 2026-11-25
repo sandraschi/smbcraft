@@ -620,10 +620,28 @@ impl SmbCraftApp {
                     }
                 }
                 if self.ctx.engine.role().has(Permission::ViewDashboard) {
-                    ui.label(format!(
-                        "Net: {}",
-                        format_eur(self.ctx.summary.net_cashflow_cents)
-                    ));
+                    if self.ctx.live.sources_online > 0 {
+                        if self.ctx.live.bill_overdue_cents > 0 {
+                            ui.label(
+                                RichText::new(format!(
+                                    "Overdue: {}",
+                                    format_eur(self.ctx.live.bill_overdue_cents)
+                                ))
+                                .color(self.ctx.pal.bad)
+                                .strong(),
+                            );
+                        }
+                        ui.label(format!(
+                            "ARR: {} | Recv: {}",
+                            format_eur(self.ctx.live.gain_arr_cents),
+                            format_eur(self.ctx.live.bill_receivables_cents),
+                        ));
+                    } else {
+                        ui.label(format!(
+                            "Net: {}",
+                            format_eur(self.ctx.summary.net_cashflow_cents)
+                        ));
+                    }
                 }
             });
         });
@@ -735,29 +753,63 @@ impl SmbCraftApp {
                     RichText::new(format!("Role: {}", self.ctx.engine.role().label())).strong(),
                 );
                 let role = self.ctx.engine.role();
-                if role.has(Permission::ViewInvoices) {
-                    ui.label(
-                        RichText::new(format!(
-                            "{} clients | {} invoices",
-                            s.client_count, s.invoice_count
-                        ))
-                        .size(12.0)
-                        .color(pal.muted),
-                    );
-                }
-                if role.has(Permission::ViewTasks) {
-                    ui.label(
-                        RichText::new(format!("{} open tasks", s.open_task_count))
+                if self.ctx.live.sources_online > 0 {
+                    let live = &self.ctx.live;
+                    if role.has(Permission::ViewInvoices) {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} accounts | {} open inv",
+                                live.gain_active_accounts, live.bill_open_invoices
+                            ))
                             .size(12.0)
                             .color(pal.muted),
-                    );
-                }
-                if role.has(Permission::ViewCatalog) {
-                    ui.label(
-                        RichText::new(format!("{} SKUs in catalog", s.product_count))
+                        );
+                    }
+                    if role.has(Permission::ViewTasks) {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} open issues | {} tickets",
+                                live.task_open_issues, live.desk_open_tickets
+                            ))
                             .size(12.0)
                             .color(pal.muted),
-                    );
+                        );
+                    }
+                    if role.has(Permission::ViewCatalog) {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} low SKU | {} assets",
+                                live.stock_low_items, live.asset_total
+                            ))
+                            .size(12.0)
+                            .color(pal.muted),
+                        );
+                    }
+                } else {
+                    if role.has(Permission::ViewInvoices) {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} clients | {} invoices",
+                                s.client_count, s.invoice_count
+                            ))
+                            .size(12.0)
+                            .color(pal.muted),
+                        );
+                    }
+                    if role.has(Permission::ViewTasks) {
+                        ui.label(
+                            RichText::new(format!("{} open tasks", s.open_task_count))
+                                .size(12.0)
+                                .color(pal.muted),
+                        );
+                    }
+                    if role.has(Permission::ViewCatalog) {
+                        ui.label(
+                            RichText::new(format!("{} SKUs in catalog", s.product_count))
+                                .size(12.0)
+                                .color(pal.muted),
+                        );
+                    }
                 }
             });
         if let Some((p, s)) = nav {
