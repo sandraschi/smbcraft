@@ -4813,6 +4813,7 @@ dependencies = [
  "serde_json",
  "smbcraft-ai",
  "smbcraft-core",
+ "spendcraft-app",
  "taskcraft-app",
  "uuid",
  "wikicraft-app",
@@ -4921,6 +4922,45 @@ checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "spendcraft-app"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "craft-biz",
+ "craft-biz-ui",
+ "eframe",
+ "egui",
+ "serde",
+ "serde_json",
+ "spendcraft-core",
+ "spendcraft-store",
+]
+
+[[package]]
+name = "spendcraft-core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "craft-biz",
+ "serde",
+ "serde_json",
+ "spendcraft-store",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "spendcraft-store"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
