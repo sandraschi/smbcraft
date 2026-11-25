@@ -13,6 +13,8 @@ use smbcraft_core::{dispatch, Command, SmbEngine};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
+mod mcp_app;
+
 #[derive(Parser, Debug)]
 #[command(
     name = "smbcraft-mcp",
@@ -625,10 +627,17 @@ fn run_ai_command(cmd: &CliCommand, engine: &SmbEngine, db_path: &Path, compact:
 }
 
 fn mcp_tools_list() -> Value {
-    smbcraft_core::tools::tools_list_json()
+    let mut list = smbcraft_core::tools::tools_list_json();
+    if let Some(arr) = list.get_mut("tools").and_then(Value::as_array_mut) {
+        arr.push(mcp_app::tool_spec());
+    }
+    list
 }
 
 fn call_mcp_tool(engine: &mut SmbEngine, name: &str, args: &Value) -> Value {
+    if name == mcp_app::TOOL_NAME {
+        return mcp_app::call_dashboard(engine);
+    }
     let cmd = match smbcraft_core::tools::command_for(name, args) {
         Ok(cmd) => cmd,
         Err(msg) => {
@@ -674,11 +683,30 @@ pub fn process_jsonrpc_line(engine: &mut SmbEngine, line: &str) -> Option<Value>
             "id": req_id,
             "result": {
                 "protocolVersion": "2026-07-28",
-                "capabilities": { "tools": { "listChanged": false } },
+                "capabilities": {
+                    "tools": { "listChanged": false },
+                    "resources": { "listChanged": false }
+                },
                 "serverInfo": { "name": "smbcraft-mcp", "version": env!("CARGO_PKG_VERSION") }
             }
         }),
         "ping" => json!({ "jsonrpc": "2.0", "id": req_id, "result": {} }),
+        "resources/list" => json!({
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": mcp_app::resources_list()
+        }),
+        "resources/read" => {
+            let uri = req["params"]["uri"].as_str().unwrap_or("");
+            match mcp_app::resource_read(uri) {
+                Ok(result) => json!({ "jsonrpc": "2.0", "id": req_id, "result": result }),
+                Err((code, message)) => json!({
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": { "code": code, "message": message }
+                }),
+            }
+        }
         "tools/list" => json!({
             "jsonrpc": "2.0",
             "id": req_id,
@@ -1073,7 +1101,7 @@ mod tests {
         assert!(list_resp.is_some());
         if let Some(v) = list_resp {
             let count = v["result"]["tools"].as_array().map(Vec::len).unwrap_or(0);
-            assert_eq!(count, smbcraft_core::tools::TOOLS.len());
+            assert_eq!(count, smbcraft_core::tools::TOOLS.len() + 1);
         }
     }
 
