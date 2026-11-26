@@ -3,7 +3,7 @@ use crate::error::SmbError;
 use crate::model::{
     default_onboarding_steps, Account, Asset, Client, Contract, ContractStatus, CurrencyCode,
     ExecutiveSnapshot, Expense, Invoice, InvoiceStatus, Jurisdiction, OnboardingStep, ProductItem,
-    SmbWorkspace, TaskItem, TaskPriority, TeamMember, WikiPage,
+    ShareholderGrant, SmbWorkspace, TaskItem, TaskPriority, TeamMember, WikiPage,
 };
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
@@ -33,6 +33,17 @@ fn ensure_schema(conn: &Connection) -> Result<(), SmbError> {
             jurisdiction TEXT NOT NULL DEFAULT 'AT',
             currency TEXT NOT NULL DEFAULT 'EUR',
             founding_checklist_done TEXT NOT NULL DEFAULT '[]'
+        );
+        CREATE TABLE IF NOT EXISTS shareholders (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            role TEXT NOT NULL,
+            shares INTEGER NOT NULL,
+            vesting_months INTEGER NOT NULL,
+            cliff_months INTEGER NOT NULL,
+            start_date TEXT NOT NULL,
+            paid_in_cents INTEGER NOT NULL,
+            eighty_three_b_filed INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS clients (
             id TEXT PRIMARY KEY,
@@ -256,6 +267,7 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
     tx.execute("DELETE FROM shop_imports", [])?;
     tx.execute("DELETE FROM time_entries", [])?;
     tx.execute("DELETE FROM workflow_runs", [])?;
+    tx.execute("DELETE FROM shareholders", [])?;
 
     let checklist_json = serde_json::to_string(&ws.founding_checklist_done).unwrap_or_else(|_| "[]".into());
     tx.execute(
@@ -479,6 +491,25 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
         for r in &ws.shop_imports {
             let j = serde_json::to_string(r).map_err(|e| SmbError::Io(e.to_string()))?;
             s.execute(params![r.id, j])?;
+        }
+    }
+
+    {
+        let mut s = tx.prepare(
+            "INSERT INTO shareholders (id, name, role, shares, vesting_months, cliff_months, start_date, paid_in_cents, eighty_three_b_filed) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        )?;
+        for sh in &ws.shareholders {
+            s.execute(params![
+                sh.id,
+                sh.name,
+                sh.role,
+                sh.shares as i64,
+                sh.vesting_months as i64,
+                sh.cliff_months as i64,
+                sh.start_date,
+                sh.paid_in_cents,
+                i32::from(sh.eighty_three_b_filed),
+            ])?;
         }
     }
 
@@ -818,6 +849,29 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         }
     }
 
+    let mut shareholders = Vec::new();
+    {
+        let mut s = conn.prepare(
+            "SELECT id, name, role, shares, vesting_months, cliff_months, start_date, paid_in_cents, eighty_three_b_filed FROM shareholders ORDER BY rowid",
+        )?;
+        let rows = s.query_map([], |r| {
+            Ok(ShareholderGrant {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                role: r.get(2)?,
+                shares: r.get::<_, i64>(3)?.max(0) as u64,
+                vesting_months: r.get::<_, i64>(4)?.max(0) as u32,
+                cliff_months: r.get::<_, i64>(5)?.max(0) as u32,
+                start_date: r.get(6)?,
+                paid_in_cents: r.get(7)?,
+                eighty_three_b_filed: r.get::<_, i32>(8)? != 0,
+            })
+        })?;
+        for r in rows {
+            shareholders.push(r?);
+        }
+    }
+
     Ok(Some(SmbWorkspace {
         title,
         clients,
@@ -838,5 +892,6 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         jurisdiction,
         currency,
         founding_checklist_done,
+        shareholders,
     }))
 }

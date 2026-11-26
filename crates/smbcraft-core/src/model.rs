@@ -362,6 +362,53 @@ pub struct TimeEntry {
     pub invoice_id: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ShareholderGrant {
+    pub id: String,
+    pub name: String,
+    pub role: String,
+    pub shares: u64,
+    pub vesting_months: u32,
+    pub cliff_months: u32,
+    pub start_date: String,
+    pub paid_in_cents: i64,
+    #[serde(default)]
+    pub eighty_three_b_filed: bool,
+}
+
+impl ShareholderGrant {
+    /// Whole completed months between `start_date` (`YYYY-MM-DD`) and `as_of`.
+    pub fn months_elapsed(&self, as_of: chrono::NaiveDate) -> u32 {
+        let Ok(start) = chrono::NaiveDate::parse_from_str(self.start_date.trim(), "%Y-%m-%d") else {
+            return 0;
+        };
+        if as_of <= start {
+            return 0;
+        }
+        use chrono::Datelike;
+        let mut months = (as_of.year() - start.year()) * 12 + (as_of.month() as i32 - start.month() as i32);
+        if as_of.day() < start.day() {
+            months -= 1;
+        }
+        months.max(0) as u32
+    }
+
+    /// Vested shares at `as_of` respecting the cliff and monthly schedule.
+    pub fn vested_shares(&self, as_of: chrono::NaiveDate) -> u64 {
+        if self.vesting_months == 0 {
+            return self.shares;
+        }
+        let elapsed = self.months_elapsed(as_of);
+        if elapsed < self.cliff_months {
+            return 0;
+        }
+        if elapsed >= self.vesting_months {
+            return self.shares;
+        }
+        self.shares.saturating_mul(elapsed as u64) / (self.vesting_months as u64)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SmbWorkspace {
     pub title: String,
@@ -397,6 +444,8 @@ pub struct SmbWorkspace {
     pub currency: CurrencyCode,
     #[serde(default)]
     pub founding_checklist_done: Vec<String>,
+    #[serde(default)]
+    pub shareholders: Vec<ShareholderGrant>,
 }
 
 pub fn format_money(cents: i64, currency: CurrencyCode) -> String {
@@ -655,6 +704,7 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
         jurisdiction: Jurisdiction::Austria,
         currency: CurrencyCode::Eur,
         founding_checklist_done: Vec::new(),
+        shareholders: Vec::new(),
         time_entries: [
             ("tim_001", "mem_sandra", "2026-11-17", 240, "ctr_001", "cli_tuw", "ROS 2 bridge debugging", true),
             ("tim_002", "mem_steve", "2026-11-18", 180, "ctr_002", "cli_storytold", "Beta evaluation", true),

@@ -24,7 +24,7 @@ use crate::error::SmbError;
 use crate::model::{
     default_onboarding_steps, format_eur, seed_demo_workspace, Account, Asset, Client, Contract,
     ContractStatus, ExecutiveSnapshot, Expense, Invoice, InvoiceStatus, LedgerSummary, ProductItem,
-    SmbWorkspace, TaskItem, TaskPriority, TeamMember, WikiPage,
+    ShareholderGrant, SmbWorkspace, TaskItem, TaskPriority, TeamMember, WikiPage,
 };
 use chrono::Local;
 
@@ -357,6 +357,33 @@ pub enum Command {
         #[serde(default)]
         reset_demo: bool,
     },
+    /// List co-founder / shareholder cap table grants and vested shares today.
+    ListShareholders,
+    /// Add a founder / shareholder equity grant with vesting schedule.
+    AddShareholder {
+        id: Option<String>,
+        name: String,
+        role: Option<String>,
+        shares: u64,
+        #[serde(default)]
+        vesting_months: Option<u32>,
+        #[serde(default)]
+        cliff_months: Option<u32>,
+        #[serde(default)]
+        start_date: Option<String>,
+        #[serde(default)]
+        paid_in_cents: Option<i64>,
+        #[serde(default)]
+        eighty_three_b_filed: Option<bool>,
+    },
+    /// Remove a shareholder grant from the cap table by id.
+    RemoveShareholder {
+        id: String,
+    },
+    /// Toggle IRS 83(b) filing status on a shareholder grant.
+    ToggleShareholder83b {
+        id: String,
+    },
     ResetDemoSeed,
     Undo,
     Redo,
@@ -569,10 +596,13 @@ impl SmbEngine {
             | Command::ImportShopEvents { .. }
             | Command::FleetStatus { .. }
             | Command::FleetSearch { .. }
-            | Command::FoundingGuide { .. } => None,
-            Command::SetJurisdiction { .. } | Command::BootstrapCompany { .. } => {
-                Some(Permission::EditClients)
-            }
+            | Command::FoundingGuide { .. }
+            | Command::ListShareholders => None,
+            Command::SetJurisdiction { .. }
+            | Command::BootstrapCompany { .. }
+            | Command::AddShareholder { .. }
+            | Command::RemoveShareholder { .. }
+            | Command::ToggleShareholder83b { .. } => Some(Permission::EditClients),
             Command::Insights { .. } => Some(Permission::ViewDashboard),
             Command::Summary => Some(Permission::ViewDashboard),
             Command::ExecutiveCockpit => Some(Permission::ViewCockpit),
@@ -1560,6 +1590,103 @@ impl SmbEngine {
                 )
                 .map_err(SmbError::Validation)?;
                 Ok(serde_json::to_value(report).unwrap_or_else(|_| json!({})))
+            }
+            Command::ListShareholders => {
+                let today = self.today();
+                let total_shares: u64 = self.ws.shareholders.iter().map(|s| s.shares).sum();
+                let rows: Vec<Value> = self
+                    .ws
+                    .shareholders
+                    .iter()
+                    .map(|s| {
+                        let vested = s.vested_shares(today);
+                        let pct = if total_shares == 0 {
+                            0.0
+                        } else {
+                            (s.shares as f64 / total_shares as f64) * 100.0
+                        };
+                        json!({
+                            "id": s.id,
+                            "name": s.name,
+                            "role": s.role,
+                            "shares": s.shares,
+                            "ownership_pct": (pct * 100.0).round() / 100.0,
+                            "vested_shares": vested,
+                            "vesting_months": s.vesting_months,
+                            "cliff_months": s.cliff_months,
+                            "start_date": s.start_date,
+                            "paid_in_cents": s.paid_in_cents,
+                            "eighty_three_b_filed": s.eighty_three_b_filed,
+                        })
+                    })
+                    .collect();
+                Ok(json!({
+                    "total_shares": total_shares,
+                    "currency": self.ws.currency.code(),
+                    "count": rows.len(),
+                    "shareholders": rows,
+                }))
+            }
+            Command::AddShareholder {
+                id,
+                name,
+                role,
+                shares,
+                vesting_months,
+                cliff_months,
+                start_date,
+                paid_in_cents,
+                eighty_three_b_filed,
+            } => {
+                let clean = name.trim();
+                if clean.is_empty() {
+                    return Err(SmbError::Validation("Shareholder name is required".into()));
+                }
+                if shares == 0 {
+                    return Err(SmbError::Validation("Shares must be greater than zero".into()));
+                }
+                let grant_id = id.unwrap_or_else(|| format!("sh_{}", Uuid::new_v4().simple()));
+                self.snapshot_for_undo();
+                let grant = ShareholderGrant {
+                    id: grant_id,
+                    name: clean.to_string(),
+                    role: role
+                        .filter(|r| !r.trim().is_empty())
+                        .unwrap_or_else(|| "Co-Founder".into()),
+                    shares,
+                    vesting_months: vesting_months.unwrap_or(48),
+                    cliff_months: cliff_months.unwrap_or(12),
+                    start_date: start_date
+                        .filter(|d| !d.trim().is_empty())
+                        .unwrap_or_else(today_iso),
+                    paid_in_cents: paid_in_cents.unwrap_or(0).max(0),
+                    eighty_three_b_filed: eighty_three_b_filed.unwrap_or(false),
+                };
+                self.ws.shareholders.push(grant.clone());
+                Ok(json!({ "shareholder": grant }))
+            }
+            Command::RemoveShareholder { id } => {
+                let before = self.ws.shareholders.len();
+                self.snapshot_for_undo();
+                self.ws.shareholders.retain(|s| s.id != id);
+                if self.ws.shareholders.len() == before {
+                    return Err(SmbError::NotFound(format!("Shareholder '{id}'")));
+                }
+                Ok(json!({ "removed": id }))
+            }
+            Command::ToggleShareholder83b { id } => {
+                self.snapshot_for_undo();
+                let sh = self
+                    .ws
+                    .shareholders
+                    .iter_mut()
+                    .find(|s| s.id == id)
+                    .ok_or_else(|| SmbError::NotFound(format!("Shareholder '{id}'")))?;
+                sh.eighty_three_b_filed = !sh.eighty_three_b_filed;
+                Ok(json!({
+                    "id": sh.id,
+                    "eighty_three_b_filed": sh.eighty_three_b_filed,
+                }))
             }
             Command::ResetDemoSeed => {
                 self.snapshot_for_undo();

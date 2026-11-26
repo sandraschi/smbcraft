@@ -43,7 +43,7 @@ SMBCraft consolidates complete small-business operations into a single ~40 MB na
 ## Architecture (3-Tier Workspace Seam)
 
 - **L1 (`smbcraft-core`)**: Pure-Rust domain models, SQLite store (`db.rs`), P&L/ledger summary, RBAC, workflows, ShopCraft bus bridge, omnibus fleet telemetry (`fleet.rs`), and `Command::dispatch`.
-- **L2 (`smbcraft-mcp`)**: CLI-first `clap` binary (full read/write/search/CSV + `fleet status|search|crafts` + `setup guide|bootstrap`) and `mcp` JSON-RPC `2026-07-28` stdio server (`63` tools, `mcpb/manifest.json`; reference in [HELP.md](HELP.md) and `smbcraft-mcp tools`).
+- **L2 (`smbcraft-mcp`)**: CLI-first `clap` binary (full read/write/search/CSV + `fleet status|search|crafts` + `setup guide|bootstrap` + `cap-table list|add|remove`) and `mcp` JSON-RPC `2026-07-28` stdio server (`66` tools, `mcpb/manifest.json`; reference in [HELP.md](HELP.md) and `smbcraft-mcp tools`).
 - **L3 (`smbcraft-app`)**: Native `eframe`/`egui 0.37` GPU desktop suite embedding all 15 `<craft>-app` / `moneycraft-ui` library crates in-process, with unified read-only cross-DB telemetry (`live_metrics.rs`), `--skin` / `--page` launch flags, and DJCraft-inspired skin engine (`ui/theme.rs`).
 
 ## Quick Start
@@ -76,7 +76,7 @@ cargo test --workspace
 ## Documentation
 
 - [Sub-Apps Visual Guide (`docs/SUBAPPS.md`)](docs/SUBAPPS.md) - Screenshots and detailed guides for all 15 embedded apps, Workflows, AI Assistant, and the 10-skin gallery.
-- [Operator Manual & MCP Reference (`HELP.md`)](HELP.md) - Roles (RBAC), CLI reference, Timesheets, Workflows, and all 63 MCP tools.
+- [Operator Manual & MCP Reference (`HELP.md`)](HELP.md) - Roles (RBAC), CLI reference, Timesheets, Workflows, and all 66 MCP tools.
 - [Changelog (`CHANGELOG.md`)](CHANGELOG.md) - Release history and integration milestones.
 
 ## Licensing

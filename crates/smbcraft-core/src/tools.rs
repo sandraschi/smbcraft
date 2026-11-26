@@ -171,6 +171,9 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "smb_fleet_status", group: Group::Overview, description: "Read-only live KPIs and online status across all 15 embedded omnibus craft databases (BillCraft, SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft, TeamCraft, HireCraft, etc.).", args: &[arg("db_dir", Str, false, "Optional folder holding sibling craft *.db files (default per-user %LOCALAPPDATA%).")], permission: None, extra: None, writes: false, example: "{}" },
     Tool { name: "smb_founding_guide", group: Group::Overview, description: "Company founding & legal-form orientation guides and step checklists for Solo (Einzelfirma / Sole Trader / LLC) or Startup with Mates in Austria (AT), UK, or US.", args: &[Arg { name: "country", kind: Str, required: false, help: "AT, UK, or US.", choices: &["AT", "UK", "US"], range: None }, Arg { name: "mode", kind: Str, required: false, help: "solo or mates.", choices: &["solo", "mates"], range: None }], permission: None, extra: None, writes: false, example: r#"{"country": "AT", "mode": "mates"}"# },
     Tool { name: "smb_founding_bootstrap", group: Group::Overview, description: "Configure SMBCraft jurisdiction/currency and seed founding checklist tasks, country playbook wiki pages, and an operating bank account for a new company.", args: &[arg("company_name", Str, true, "New company or trade name."), Arg { name: "country", kind: Str, required: true, help: "AT, UK, or US.", choices: &["AT", "UK", "US"], range: None }, Arg { name: "mode", kind: Str, required: true, help: "solo or mates.", choices: &["solo", "mates"], range: None }, arg("form_id", Str, true, "Legal form id from smb_founding_guide (e.g. at_epu, at_flexco, at_gmbh, uk_sole, uk_ltd, us_llc, us_multi_llc, us_de_ccorp)."), arg("reset_demo", Bool, false, "Clear demo rows before bootstrapping (default false).")], permission: Some(P::EditClients), extra: None, writes: true, example: r#"{"company_name": "Joe Shmoe Labs", "country": "AT", "mode": "mates", "form_id": "at_flexco", "reset_demo": false}"# },
+    Tool { name: "smb_list_shareholders", group: Group::Overview, description: "List co-founder and shareholder equity grants, ownership %, cliff/vesting progress, and 83(b) status.", args: &[], permission: None, extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_add_shareholder", group: Group::Overview, description: "Add a founder or shareholder equity grant with vesting schedule (default 48m, 12m cliff).", args: &[arg("name", Str, true, "Founder or shareholder full name."), arg("role", Str, false, "Role, e.g. CEO / Co-Founder."), arg("shares", Int, true, "Number of shares granted."), arg("vesting_months", Int, false, "Total vesting months (default 48, 0 = immediate)."), arg("cliff_months", Int, false, "Cliff months before first vesting (default 12)."), arg("paid_in_cents", Int, false, "Capital paid in cents."), arg("eighty_three_b_filed", Bool, false, "Whether IRS Section 83(b) election was filed (US C-Corp).")], permission: Some(P::EditClients), extra: None, writes: true, example: r#"{"name": "Joe Shmoe", "role": "CEO", "shares": 5000000, "vesting_months": 48, "cliff_months": 12, "paid_in_cents": 250000}"# },
+    Tool { name: "smb_remove_shareholder", group: Group::Overview, description: "Remove a shareholder grant from the cap table by id.", args: &[ID], permission: Some(P::EditClients), extra: None, writes: true, example: r#"{"id": "sh_founder_1"}"# },
     // Clients, invoices & contracts
     Tool { name: "smb_list_clients", group: Group::Sales, description: "List all clients in SMBCraft.", args: &[], permission: Some(P::ViewClients), extra: None, writes: false, example: "{}" },
     Tool { name: "smb_add_client", group: Group::Sales, description: "Add a client to SMBCraft.", args: &[arg("name", Str, true, "Contact name."), arg("company", Str, false, "Company name."), arg("email", Str, false, "Contact email."), arg("notes", Str, false, "Free-text notes.")], permission: Some(P::EditClients), extra: None, writes: true, example: r#"{"name": "Ada Lovelace", "company": "Analytical Engines", "email": "ada@example.com"}"# },
@@ -459,6 +462,19 @@ pub fn command_for(name: &str, args: &Value) -> Result<Command, String> {
             currency: opt(args, "currency"),
             reset_demo: args["reset_demo"].as_bool().unwrap_or(false),
         },
+        "smb_list_shareholders" => Command::ListShareholders,
+        "smb_add_shareholder" => Command::AddShareholder {
+            id: None,
+            name: s(args, "name"),
+            role: opt(args, "role"),
+            shares: args["shares"].as_u64().unwrap_or(0),
+            vesting_months: args["vesting_months"].as_u64().map(|v| v as u32),
+            cliff_months: args["cliff_months"].as_u64().map(|v| v as u32),
+            start_date: opt(args, "start_date"),
+            paid_in_cents: args["paid_in_cents"].as_i64(),
+            eighty_three_b_filed: args["eighty_three_b_filed"].as_bool(),
+        },
+        "smb_remove_shareholder" => Command::RemoveShareholder { id: s(args, "id") },
         other => return Err(format!("Unknown tool: {other}")),
     })
 }

@@ -6,7 +6,8 @@
 //! Steuerberater / Solicitor / CPA.
 
 use crate::model::{
-    Account, CurrencyCode, ExecutiveSnapshot, Jurisdiction, TaskItem, TaskPriority, WikiPage,
+    Account, CurrencyCode, ExecutiveSnapshot, Jurisdiction, ShareholderGrant, TaskItem,
+    TaskPriority, WikiPage,
 };
 use crate::{today_iso, SmbEngine};
 use serde::{Deserialize, Serialize};
@@ -513,6 +514,7 @@ pub fn bootstrap_company(
         engine.ws.time_entries.clear();
         engine.ws.wiki_pages.clear();
         engine.ws.founding_checklist_done.clear();
+        engine.ws.shareholders.clear();
     }
 
     engine.ws.title = format!("{clean_name} ({})", form.short_name);
@@ -619,6 +621,32 @@ pub fn bootstrap_company(
         });
     }
 
+    if mode == FounderMode::StartupWithMates && engine.ws.shareholders.is_empty() {
+        let today = today_iso();
+        engine.ws.shareholders.push(ShareholderGrant {
+            id: "sh_founder_1".into(),
+            name: "Founder 1 (You)".into(),
+            role: "CEO / Co-Founder".into(),
+            shares: 5_000_000,
+            vesting_months: 48,
+            cliff_months: 12,
+            start_date: today.clone(),
+            paid_in_cents: 250_000,
+            eighty_three_b_filed: false,
+        });
+        engine.ws.shareholders.push(ShareholderGrant {
+            id: "sh_founder_2".into(),
+            name: "Founder 2 (Mate)".into(),
+            role: "CTO / Co-Founder".into(),
+            shares: 5_000_000,
+            vesting_months: 48,
+            cliff_months: 12,
+            start_date: today,
+            paid_in_cents: 250_000,
+            eighty_three_b_filed: false,
+        });
+    }
+
     if engine.ws.snapshots.is_empty() {
         engine.ws.snapshots.push(ExecutiveSnapshot {
             id: "snp_founding".into(),
@@ -699,5 +727,29 @@ mod tests {
             .tasks
             .iter()
             .any(|t| t.title.contains("83(b)")));
+        assert_eq!(eng.ws.shareholders.len(), 2);
+    }
+
+    #[test]
+    fn shareholder_vesting_respects_12_month_cliff_and_48_month_schedule() {
+        let g = ShareholderGrant {
+            id: "sh_1".into(),
+            name: "Joe".into(),
+            role: "CEO".into(),
+            shares: 4_800_000,
+            vesting_months: 48,
+            cliff_months: 12,
+            start_date: "2026-01-01".into(),
+            paid_in_cents: 0,
+            eighty_three_b_filed: true,
+        };
+        let d_6m = chrono::NaiveDate::from_ymd_opt(2026, 7, 1).unwrap_or_default();
+        let d_12m = chrono::NaiveDate::from_ymd_opt(2027, 1, 1).unwrap_or_default();
+        let d_24m = chrono::NaiveDate::from_ymd_opt(2028, 1, 1).unwrap_or_default();
+        let d_60m = chrono::NaiveDate::from_ymd_opt(2031, 1, 1).unwrap_or_default();
+        assert_eq!(g.vested_shares(d_6m), 0);
+        assert_eq!(g.vested_shares(d_12m), 1_200_000);
+        assert_eq!(g.vested_shares(d_24m), 2_400_000);
+        assert_eq!(g.vested_shares(d_60m), 4_800_000);
     }
 }

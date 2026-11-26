@@ -110,6 +110,31 @@ enum ShopAction {
 }
 
 #[derive(Subcommand, Debug)]
+enum CapTableAction {
+    /// List shareholders, ownership %, and vested shares
+    List,
+    /// Add a founder / shareholder equity grant
+    Add {
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        role: Option<String>,
+        #[arg(long)]
+        shares: u64,
+        #[arg(long, default_value_t = 48)]
+        vesting_months: u32,
+        #[arg(long, default_value_t = 12)]
+        cliff_months: u32,
+        #[arg(long, default_value_t = 0)]
+        paid_in_cents: i64,
+        #[arg(long, default_value_t = false)]
+        eighty_three_b: bool,
+    },
+    /// Remove a shareholder grant by id
+    Remove { id: String },
+}
+
+#[derive(Subcommand, Debug)]
 enum SetupAction {
     /// Print legal-form orientation guides & checklists for AT, UK, or US
     Guide {
@@ -234,6 +259,11 @@ enum CliCommand {
     Setup {
         #[command(subcommand)]
         action: SetupAction,
+    },
+    /// Co-founder cap table & 4-year vesting: list, add, remove
+    CapTable {
+        #[command(subcommand)]
+        action: CapTableAction,
     },
     /// Workflows: list, show, templates, add, save, delete, run, approve, reject, runs
     Flows {
@@ -928,6 +958,43 @@ fn main() {
         std::process::exit(if res["ok"] == true { 0 } else { 1 });
     }
 
+    if let CliCommand::CapTable { action } = &cli.command {
+        let (cmd, is_write_cap) = match action {
+            CapTableAction::List => (Command::ListShareholders, false),
+            CapTableAction::Add {
+                name,
+                role,
+                shares,
+                vesting_months,
+                cliff_months,
+                paid_in_cents,
+                eighty_three_b,
+            } => (
+                Command::AddShareholder {
+                    id: None,
+                    name: name.clone(),
+                    role: role.clone(),
+                    shares: *shares,
+                    vesting_months: Some(*vesting_months),
+                    cliff_months: Some(*cliff_months),
+                    start_date: None,
+                    paid_in_cents: Some(*paid_in_cents),
+                    eighty_three_b_filed: Some(*eighty_three_b),
+                },
+                true,
+            ),
+            CapTableAction::Remove { id } => (Command::RemoveShareholder { id: id.clone() }, true),
+        };
+        let res = dispatch(&mut engine, cmd);
+        if is_write_cap && res["ok"] == true {
+            if let Err(e) = engine.save_db(&db_path) {
+                eprintln!("Failed to persist db {}: {e}", db_path.display());
+            }
+        }
+        print_value(&res, cli.json);
+        std::process::exit(if res["ok"] == true { 0 } else { 1 });
+    }
+
     if let CliCommand::Setup { action } = &cli.command {
         match action {
             SetupAction::Guide { country, mode } => {
@@ -1220,6 +1287,7 @@ fn main() {
         | CliCommand::Shop { .. }
         | CliCommand::Fleet { .. }
         | CliCommand::Setup { .. }
+        | CliCommand::CapTable { .. }
         | CliCommand::Time { .. } => return,
     };
 
@@ -1814,6 +1882,15 @@ mod tests {
             .to_string();
             let _ = process_jsonrpc_line(&mut engine, &add);
             args["id"] = json!(engine.ws.clients.last().map(|c| c.id.clone()));
+        }
+        if tool.name == "smb_remove_shareholder" {
+            let add = json!({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": { "name": "smb_add_shareholder", "arguments": { "name": "Temp Founder", "shares": 1000 } }
+            })
+            .to_string();
+            let _ = process_jsonrpc_line(&mut engine, &add);
+            args["id"] = json!(engine.ws.shareholders.last().map(|s| s.id.clone()));
         }
         // Run tools act on a run started for the purpose.
         if matches!(tool.name, "smb_reject_run" | "smb_get_run") {
