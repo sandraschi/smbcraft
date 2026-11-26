@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Page {
     Dashboard,
+    Founding,
     Cockpit,
     Invoices,
     Expenses,
@@ -46,6 +47,9 @@ impl Page {
             .as_str()
         {
             "overview" | "dashboard" | "helm" | "helmcraft" => Some(Page::Dashboard),
+            "setup" | "setupcraft" | "founding" | "start" | "einzelfirma" | "startup" => {
+                Some(Page::Founding)
+            }
             "cockpit" | "treasury" => Some(Page::Cockpit),
             "bill" | "billcraft" | "invoices" | "invoicing" => Some(Page::Invoices),
             "buch" | "buchcraft" | "bookkeeping" | "ledger" => Some(Page::Bookkeeping),
@@ -72,8 +76,9 @@ impl Page {
 
 #[cfg(test)]
 impl Page {
-    pub const ALL: [Page; 20] = [
+    pub const ALL: [Page; 21] = [
         Page::Dashboard,
+        Page::Founding,
         Page::Cockpit,
         Page::Invoices,
         Page::Expenses,
@@ -221,7 +226,7 @@ impl SmbContext {
     pub fn can_view(&self, page: Page) -> bool {
         let r = self.engine.role();
         match page {
-            Page::Dashboard => r.has(Permission::ViewDashboard),
+            Page::Dashboard | Page::Founding => r.has(Permission::ViewDashboard),
             Page::Cockpit => r.has(Permission::ViewCockpit),
             Page::Invoices => r.has(Permission::ViewInvoices),
             Page::Expenses => r.has(Permission::ViewExpenses),

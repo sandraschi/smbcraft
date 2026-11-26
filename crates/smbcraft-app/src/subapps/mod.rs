@@ -14,6 +14,7 @@ mod gain;
 mod helm;
 mod hire;
 mod money;
+mod setup;
 mod spend;
 mod task;
 mod team;
@@ -64,6 +65,7 @@ pub trait SubApp {
 #[derive(Default)]
 pub struct Crafts {
     pub helm: helm::HelmCraft,
+    pub setup: setup::SetupCraft,
     pub bill: bill::BillCraft,
     pub buch: buch::BuchCraft,
     pub spend: spend::SpendCraft,
@@ -83,10 +85,11 @@ pub struct Crafts {
 
 impl Crafts {
     /// Sidebar order (grouped contiguously by domain).
-    pub fn list(&self) -> [&dyn SubApp; 16] {
+    pub fn list(&self) -> [&dyn SubApp; 17] {
         [
             // EXECUTIVE
             &self.helm,
+            &self.setup,
             // FINANCE & BILLING
             &self.bill,
             &self.buch,
@@ -113,6 +116,7 @@ impl Crafts {
     pub fn owner_mut(&mut self, page: Page) -> &mut dyn SubApp {
         match page {
             Page::Dashboard | Page::Cockpit => &mut self.helm,
+            Page::Founding => &mut self.setup,
             Page::Invoices => &mut self.bill,
             Page::Bookkeeping => &mut self.buch,
             Page::Expenses => &mut self.spend,

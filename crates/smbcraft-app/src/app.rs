@@ -37,7 +37,7 @@ struct CraftEntry {
 
 fn craft_domain(id: &str) -> &'static str {
     match id {
-        "helmcraft" => "EXECUTIVE",
+        "helmcraft" | "setupcraft" => "EXECUTIVE",
         "billcraft" | "buchcraft" | "spendcraft" | "moneycraft" => "FINANCE & BILLING",
         "gaincraft" | "assetcraft" | "taskcraft" | "deskcraft" => "SALES & OPERATIONS",
         "teamcraft" | "hirecraft" | "timecraft" | "wikicraft" | "formcraft" => {
@@ -1942,6 +1942,7 @@ mod tests {
             ("15_formcraft.png", Skin::Midnight, Page::Forms, 0),
             ("16_workflows.png", Skin::Midnight, Page::Workflows, 0),
             ("17_assistant.png", Skin::Midnight, Page::Chat, 0),
+            ("18_setupcraft.png", Skin::Midnight, Page::Founding, 0),
         ];
 
         let mut app = SmbCraftApp::new_headless();
