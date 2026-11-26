@@ -8,7 +8,7 @@ use crate::ui::widgets::{self, Kpi};
 use craft_biz_ui::app::Shell;
 use eframe::egui::{self, RichText, Ui};
 use helmcraft_app::HelmApp;
-use smbcraft_core::model::format_eur;
+use smbcraft_core::model::format_money;
 use smbcraft_core::Command;
 use std::path::PathBuf;
 
@@ -105,6 +105,7 @@ fn to_f(v: &[i64]) -> Vec<f64> {
 
 fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
     let pal = ctx.pal;
+    let cur = ctx.engine.ws.currency;
     if ctx.live.sources_online > 0 {
         let live = ctx.live.clone();
         let mut refresh_now = false;
@@ -124,7 +125,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
                             "BillCraft Receivables",
                             format!(
                                 "{} ({} open, {} overdue)",
-                                format_eur(live.bill_receivables_cents),
+                                format_money(live.bill_receivables_cents, cur),
                                 live.bill_open_invoices,
                                 live.bill_overdue_invoices
                             ),
@@ -140,7 +141,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
                             "GainCraft ARR",
                             format!(
                                 "{} ({} accounts, {} at risk)",
-                                format_eur(live.gain_arr_cents),
+                                format_money(live.gain_arr_cents, cur),
                                 live.gain_active_accounts,
                                 live.gain_at_risk
                             ),
@@ -157,7 +158,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
                             format!(
                                 "{} pending ({})",
                                 live.spend_pending_claims,
-                                format_eur(live.spend_total_cents)
+                                format_money(live.spend_total_cents, cur)
                             ),
                             if live.spend_pending_claims > 0 {
                                 pal.warn
@@ -249,7 +250,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
         (
             Kpi {
                 title: ctx.t("Paid Revenue"),
-                value: format_eur(s.paid_revenue_cents),
+                value: format_money(s.paid_revenue_cents, cur),
                 accent: pal.good,
                 trend: Some(&paid),
                 hint: Some("Open invoices".into()),
@@ -260,7 +261,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
         (
             Kpi {
                 title: ctx.t("Outstanding"),
-                value: format_eur(s.outstanding_cents),
+                value: format_money(s.outstanding_cents, cur),
                 accent: pal.warn,
                 trend: Some(&due),
                 hint: Some("Open receivables".into()),
@@ -271,7 +272,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
         (
             Kpi {
                 title: ctx.t("Total Expenses"),
-                value: format_eur(s.total_expenses_cents),
+                value: format_money(s.total_expenses_cents, cur),
                 accent: pal.bad,
                 trend: Some(&exp),
                 hint: Some("Open expenses".into()),
@@ -282,7 +283,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
         (
             Kpi {
                 title: ctx.t("Net Cashflow"),
-                value: format_eur(s.net_cashflow_cents),
+                value: format_money(s.net_cashflow_cents, cur),
                 accent: pal.accent,
                 trend: Some(&net),
                 hint: Some("Open treasury".into()),
@@ -293,7 +294,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
         (
             Kpi {
                 title: ctx.t("Active Contracts"),
-                value: format_eur(s.active_contract_value_cents),
+                value: format_money(s.active_contract_value_cents, cur),
                 accent: pal.info,
                 trend: None,
                 hint: Some("Open contracts".into()),
@@ -304,7 +305,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
         (
             Kpi {
                 title: ctx.t("Bank Cash"),
-                value: format_eur(s.total_cash_cents),
+                value: format_money(s.total_cash_cents, cur),
                 accent: pal.series(6),
                 trend: Some(&cash),
                 hint: Some("Open accounts".into()),
@@ -315,7 +316,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
         (
             Kpi {
                 title: ctx.t("Asset Value"),
-                value: format_eur(s.total_asset_value_cents),
+                value: format_money(s.total_asset_value_cents, cur),
                 accent: pal.series(4),
                 trend: None,
                 hint: Some("Open assets".into()),
@@ -513,17 +514,18 @@ fn treasury(ui: &mut Ui, ctx: &mut SmbContext) {
     let (labels, cash, burn) =
         insights::cash_trend(&ctx.engine.ws, s.total_cash_cents, s.total_expenses_cents);
     let (cash, burn) = (to_f(&cash), to_f(&burn));
+    let cur = ctx.engine.ws.currency;
     let kpis = [
         Kpi {
             title: ctx.t("Treasury Cash"),
-            value: format_eur(s.total_cash_cents),
+            value: format_money(s.total_cash_cents, cur),
             accent: pal.accent,
             trend: Some(&cash),
             hint: None,
         },
         Kpi {
             title: ctx.t("Monthly Burn"),
-            value: format_eur(s.total_expenses_cents),
+            value: format_money(s.total_expenses_cents, cur),
             accent: pal.bad,
             trend: Some(&burn),
             hint: None,
@@ -702,11 +704,12 @@ impl HelmCraft {
                         widgets::th(ui, &pal, h);
                     }
                     ui.end_row();
+                    let cur = ctx.engine.ws.currency;
                     for snp in ctx.engine.ws.snapshots.iter().rev() {
                         ui.monospace(&snp.id);
                         ui.label(&snp.created_at);
-                        ui.label(format_eur(snp.cash_cents));
-                        ui.label(format_eur(snp.burn_cents));
+                        ui.label(format_money(snp.cash_cents, cur));
+                        ui.label(format_money(snp.burn_cents, cur));
                         ui.label(&snp.runway_label);
                         let c = if snp.open_risks == 0 {
                             pal.good

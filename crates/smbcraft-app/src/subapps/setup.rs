@@ -7,12 +7,13 @@ use crate::context::{AppLocale, Page, SmbContext};
 use crate::ui::widgets;
 use eframe::egui::{self, RichText, Ui};
 use smbcraft_core::founding::{find_form, forms_for, FounderMode, LEGAL_FORMS};
-use smbcraft_core::model::{CurrencyCode, Jurisdiction};
+use smbcraft_core::model::{format_money, CurrencyCode, Jurisdiction};
 use smbcraft_core::Command;
 
 const PAGES: &[SubPage] = &[
     sp(Page::Founding, 0, "Founding Wizard"),
     sp(Page::Founding, 1, "Country & App Matrix"),
+    sp(Page::Founding, 2, "Cap Table & Vesting"),
 ];
 
 pub struct SetupCraft {
@@ -23,6 +24,12 @@ pub struct SetupCraft {
     reset_demo: bool,
     synced_workspace: bool,
     last_bootstrap: Option<String>,
+    new_sh_name: String,
+    new_sh_role: String,
+    new_sh_shares: String,
+    new_sh_vesting: String,
+    new_sh_cliff: String,
+    new_sh_paid_eur: String,
 }
 
 impl Default for SetupCraft {
@@ -35,6 +42,12 @@ impl Default for SetupCraft {
             reset_demo: false,
             synced_workspace: false,
             last_bootstrap: None,
+            new_sh_name: String::new(),
+            new_sh_role: "Co-Founder".into(),
+            new_sh_shares: "2500000".into(),
+            new_sh_vesting: "48".into(),
+            new_sh_cliff: "12".into(),
+            new_sh_paid_eur: "1250".into(),
         }
     }
 }
@@ -60,6 +73,7 @@ impl SubApp for SetupCraft {
         }
         match sub {
             1 => self.country_app_matrix(ui, ctx),
+            2 => self.cap_table_view(ui, ctx),
             _ => self.founding_wizard(ui, ctx),
         }
     }
@@ -462,5 +476,177 @@ impl SetupCraft {
                     }
                 });
         });
+    }
+
+    fn cap_table_view(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
+        let pal = ctx.pal;
+        let cur = ctx.engine.ws.currency;
+        let today = chrono::Local::now().date_naive();
+        let total_shares: u64 = ctx.engine.ws.shareholders.iter().map(|s| s.shares).sum();
+        let total_vested: u64 = ctx
+            .engine
+            .ws
+            .shareholders
+            .iter()
+            .map(|s| s.vested_shares(today))
+            .sum();
+        let total_paid_cents: i64 = ctx
+            .engine
+            .ws
+            .shareholders
+            .iter()
+            .map(|s| s.paid_in_cents)
+            .sum();
+
+        widgets::card(ui, &pal, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("Co-Founder Cap Table & 4-Year Vesting")
+                        .strong()
+                        .size(16.0)
+                        .color(pal.text),
+                );
+                ui.separator();
+                ui.label(
+                    RichText::new(format!(
+                        "Issued: {} shares | Vested today: {} | Paid-in: {}",
+                        total_shares,
+                        total_vested,
+                        format_money(total_paid_cents, cur)
+                    ))
+                    .small()
+                    .color(pal.accent),
+                );
+            });
+            ui.label(
+                RichText::new(
+                    "Standard startup split: 48-month vesting with a 12-month cliff (nothing vests if a co-founder leaves before Month 12). US C-Corp founders must mail IRS Section 83(b) within 30 days of grant.",
+                )
+                .small()
+                .color(pal.muted),
+            );
+        });
+
+        ui.add_space(8.0);
+        widgets::card(ui, &pal, |ui| {
+            ui.label(RichText::new("Add Founder / Shareholder Grant").strong().color(pal.text));
+            ui.horizontal_wrapped(|ui| {
+                let l_name = ui.label("Name:");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.new_sh_name)
+                        .desired_width(140.0)
+                        .hint_text("Joe Shmoe"),
+                )
+                .labelled_by(l_name.id);
+                let l_role = ui.label("Role:");
+                ui.add(egui::TextEdit::singleline(&mut self.new_sh_role).desired_width(110.0))
+                    .labelled_by(l_role.id);
+                let l_shares = ui.label("Shares:");
+                ui.add(egui::TextEdit::singleline(&mut self.new_sh_shares).desired_width(90.0))
+                    .labelled_by(l_shares.id);
+                let l_vest = ui.label("Vesting (mo):");
+                ui.add(egui::TextEdit::singleline(&mut self.new_sh_vesting).desired_width(40.0))
+                    .labelled_by(l_vest.id);
+                let l_cliff = ui.label("Cliff (mo):");
+                ui.add(egui::TextEdit::singleline(&mut self.new_sh_cliff).desired_width(40.0))
+                    .labelled_by(l_cliff.id);
+                let l_paid = ui.label(format!("Paid ({}):", cur.code()));
+                ui.add(egui::TextEdit::singleline(&mut self.new_sh_paid_eur).desired_width(70.0))
+                    .labelled_by(l_paid.id);
+                if ui.button("Add Grant").clicked() {
+                    let shares = self.new_sh_shares.trim().parse::<u64>().unwrap_or(0);
+                    let vesting = self.new_sh_vesting.trim().parse::<u32>().unwrap_or(48);
+                    let cliff = self.new_sh_cliff.trim().parse::<u32>().unwrap_or(12);
+                    let paid_cents = self
+                        .new_sh_paid_eur
+                        .trim()
+                        .replace(',', ".")
+                        .parse::<f64>()
+                        .ok()
+                        .map(|v| (v * 100.0).round() as i64)
+                        .unwrap_or(0);
+                    let res = ctx.run_cmd(Command::AddShareholder {
+                        id: None,
+                        name: self.new_sh_name.clone(),
+                        role: Some(self.new_sh_role.clone()),
+                        shares,
+                        vesting_months: Some(vesting),
+                        cliff_months: Some(cliff),
+                        start_date: None,
+                        paid_in_cents: Some(paid_cents),
+                        eighty_three_b_filed: Some(false),
+                    });
+                    if res["ok"] == true {
+                        self.new_sh_name.clear();
+                    }
+                }
+            });
+        });
+
+        ui.add_space(8.0);
+        let mut toggle_83b: Option<String> = None;
+        let mut remove_id: Option<String> = None;
+
+        widgets::card(ui, &pal, |ui| {
+            if ctx.engine.ws.shareholders.is_empty() {
+                ui.label(
+                    RichText::new(
+                        "No equity grants yet. Add founders above or bootstrap a 'Startup with Mates' workspace in the Founding Wizard tab.",
+                    )
+                    .color(pal.muted),
+                );
+            } else {
+                egui::Grid::new("cap_table_grid")
+                    .striped(true)
+                    .min_col_width(80.0)
+                    .show(ui, |ui| {
+                        ui.strong("Shareholder");
+                        ui.strong("Role");
+                        ui.strong("Shares");
+                        ui.strong("Split %");
+                        ui.strong("Vested Today");
+                        ui.strong("Schedule");
+                        ui.strong("Paid-In");
+                        ui.strong("83(b)");
+                        ui.strong("Action");
+                        ui.end_row();
+
+                        for sh in &ctx.engine.ws.shareholders {
+                            let pct = if total_shares == 0 {
+                                0.0
+                            } else {
+                                (sh.shares as f64 / total_shares as f64) * 100.0
+                            };
+                            let vested = sh.vested_shares(today);
+                            ui.label(RichText::new(&sh.name).strong().color(pal.text));
+                            ui.label(&sh.role);
+                            ui.label(format!("{}", sh.shares));
+                            ui.label(RichText::new(format!("{pct:.1}%")).color(pal.accent));
+                            ui.label(format!("{vested}"));
+                            ui.label(format!("{}m / {}m cliff", sh.vesting_months, sh.cliff_months));
+                            ui.label(format_money(sh.paid_in_cents, cur));
+                            let b_label = if sh.eighty_three_b_filed {
+                                "83(b) Filed"
+                            } else {
+                                "Mark 83(b)"
+                            };
+                            if ui.button(b_label).clicked() {
+                                toggle_83b = Some(sh.id.clone());
+                            }
+                            if ui.button(format!("Remove {}", sh.name)).clicked() {
+                                remove_id = Some(sh.id.clone());
+                            }
+                            ui.end_row();
+                        }
+                    });
+            }
+        });
+
+        if let Some(id) = toggle_83b {
+            let _ = ctx.run_cmd(Command::ToggleShareholder83b { id });
+        }
+        if let Some(id) = remove_id {
+            let _ = ctx.run_cmd(Command::RemoveShareholder { id });
+        }
     }
 }
