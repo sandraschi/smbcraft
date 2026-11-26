@@ -661,12 +661,24 @@ impl SmbCraftApp {
                     }
                 }
                 if self.ctx.engine.role().has(Permission::ViewDashboard) {
+                    let cur = self.ctx.engine.ws.currency;
+                    let jur = self.ctx.engine.ws.jurisdiction;
+                    if ui
+                        .button(RichText::new(format!("{} | {}", jur.code(), cur.code())).small())
+                        .on_hover_text("Open SetupCraft (Jurisdiction, Currency & Founding Wizard)")
+                        .clicked()
+                    {
+                        self.goto(Page::Founding, 1);
+                    }
                     if self.ctx.live.sources_online > 0 {
                         if self.ctx.live.bill_overdue_cents > 0 {
                             ui.label(
                                 RichText::new(format!(
                                     "Overdue: {}",
-                                    format_eur(self.ctx.live.bill_overdue_cents)
+                                    smbcraft_core::model::format_money(
+                                        self.ctx.live.bill_overdue_cents,
+                                        cur
+                                    )
                                 ))
                                 .color(self.ctx.pal.bad)
                                 .strong(),
@@ -674,13 +686,19 @@ impl SmbCraftApp {
                         }
                         ui.label(format!(
                             "ARR: {} | Recv: {}",
-                            format_eur(self.ctx.live.gain_arr_cents),
-                            format_eur(self.ctx.live.bill_receivables_cents),
+                            smbcraft_core::model::format_money(self.ctx.live.gain_arr_cents, cur),
+                            smbcraft_core::model::format_money(
+                                self.ctx.live.bill_receivables_cents,
+                                cur
+                            ),
                         ));
                     } else {
                         ui.label(format!(
                             "Net: {}",
-                            format_eur(self.ctx.summary.net_cashflow_cents)
+                            smbcraft_core::model::format_money(
+                                self.ctx.summary.net_cashflow_cents,
+                                cur
+                            )
                         ));
                     }
                 }

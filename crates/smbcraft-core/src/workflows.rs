@@ -1596,6 +1596,36 @@ pub fn templates() -> Vec<(&'static str, &'static str, Workflow)> {
                 tool_each("smb_add_task", "over", json!({ "title": "{{item.title}} ({{item.client_name}}) at {{item.used_pct}}% of its value, {{item.hours}} h logged", "project": "Contracts", "priority": "high" })),
             ],
         )),
+        ("at_compliance_calendar", "Austria Founder", wf(
+            "Austria (AT) Tax & SVS Compliance Check",
+            "Monthly/quarterly reminder to prepare U30 VAT, check SVS (GSVG) reserve, and verify OEGK pre-work registrations.",
+            Role::Finance,
+            Trigger::Schedule { every_days: 30 },
+            vec![
+                approval("Create Austria U30 VAT & SVS reserve task for {{today}}?"),
+                tool("smb_add_task", json!({ "title": "AT Compliance ({{today}}): File FinanzOnline U30 VAT + verify SVS reserve", "project": "Compliance (AT)", "priority": "high" })),
+            ],
+        )),
+        ("uk_compliance_calendar", "UK Founder", wf(
+            "UK HMRC VAT & Companies House Check",
+            "Quarterly check for HMRC VAT (MTD), Payments on Account (Jan 31 / Jul 31), and Companies House Confirmation Statement.",
+            Role::Finance,
+            Trigger::Schedule { every_days: 30 },
+            vec![
+                approval("Create UK HMRC / Companies House compliance task for {{today}}?"),
+                tool("smb_add_task", json!({ "title": "UK Compliance ({{today}}): Check HMRC VAT / MTD + Companies House deadlines", "project": "Compliance (UK)", "priority": "high" })),
+            ],
+        )),
+        ("us_compliance_calendar", "US Founder", wf(
+            "US IRS 1040-ES / DE Franchise & 1099 Check",
+            "Monthly/quarterly reminder for IRS estimated taxes (Form 1040-ES), Delaware Franchise Tax (Mar 1), and contractor W-9s.",
+            Role::Finance,
+            Trigger::Schedule { every_days: 30 },
+            vec![
+                approval("Create US IRS / Delaware compliance task for {{today}}?"),
+                tool("smb_add_task", json!({ "title": "US Compliance ({{today}}): Verify IRS 1040-ES / DE Franchise Tax & contractor W-9s", "project": "Compliance (US)", "priority": "high" })),
+            ],
+        )),
     ]
 }
 
@@ -1618,6 +1648,9 @@ pub const TEMPLATE_KEYS: &[&str] = &[
     "onboarding_tasks",
     "bill_unbilled_time",
     "contract_budget_watch",
+    "at_compliance_calendar",
+    "uk_compliance_calendar",
+    "us_compliance_calendar",
 ];
 
 /// The workflows the demo workspace starts with.

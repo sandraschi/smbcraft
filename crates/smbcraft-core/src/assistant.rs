@@ -6,7 +6,7 @@
 
 use crate::auth::Permission;
 use crate::insights::client_name;
-use crate::model::format_eur;
+use crate::model::{format_eur, format_money};
 use crate::SmbEngine;
 use std::fmt::Write as _;
 
@@ -17,12 +17,15 @@ pub const MAX_ROWS: usize = 40;
 pub fn context(engine: &SmbEngine) -> String {
     let role = engine.role();
     let ws = &engine.ws;
+    let cur = ws.currency;
     let mut out = String::new();
     let _ = writeln!(
         out,
-        "Business: {}. Viewer role: {}. Amounts are in EUR.",
+        "Business: {}. Jurisdiction: {}. Viewer role: {}. Amounts are in {}.",
         ws.title,
-        role.label()
+        ws.jurisdiction.label(),
+        role.label(),
+        cur.code()
     );
 
     if role.has(Permission::ViewDashboard) {
@@ -30,18 +33,40 @@ pub fn context(engine: &SmbEngine) -> String {
         let _ = writeln!(
             out,
             "\n## Summary\nPaid revenue {} | Outstanding {} | Expenses {} (deductible {}) | Net cashflow {} | Active contracts {} | Bank cash {} | Asset value {} | Clients {} | Open tasks {} | Active team {}",
-            format_eur(s.paid_revenue_cents),
-            format_eur(s.outstanding_cents),
-            format_eur(s.total_expenses_cents),
-            format_eur(s.deductible_expenses_cents),
-            format_eur(s.net_cashflow_cents),
-            format_eur(s.active_contract_value_cents),
-            format_eur(s.total_cash_cents),
-            format_eur(s.total_asset_value_cents),
+            format_money(s.paid_revenue_cents, cur),
+            format_money(s.outstanding_cents, cur),
+            format_money(s.total_expenses_cents, cur),
+            format_money(s.deductible_expenses_cents, cur),
+            format_money(s.net_cashflow_cents, cur),
+            format_money(s.active_contract_value_cents, cur),
+            format_money(s.total_cash_cents, cur),
+            format_money(s.total_asset_value_cents, cur),
             s.client_count,
             s.open_task_count,
             s.active_member_count,
         );
+        if !ws.shareholders.is_empty() {
+            let total_shares: u64 = ws.shareholders.iter().map(|sh| sh.shares).sum();
+            let _ = writeln!(out, "\n## Cap Table ({} founders/shareholders, {} total shares)", ws.shareholders.len(), total_shares);
+            for sh in ws.shareholders.iter().take(MAX_ROWS) {
+                let pct = if total_shares == 0 {
+                    0.0
+                } else {
+                    (sh.shares as f64 / total_shares as f64) * 100.0
+                };
+                let _ = writeln!(
+                    out,
+                    "- {} ({}) | {} shares ({:.1}%) | {}m/{}m cliff | 83(b): {}",
+                    sh.name,
+                    sh.role,
+                    sh.shares,
+                    pct,
+                    sh.vesting_months,
+                    sh.cliff_months,
+                    if sh.eighty_three_b_filed { "filed" } else { "not filed" }
+                );
+            }
+        }
     }
     if role.has(Permission::ViewCockpit) {
         let c = engine.compute_cockpit();

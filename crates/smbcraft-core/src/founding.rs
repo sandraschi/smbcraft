@@ -666,6 +666,19 @@ pub fn bootstrap_company(
         });
     }
 
+    let compliance_key = match country {
+        Jurisdiction::Austria => "at_compliance_calendar",
+        Jurisdiction::UnitedKingdom => "uk_compliance_calendar",
+        Jurisdiction::UnitedStates => "us_compliance_calendar",
+    };
+    if !engine.ws.workflows.iter().any(|w| w.id == compliance_key) {
+        if let Some(mut wf) = crate::workflows::template(compliance_key) {
+            wf.id = compliance_key.into();
+            wf.created_at = today_iso();
+            engine.ws.workflows.push(wf);
+        }
+    }
+
     Ok(BootstrapReport {
         company_name: clean_name.to_string(),
         country: country.code(),
@@ -728,6 +741,11 @@ mod tests {
             .iter()
             .any(|t| t.title.contains("83(b)")));
         assert_eq!(eng.ws.shareholders.len(), 2);
+        assert!(eng
+            .ws
+            .workflows
+            .iter()
+            .any(|w| w.id == "us_compliance_calendar"));
     }
 
     #[test]
