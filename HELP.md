@@ -44,12 +44,13 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
 
 ## Usage
 
-- **Desktop App**: `.\start.ps1` (or `cargo run -p smbcraft-app`, or `cargo run -p smbcraft-app -- --role stockroom` to lock an employee session)
+- **Desktop App**: `.\start.ps1` (or `cargo run -p smbcraft-app -- --role stockroom --skin lcars --page stockcraft` to lock role, skin, and start page)
 - **Roles (RBAC)**: `ceo` (full access), `finance` (invoices/expenses/accounts/contracts, no CEO Cockpit), `ops` (clients/contracts/tasks/assets/catalog/wiki, no finance/CEO), `stockroom` (catalog/assets/tasks/wiki only), `viewer` (read-only ops/catalog/wiki). Enforced in `smbcraft-core` across UI, CLI, and MCP (`--role` or `SMBCRAFT_ROLE`).
 - **Smoke Check**: `.\start.ps1 -Smoke` (or `cargo run -p smbcraft-app -- --smoke`)
 - **App CLI Help**: `cargo run -p smbcraft-app -- --help`
-- **CLI Read / Export**:
+- **CLI Read / Export / Omnibus Fleet**:
   - `.\start.ps1 -Cli status` / `summary` / `cockpit` / `snapshots`
+  - `.\start.ps1 -Cli fleet crafts` / `fleet status` / `fleet search demo`
   - `.\start.ps1 -Cli clients` / `invoices` / `expenses` / `contracts` / `tasks` / `accounts` / `assets` / `members` / `wiki` / `products`
   - `.\start.ps1 -Cli search wien`
   - `.\start.ps1 -Cli export-csv invoices`
@@ -60,7 +61,7 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
   - `.\start.ps1 -Cli add-expense --vendor "Conrad" --category Hardware --amount-cents 4900`
   - `.\start.ps1 -Cli add-task --title "File VAT" --priority high` / `toggle-task tsk_001`
   - `.\start.ps1 -Cli save-snapshot --note "Monthly close"`
-- **MCP Stdio Server (36 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
+- **MCP Stdio Server (61 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
 - **Shortcuts**: `Ctrl + K` Command Palette, `F1` Help, `Ctrl + Mouse Wheel` zoom.
 
 ## Timesheets
@@ -191,7 +192,7 @@ ShopCraft writes events to the craft-biz file bus (`CRAFT_BIZ_BUS`, else `%LOCAL
 
 ## MCP Server
 
-`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 59 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
+`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 61 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
 
 ### Connect a client
 

@@ -435,4 +435,51 @@ mod tests {
         assert!(search_fleet(Some(&dir), "a", 10).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn collect_status_and_search_read_populated_craft_dbs() {
+        let dir = std::env::temp_dir().join(format!("smbcraft_fleet_pop_{}", uuid::Uuid::new_v4()));
+        let _ = std::fs::create_dir_all(&dir);
+
+        let bill_conn = Connection::open(dir.join("billcraft.db")).ok();
+        assert!(bill_conn.is_some());
+        if let Some(c) = bill_conn {
+            let ok = c.execute_batch(
+                "CREATE TABLE invoices (id TEXT PRIMARY KEY, customer_name TEXT, status TEXT, due_date TEXT, gross_cents INTEGER);
+                 INSERT INTO invoices VALUES ('INV-1', 'Northwind Alpha', 'issued', '2099-01-01', 120000);
+                 INSERT INTO invoices VALUES ('INV-2', 'Northwind Overdue', 'overdue', '2020-01-01', 35000);",
+            );
+            assert!(ok.is_ok());
+        }
+
+        let spend_conn = Connection::open(dir.join("spendcraft.db")).ok();
+        assert!(spend_conn.is_some());
+        if let Some(c) = spend_conn {
+            let ok = c.execute_batch(
+                "CREATE TABLE expense_claims (id TEXT PRIMARY KEY, employee_name TEXT, category TEXT, status TEXT, amount_cents INTEGER);
+                 INSERT INTO expense_claims VALUES ('EXP-1', 'Sandra Schipal', 'Travel', 'submitted', 14800);",
+            );
+            assert!(ok.is_ok());
+        }
+
+        let st = collect_status(Some(&dir));
+        assert_eq!(st.crafts_online, 2);
+        assert_eq!(st.kpi_sources_online, 2);
+        assert_eq!(st.kpis.bill_open_invoices, 1);
+        assert_eq!(st.kpis.bill_overdue_invoices, 1);
+        assert_eq!(st.kpis.bill_receivables_cents, 155000);
+        assert_eq!(st.kpis.bill_overdue_cents, 35000);
+        assert_eq!(st.kpis.spend_pending_claims, 1);
+        assert_eq!(st.kpis.spend_total_cents, 14800);
+
+        let hits = search_fleet(Some(&dir), "Northwind", 10);
+        assert_eq!(hits.len(), 2);
+        assert!(hits.iter().all(|h| h.craft == "BillCraft"));
+
+        let spend_hits = search_fleet(Some(&dir), "Sandra", 10);
+        assert_eq!(spend_hits.len(), 1);
+        assert_eq!(spend_hits[0].craft, "SpendCraft");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

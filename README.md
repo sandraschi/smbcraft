@@ -41,9 +41,9 @@ SMBCraft consolidates complete small-business operations into a single ~40 MB na
 
 ## Architecture (3-Tier Workspace Seam)
 
-- **L1 (`smbcraft-core`)**: Pure-Rust domain models, SQLite store (`db.rs`), P&L/ledger summary, RBAC, workflows, ShopCraft bus bridge, and `Command::dispatch`.
-- **L2 (`smbcraft-mcp`)**: CLI-first `clap` binary (full read/write/search/CSV) and `mcp` JSON-RPC `2026-07-28` stdio server (`36` tools, `mcpb/manifest.json`; reference in [HELP.md](HELP.md) and `smbcraft-mcp tools`).
-- **L3 (`smbcraft-app`)**: Native `eframe`/`egui 0.37` GPU desktop suite embedding all 15 `<craft>-app` / `moneycraft-ui` library crates in-process, with unified read-only cross-DB telemetry (`live_metrics.rs`) and DJCraft-inspired skin engine (`ui/theme.rs`).
+- **L1 (`smbcraft-core`)**: Pure-Rust domain models, SQLite store (`db.rs`), P&L/ledger summary, RBAC, workflows, ShopCraft bus bridge, omnibus fleet telemetry (`fleet.rs`), and `Command::dispatch`.
+- **L2 (`smbcraft-mcp`)**: CLI-first `clap` binary (full read/write/search/CSV + `fleet status|search|crafts`) and `mcp` JSON-RPC `2026-07-28` stdio server (`61` tools, `mcpb/manifest.json`; reference in [HELP.md](HELP.md) and `smbcraft-mcp tools`).
+- **L3 (`smbcraft-app`)**: Native `eframe`/`egui 0.37` GPU desktop suite embedding all 15 `<craft>-app` / `moneycraft-ui` library crates in-process, with unified read-only cross-DB telemetry (`live_metrics.rs`), `--skin` / `--page` launch flags, and DJCraft-inspired skin engine (`ui/theme.rs`).
 
 ## Quick Start
 
@@ -51,28 +51,31 @@ SMBCraft consolidates complete small-business operations into a single ~40 MB na
 # Build & launch the desktop suite (or double-click start.bat)
 .\start.ps1
 
-# Build optimized standalone release executable
+# Build optimized standalone release executable and jump straight to a craft/skin
 cargo build --release -p smbcraft-app
-.\target\release\smbcraft-app.exe
+.\target\release\smbcraft-app.exe --skin lcars --page billcraft
 
 # Run headless app & CLI smoke checks
 .\start.ps1 -Smoke
 
-# Run full verification gates (198 tests + strict clippy)
+# Run full verification gates (200+ tests + strict clippy)
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace
 
-# Run CLI or MCP stdio server
+# Run CLI, omnibus fleet inspection, or MCP stdio server
 .\start.ps1 -Cli summary
+.\start.ps1 -Cli fleet crafts
+.\start.ps1 -Cli fleet status
+.\start.ps1 -Cli fleet search demo
 .\start.ps1 -Mcp
 ```
 
-> **First run tip:** Open `File > Seed All Craft DBs (Demo Company)` to populate SMBCraft and all embedded SuiteApp databases (`GainCraft`, `ContractCraft`, `DeskCraft`, `StockCraft`, `TeamCraft`) in one click.
+> **First run tip:** Open `File > Seed All Craft DBs (Demo Company)` to populate SMBCraft and 8 embedded craft databases (`GainCraft`, `ContractCraft`, `DeskCraft`, `StockCraft`, `TeamCraft`, `BillCraft`, `SpendCraft`, `HireCraft`) in one click.
 
 ## Documentation
 
 - [Sub-Apps Visual Guide (`docs/SUBAPPS.md`)](docs/SUBAPPS.md) - Screenshots and detailed guides for all 15 embedded apps, Workflows, AI Assistant, and the 10-skin gallery.
-- [Operator Manual & MCP Reference (`HELP.md`)](HELP.md) - Roles (RBAC), CLI reference, Timesheets, Workflows, and all 36 MCP tools.
+- [Operator Manual & MCP Reference (`HELP.md`)](HELP.md) - Roles (RBAC), CLI reference, Timesheets, Workflows, and all 61 MCP tools.
 - [Changelog (`CHANGELOG.md`)](CHANGELOG.md) - Release history and integration milestones.
 
 ## Licensing
