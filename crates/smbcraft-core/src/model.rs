@@ -3,6 +3,91 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
+pub enum Jurisdiction {
+    #[default]
+    Austria,
+    UnitedKingdom,
+    UnitedStates,
+}
+
+impl Jurisdiction {
+    pub const ALL: [Jurisdiction; 3] = [
+        Jurisdiction::Austria,
+        Jurisdiction::UnitedKingdom,
+        Jurisdiction::UnitedStates,
+    ];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Austria => "AT",
+            Self::UnitedKingdom => "UK",
+            Self::UnitedStates => "US",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Austria => "Austria (AT)",
+            Self::UnitedKingdom => "United Kingdom (UK)",
+            Self::UnitedStates => "United States (US)",
+        }
+    }
+
+    pub fn default_currency(self) -> CurrencyCode {
+        match self {
+            Self::Austria => CurrencyCode::Eur,
+            Self::UnitedKingdom => CurrencyCode::Gbp,
+            Self::UnitedStates => CurrencyCode::Usd,
+        }
+    }
+
+    pub fn from_str_loose(raw: &str) -> Option<Self> {
+        match raw
+            .trim()
+            .to_ascii_lowercase()
+            .replace(['-', '_', ' '], "")
+            .as_str()
+        {
+            "at" | "austria" | "oesterreich" | "österreich" => Some(Self::Austria),
+            "uk" | "gb" | "unitedkingdom" | "britain" => Some(Self::UnitedKingdom),
+            "us" | "usa" | "unitedstates" | "america" => Some(Self::UnitedStates),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CurrencyCode {
+    #[default]
+    Eur,
+    Gbp,
+    Usd,
+}
+
+impl CurrencyCode {
+    pub const ALL: [CurrencyCode; 3] = [CurrencyCode::Eur, CurrencyCode::Gbp, CurrencyCode::Usd];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Eur => "EUR",
+            Self::Gbp => "GBP",
+            Self::Usd => "USD",
+        }
+    }
+
+    pub fn from_str_loose(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "EUR" | "EURO" => Some(Self::Eur),
+            "GBP" | "POUND" => Some(Self::Gbp),
+            "USD" | "DOLLAR" => Some(Self::Usd),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
 pub enum InvoiceStatus {
     #[default]
     Draft,
@@ -306,12 +391,22 @@ pub struct SmbWorkspace {
     pub shop_imports: Vec<crate::shopbus::ImportRecord>,
     #[serde(default)]
     pub time_entries: Vec<TimeEntry>,
+    #[serde(default)]
+    pub jurisdiction: Jurisdiction,
+    #[serde(default)]
+    pub currency: CurrencyCode,
+    #[serde(default)]
+    pub founding_checklist_done: Vec<String>,
+}
+
+pub fn format_money(cents: i64, currency: CurrencyCode) -> String {
+    let sign = if cents < 0 { "-" } else { "" };
+    let abs = cents.unsigned_abs();
+    format!("{sign}{} {}.{:02}", currency.code(), abs / 100, abs % 100)
 }
 
 pub fn format_eur(cents: i64) -> String {
-    let sign = if cents < 0 { "-" } else { "" };
-    let abs = cents.unsigned_abs();
-    format!("{sign}EUR {}.{:02}", abs / 100, abs % 100)
+    format_money(cents, CurrencyCode::Eur)
 }
 
 pub fn seed_demo_workspace() -> SmbWorkspace {
@@ -557,6 +652,9 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
         workflows: crate::workflows::demo_workflows(),
         workflow_runs: Vec::new(),
         shop_imports: Vec::new(),
+        jurisdiction: Jurisdiction::Austria,
+        currency: CurrencyCode::Eur,
+        founding_checklist_done: Vec::new(),
         time_entries: [
             ("tim_001", "mem_sandra", "2026-11-17", 240, "ctr_001", "cli_tuw", "ROS 2 bridge debugging", true),
             ("tim_002", "mem_steve", "2026-11-18", 180, "ctr_002", "cli_storytold", "Beta evaluation", true),

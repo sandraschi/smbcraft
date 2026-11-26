@@ -110,6 +110,35 @@ enum ShopAction {
 }
 
 #[derive(Subcommand, Debug)]
+enum SetupAction {
+    /// Print legal-form orientation guides & checklists for AT, UK, or US
+    Guide {
+        #[arg(long)]
+        country: Option<String>,
+        #[arg(long)]
+        mode: Option<String>,
+    },
+    /// Bootstrap SMBCraft workspace for a new company (tasks, wiki playbook, account)
+    Bootstrap {
+        #[arg(long)]
+        name: String,
+        /// AT, UK, or US
+        #[arg(long)]
+        country: String,
+        /// solo or mates
+        #[arg(long)]
+        mode: String,
+        /// e.g. at_epu, at_flexco, at_gmbh, uk_sole, uk_ltd, us_llc, us_multi_llc, us_de_ccorp
+        #[arg(long)]
+        form: String,
+        #[arg(long)]
+        currency: Option<String>,
+        #[arg(long, default_value_t = false)]
+        reset_demo: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 enum FleetAction {
     /// Live KPIs and online status across all 15 embedded omnibus craft databases
     Status {
@@ -200,6 +229,11 @@ enum CliCommand {
     Fleet {
         #[command(subcommand)]
         action: FleetAction,
+    },
+    /// Company founding wizard (AT/UK/US, Solo/Startup): legal guides & workspace bootstrap
+    Setup {
+        #[command(subcommand)]
+        action: SetupAction,
     },
     /// Workflows: list, show, templates, add, save, delete, run, approve, reject, runs
     Flows {
@@ -894,6 +928,50 @@ fn main() {
         std::process::exit(if res["ok"] == true { 0 } else { 1 });
     }
 
+    if let CliCommand::Setup { action } = &cli.command {
+        match action {
+            SetupAction::Guide { country, mode } => {
+                let res = dispatch(
+                    &mut engine,
+                    Command::FoundingGuide {
+                        country: country.clone(),
+                        mode: mode.clone(),
+                    },
+                );
+                print_value(&res, cli.json);
+                std::process::exit(if res["ok"] == true { 0 } else { 1 });
+            }
+            SetupAction::Bootstrap {
+                name,
+                country,
+                mode,
+                form,
+                currency,
+                reset_demo,
+            } => {
+                let res = dispatch(
+                    &mut engine,
+                    Command::BootstrapCompany {
+                        company_name: name.clone(),
+                        country: country.clone(),
+                        mode: mode.clone(),
+                        form_id: form.clone(),
+                        currency: currency.clone(),
+                        reset_demo: *reset_demo,
+                    },
+                );
+                if res["ok"] == true {
+                    if let Err(e) = engine.save_db(&db_path) {
+                        eprintln!("Failed to persist db {}: {e}", db_path.display());
+                        std::process::exit(1);
+                    }
+                }
+                print_value(&res, cli.json);
+                std::process::exit(if res["ok"] == true { 0 } else { 1 });
+            }
+        }
+    }
+
     if let CliCommand::Fleet { action } = &cli.command {
         match action {
             FleetAction::Status { db_dir } => {
@@ -1141,6 +1219,7 @@ fn main() {
         | CliCommand::Flows { .. }
         | CliCommand::Shop { .. }
         | CliCommand::Fleet { .. }
+        | CliCommand::Setup { .. }
         | CliCommand::Time { .. } => return,
     };
 

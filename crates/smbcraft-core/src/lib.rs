@@ -10,6 +10,7 @@ pub mod auth;
 pub mod db;
 pub mod error;
 pub mod fleet;
+pub mod founding;
 pub mod insights;
 pub mod model;
 pub mod shopbus;
@@ -332,6 +333,30 @@ pub enum Command {
         #[serde(default)]
         db_dir: Option<String>,
     },
+    /// Return founding legal-form guides and step checklists for AT, UK, or US.
+    FoundingGuide {
+        #[serde(default)]
+        country: Option<String>,
+        #[serde(default)]
+        mode: Option<String>,
+    },
+    /// Set workspace jurisdiction (AT/UK/US) and default currency (EUR/GBP/USD).
+    SetJurisdiction {
+        country: String,
+        #[serde(default)]
+        currency: Option<String>,
+    },
+    /// Bootstrap SMBCraft for a newly started company (tasks, wiki playbook, account, jurisdiction).
+    BootstrapCompany {
+        company_name: String,
+        country: String,
+        mode: String,
+        form_id: String,
+        #[serde(default)]
+        currency: Option<String>,
+        #[serde(default)]
+        reset_demo: bool,
+    },
     ResetDemoSeed,
     Undo,
     Redo,
@@ -543,7 +568,11 @@ impl SmbEngine {
             | Command::ShopInboxStatus { .. }
             | Command::ImportShopEvents { .. }
             | Command::FleetStatus { .. }
-            | Command::FleetSearch { .. } => None,
+            | Command::FleetSearch { .. }
+            | Command::FoundingGuide { .. } => None,
+            Command::SetJurisdiction { .. } | Command::BootstrapCompany { .. } => {
+                Some(Permission::EditClients)
+            }
             Command::Insights { .. } => Some(Permission::ViewDashboard),
             Command::Summary => Some(Permission::ViewDashboard),
             Command::ExecutiveCockpit => Some(Permission::ViewCockpit),
@@ -1451,6 +1480,86 @@ impl SmbEngine {
                     "count": hits.len(),
                     "hits": hits,
                 }))
+            }
+            Command::FoundingGuide { country, mode } => {
+                let c_filter = country
+                    .as_deref()
+                    .and_then(model::Jurisdiction::from_str_loose);
+                let m_filter = mode
+                    .as_deref()
+                    .and_then(founding::FounderMode::from_str_loose);
+                let guides: Vec<&founding::LegalFormGuide> = founding::LEGAL_FORMS
+                    .iter()
+                    .filter(|g| c_filter.is_none_or(|c| g.country == c))
+                    .filter(|g| m_filter.is_none_or(|m| g.mode == m))
+                    .collect();
+                Ok(json!({
+                    "disclaimer": "Orientation only -- not legal or tax advice. Confirm with a local Notar, Steuerberater, Solicitor, or CPA.",
+                    "workspace_jurisdiction": self.ws.jurisdiction.code(),
+                    "workspace_currency": self.ws.currency.code(),
+                    "count": guides.len(),
+                    "guides": guides,
+                }))
+            }
+            Command::SetJurisdiction { country, currency } => {
+                let j = model::Jurisdiction::from_str_loose(&country).ok_or_else(|| {
+                    SmbError::Validation(format!(
+                        "Unknown jurisdiction '{country}' (expected: AT, UK, US)"
+                    ))
+                })?;
+                let cur = match currency {
+                    Some(raw) => model::CurrencyCode::from_str_loose(&raw).ok_or_else(|| {
+                        SmbError::Validation(format!(
+                            "Unknown currency '{raw}' (expected: EUR, GBP, USD)"
+                        ))
+                    })?,
+                    None => j.default_currency(),
+                };
+                self.snapshot_for_undo();
+                self.ws.jurisdiction = j;
+                self.ws.currency = cur;
+                Ok(json!({
+                    "jurisdiction": j.code(),
+                    "currency": cur.code(),
+                }))
+            }
+            Command::BootstrapCompany {
+                company_name,
+                country,
+                mode,
+                form_id,
+                currency,
+                reset_demo,
+            } => {
+                let j = model::Jurisdiction::from_str_loose(&country).ok_or_else(|| {
+                    SmbError::Validation(format!(
+                        "Unknown jurisdiction '{country}' (expected: AT, UK, US)"
+                    ))
+                })?;
+                let m = founding::FounderMode::from_str_loose(&mode).ok_or_else(|| {
+                    SmbError::Validation(format!(
+                        "Unknown mode '{mode}' (expected: solo or mates)"
+                    ))
+                })?;
+                let cur = match currency {
+                    Some(raw) => Some(model::CurrencyCode::from_str_loose(&raw).ok_or_else(|| {
+                        SmbError::Validation(format!(
+                            "Unknown currency '{raw}' (expected: EUR, GBP, USD)"
+                        ))
+                    })?),
+                    None => None,
+                };
+                let report = founding::bootstrap_company(
+                    self,
+                    &company_name,
+                    j,
+                    m,
+                    &form_id,
+                    cur,
+                    reset_demo,
+                )
+                .map_err(SmbError::Validation)?;
+                Ok(serde_json::to_value(report).unwrap_or_else(|_| json!({})))
             }
             Command::ResetDemoSeed => {
                 self.snapshot_for_undo();

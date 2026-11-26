@@ -37,6 +37,8 @@
     { "name": "smb_save_snapshot", "description": "Save a timestamped CEO executive snapshot to SQLite." },
     { "name": "smb_list_snapshots", "description": "List all saved CEO executive snapshots in SMBCraft." },
     { "name": "smb_fleet_status", "description": "Read-only live KPIs and online status across all 15 embedded omnibus craft databases (BillCraft, SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft, TeamCraft, HireCraft, etc.)." },
+    { "name": "smb_founding_guide", "description": "Company founding & legal-form orientation guides and step checklists for Solo (Einzelfirma / Sole Trader / LLC) or Startup with Mates in Austria (AT), UK, or US." },
+    { "name": "smb_founding_bootstrap", "description": "Configure SMBCraft jurisdiction/currency and seed founding checklist tasks, country playbook wiki pages, and an operating bank account for a new company." },
     { "name": "smb_list_clients", "description": "List all clients in SMBCraft." },
     { "name": "smb_add_client", "description": "Add a client to SMBCraft." },
     { "name": "smb_delete_client", "description": "Delete an unreferenced client by id (fails while invoices or contracts point at it)." },
