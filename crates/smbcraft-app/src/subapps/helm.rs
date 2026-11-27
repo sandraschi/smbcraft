@@ -54,8 +54,9 @@ impl SubApp for HelmCraft {
 impl HelmCraft {
     fn resolve_db(ctx: &SmbContext) -> PathBuf {
         match &ctx.db_path {
-            None => std::env::temp_dir()
-                .join(format!("smbcraft_helm_test_{}.db", uuid::Uuid::new_v4())),
+            None => {
+                std::env::temp_dir().join(format!("smbcraft_helm_test_{}.db", uuid::Uuid::new_v4()))
+            }
             Some(smb_db) => {
                 let default_smb_dir = std::env::var("LOCALAPPDATA")
                     .map(PathBuf::from)
@@ -188,7 +189,10 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
                         ),
                         (
                             "StockCraft Low SKU",
-                            format!("{} alerts ({} assets)", live.stock_low_items, live.asset_total),
+                            format!(
+                                "{} alerts ({} assets)",
+                                live.stock_low_items, live.asset_total
+                            ),
                             if live.stock_low_items > 0 {
                                 pal.bad
                             } else {
@@ -215,9 +219,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
                         ),
                     ];
                     for (label, val, col, page, sub) in chips {
-                        let resp = ui.button(
-                            RichText::new(format!("{label}: {val}")).color(*col),
-                        );
+                        let resp = ui.button(RichText::new(format!("{label}: {val}")).color(*col));
                         if resp.clicked() {
                             jump = Some((*page, *sub));
                         }

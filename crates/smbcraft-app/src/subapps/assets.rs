@@ -129,9 +129,7 @@ impl AssetCraft {
     fn hardware(&mut self, ui: &mut Ui, sub: usize, ctx: &mut SmbContext) {
         self.ensure_open(ctx);
         if let Some(ref err) = self.init_error {
-            ui.label(
-                RichText::new(format!("AssetCraft failed to open: {err}")).color(ctx.pal.bad),
-            );
+            ui.label(RichText::new(format!("AssetCraft failed to open: {err}")).color(ctx.pal.bad));
             return;
         }
         if let Some(ref mut app) = self.inner {
@@ -148,9 +146,7 @@ impl AssetCraft {
     fn catalog(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
         self.ensure_stock_open(ctx);
         if let Some(ref err) = self.stock_error {
-            ui.label(
-                RichText::new(format!("StockCraft failed to open: {err}")).color(ctx.pal.bad),
-            );
+            ui.label(RichText::new(format!("StockCraft failed to open: {err}")).color(ctx.pal.bad));
             return;
         }
         if let Some(ref mut shell) = self.stock {

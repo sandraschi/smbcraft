@@ -53,10 +53,17 @@ impl SubApp for GainCraft {
 }
 
 impl GainCraft {
-    fn resolve_sibling_db(ctx: &SmbContext, test_prefix: &str, filename: &str, default: fn() -> PathBuf) -> PathBuf {
+    fn resolve_sibling_db(
+        ctx: &SmbContext,
+        test_prefix: &str,
+        filename: &str,
+        default: fn() -> PathBuf,
+    ) -> PathBuf {
         match &ctx.db_path {
-            None => std::env::temp_dir()
-                .join(format!("smbcraft_{test_prefix}_test_{}.db", uuid::Uuid::new_v4())),
+            None => std::env::temp_dir().join(format!(
+                "smbcraft_{test_prefix}_test_{}.db",
+                uuid::Uuid::new_v4()
+            )),
             Some(smb_db) => {
                 let default_smb_dir = std::env::var("LOCALAPPDATA")
                     .map(PathBuf::from)
@@ -76,16 +83,15 @@ impl GainCraft {
 
     fn clients(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
         if self.gain_shell.is_none() && self.gain_err.is_none() {
-            let db = Self::resolve_sibling_db(ctx, "gain", "gaincraft.db", gaincraft_app::default_db);
+            let db =
+                Self::resolve_sibling_db(ctx, "gain", "gaincraft.db", gaincraft_app::default_db);
             match gaincraft_app::open_embedded(&db) {
                 Ok(shell) => self.gain_shell = Some(shell),
                 Err(err) => self.gain_err = Some(err),
             }
         }
         if let Some(ref err) = self.gain_err {
-            ui.label(
-                RichText::new(format!("GainCraft failed to open: {err}")).color(ctx.pal.bad),
-            );
+            ui.label(RichText::new(format!("GainCraft failed to open: {err}")).color(ctx.pal.bad));
             return;
         }
         if let Some(ref mut shell) = self.gain_shell {
