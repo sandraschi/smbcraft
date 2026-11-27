@@ -8,8 +8,8 @@ use chrono::NaiveDate;
 use smbcraft_core::model::SmbWorkspace;
 
 pub use smbcraft_core::insights::{
-    cash_trend, expenses_by_category, onboarding_completion, receivables_aging,
-    task_completion, AGING_LABELS,
+    cash_trend, expenses_by_category, onboarding_completion, receivables_aging, task_completion,
+    AGING_LABELS,
 };
 
 pub fn month_label(locale: AppLocale, y: i32, m: u32) -> String {

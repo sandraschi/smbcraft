@@ -39,10 +39,10 @@ fn craft_domain(id: &str) -> &'static str {
     match id {
         "helmcraft" | "setupcraft" => "EXECUTIVE",
         "billcraft" | "buchcraft" | "spendcraft" | "moneycraft" => "FINANCE & BILLING",
-        "gaincraft" | "assetcraft" | "taskcraft" | "deskcraft" => "SALES & OPERATIONS",
-        "teamcraft" | "hirecraft" | "timecraft" | "wikicraft" | "formcraft" => {
-            "PEOPLE & KNOWLEDGE"
+        "gaincraft" | "assetcraft" | "shopcraft" | "taskcraft" | "deskcraft" => {
+            "SALES & OPERATIONS"
         }
+        "teamcraft" | "hirecraft" | "timecraft" | "wikicraft" | "formcraft" => "PEOPLE & KNOWLEDGE",
         _ => "AUTOMATION & AI",
     }
 }
@@ -434,9 +434,8 @@ impl SmbCraftApp {
                         crate::live_metrics::seed_all_suite_apps(self.ctx.db_path.as_deref());
                     self.ctx.refresh_live_metrics();
                     if errs.is_empty() {
-                        self.ctx.status(format!(
-                            "Seeded SMBCraft + {seeded} embedded craft DBs."
-                        ));
+                        self.ctx
+                            .status(format!("Seeded SMBCraft + {seeded} embedded craft DBs."));
                     } else {
                         self.ctx.status(format!(
                             "Seeded {seeded} craft DBs ({} warnings: {}).",
@@ -615,9 +614,8 @@ impl SmbCraftApp {
                         }
                     })
                     .response;
-                skin_resp.widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Skin")
-                });
+                skin_resp
+                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Skin"));
                 if skin != self.ctx.skin {
                     self.set_skin(skin);
                 }
@@ -768,12 +766,7 @@ impl SmbCraftApp {
                         if current_domain.is_some() {
                             ui.add_space(10.0);
                         }
-                        ui.label(
-                            RichText::new(e.domain)
-                                .size(10.5)
-                                .strong()
-                                .color(pal.muted),
-                        );
+                        ui.label(RichText::new(e.domain).size(10.5).strong().color(pal.muted));
                         ui.add_space(2.0);
                         current_domain = Some(e.domain);
                     }
@@ -1160,14 +1153,10 @@ impl SmbCraftApp {
                         .filter(|(l, _)| f.is_empty() || l.to_lowercase().contains(&f))
                         .collect();
                     let fleet_hits: Vec<_> = if f.len() >= 2 {
-                        crate::live_metrics::search_live_fleet(
-                            self.ctx.db_path.as_deref(),
-                            &f,
-                            10,
-                        )
-                        .into_iter()
-                        .filter(|h| self.ctx.can_view(h.page))
-                        .collect()
+                        crate::live_metrics::search_live_fleet(self.ctx.db_path.as_deref(), &f, 10)
+                            .into_iter()
+                            .filter(|h| self.ctx.can_view(h.page))
+                            .collect()
                     } else {
                         Vec::new()
                     };
@@ -1928,22 +1917,55 @@ mod tests {
             .join("screenshots");
         let _ = std::fs::create_dir_all(&out_dir);
 
-        let tmp_dir = std::env::temp_dir().join(format!(
-            "smbcraft_doc_shots_{}",
-            uuid::Uuid::new_v4()
-        ));
+        let tmp_dir =
+            std::env::temp_dir().join(format!("smbcraft_doc_shots_{}", uuid::Uuid::new_v4()));
         let _ = std::fs::create_dir_all(&tmp_dir);
         let smb_db = tmp_dir.join("smbcraft.db");
         let _ = crate::live_metrics::seed_all_suite_apps(Some(&smb_db));
 
         let shots: &[(&str, Skin, Page, usize)] = &[
-            ("00_overview_midnight.png", Skin::Midnight, Page::Dashboard, 0),
-            ("00_overview_daylight.png", Skin::Daylight, Page::Dashboard, 0),
-            ("00_overview_lcars.png", Skin::LcarsStarfleet, Page::Dashboard, 0),
-            ("00_overview_baroque.png", Skin::BaroqueGold, Page::Dashboard, 0),
-            ("00_overview_synthwave.png", Skin::SynthwaveOutrun, Page::Dashboard, 0),
-            ("00_overview_carbon.png", Skin::CarbonStudio, Page::Dashboard, 0),
-            ("01_helmcraft_studio.png", Skin::Midnight, Page::Dashboard, 1),
+            (
+                "00_overview_midnight.png",
+                Skin::Midnight,
+                Page::Dashboard,
+                0,
+            ),
+            (
+                "00_overview_daylight.png",
+                Skin::Daylight,
+                Page::Dashboard,
+                0,
+            ),
+            (
+                "00_overview_lcars.png",
+                Skin::LcarsStarfleet,
+                Page::Dashboard,
+                0,
+            ),
+            (
+                "00_overview_baroque.png",
+                Skin::BaroqueGold,
+                Page::Dashboard,
+                0,
+            ),
+            (
+                "00_overview_synthwave.png",
+                Skin::SynthwaveOutrun,
+                Page::Dashboard,
+                0,
+            ),
+            (
+                "00_overview_carbon.png",
+                Skin::CarbonStudio,
+                Page::Dashboard,
+                0,
+            ),
+            (
+                "01_helmcraft_studio.png",
+                Skin::Midnight,
+                Page::Dashboard,
+                1,
+            ),
             ("02_billcraft.png", Skin::Midnight, Page::Invoices, 0),
             ("03_buchcraft.png", Skin::Midnight, Page::Bookkeeping, 0),
             ("04_spendcraft.png", Skin::Midnight, Page::Expenses, 0),

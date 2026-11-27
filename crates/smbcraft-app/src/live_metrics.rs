@@ -89,7 +89,11 @@ impl LiveFleetMetrics {
         };
         let mut m = Self::default();
 
-        if let Some(c) = open_ro(&resolve_sibling(smb_db, "billcraft.db", billcraft_app::default_db)) {
+        if let Some(c) = open_ro(&resolve_sibling(
+            smb_db,
+            "billcraft.db",
+            billcraft_app::default_db,
+        )) {
             m.sources_online += 1;
             m.bill_open_invoices =
                 query_usize(&c, "SELECT COUNT(*) FROM invoices WHERE status = 'issued'");
@@ -107,15 +111,27 @@ impl LiveFleetMetrics {
             );
         }
 
-        if let Some(c) = open_ro(&resolve_sibling(smb_db, "spendcraft.db", spendcraft_app::default_db)) {
+        if let Some(c) = open_ro(&resolve_sibling(
+            smb_db,
+            "spendcraft.db",
+            spendcraft_app::default_db,
+        )) {
             m.sources_online += 1;
-            m.spend_pending_claims =
-                query_usize(&c, "SELECT COUNT(*) FROM expense_claims WHERE status = 'submitted'");
-            m.spend_total_cents =
-                query_i64(&c, "SELECT COALESCE(SUM(amount_cents), 0) FROM expense_claims");
+            m.spend_pending_claims = query_usize(
+                &c,
+                "SELECT COUNT(*) FROM expense_claims WHERE status = 'submitted'",
+            );
+            m.spend_total_cents = query_i64(
+                &c,
+                "SELECT COALESCE(SUM(amount_cents), 0) FROM expense_claims",
+            );
         }
 
-        if let Some(c) = open_ro(&resolve_sibling(smb_db, "gaincraft.db", gaincraft_app::default_db)) {
+        if let Some(c) = open_ro(&resolve_sibling(
+            smb_db,
+            "gaincraft.db",
+            gaincraft_app::default_db,
+        )) {
             m.sources_online += 1;
             m.gain_active_accounts =
                 query_usize(&c, "SELECT COUNT(*) FROM accounts WHERE active = 1");
@@ -133,7 +149,11 @@ impl LiveFleetMetrics {
             );
         }
 
-        if let Some(c) = open_ro(&resolve_sibling(smb_db, "taskcraft.db", taskcraft_app::default_db)) {
+        if let Some(c) = open_ro(&resolve_sibling(
+            smb_db,
+            "taskcraft.db",
+            taskcraft_app::default_db,
+        )) {
             m.sources_online += 1;
             m.task_open_issues = query_usize(
                 &c,
@@ -141,7 +161,11 @@ impl LiveFleetMetrics {
             );
         }
 
-        if let Some(c) = open_ro(&resolve_sibling(smb_db, "deskcraft.db", deskcraft_app::default_db)) {
+        if let Some(c) = open_ro(&resolve_sibling(
+            smb_db,
+            "deskcraft.db",
+            deskcraft_app::default_db,
+        )) {
             m.sources_online += 1;
             m.desk_open_tickets = query_usize(
                 &c,
@@ -149,7 +173,11 @@ impl LiveFleetMetrics {
             );
         }
 
-        if let Some(c) = open_ro(&resolve_sibling(smb_db, "stockcraft.db", stockcraft_app::default_db)) {
+        if let Some(c) = open_ro(&resolve_sibling(
+            smb_db,
+            "stockcraft.db",
+            stockcraft_app::default_db,
+        )) {
             m.sources_online += 1;
             m.stock_low_items = query_usize(
                 &c,
@@ -157,25 +185,40 @@ impl LiveFleetMetrics {
             );
         }
 
-        if let Some(c) = open_ro(&resolve_sibling(smb_db, "assetcraft.db", assetcraft_app::default_db)) {
+        if let Some(c) = open_ro(&resolve_sibling(
+            smb_db,
+            "assetcraft.db",
+            assetcraft_app::default_db,
+        )) {
             m.sources_online += 1;
             m.asset_total = query_usize(&c, "SELECT COUNT(*) FROM assets");
         }
 
-        if let Some(c) = open_ro(&resolve_sibling(smb_db, "teamcraft.db", teamcraft_app::default_db)) {
+        if let Some(c) = open_ro(&resolve_sibling(
+            smb_db,
+            "teamcraft.db",
+            teamcraft_app::default_db,
+        )) {
             m.sources_online += 1;
-            m.team_employees =
-                query_usize(&c, "SELECT COUNT(*) FROM employees WHERE active = 1");
+            m.team_employees = query_usize(&c, "SELECT COUNT(*) FROM employees WHERE active = 1");
             m.team_pending_leave =
                 query_usize(&c, "SELECT COUNT(*) FROM leaves WHERE status = 'requested'");
-            m.team_azg_violations =
-                query_usize(&c, "SELECT COUNT(*) FROM violations WHERE cleared_at IS NULL");
+            m.team_azg_violations = query_usize(
+                &c,
+                "SELECT COUNT(*) FROM violations WHERE cleared_at IS NULL",
+            );
         }
 
-        if let Some(c) = open_ro(&resolve_sibling(smb_db, "hirecraft.db", hirecraft_app::default_db)) {
+        if let Some(c) = open_ro(&resolve_sibling(
+            smb_db,
+            "hirecraft.db",
+            hirecraft_app::default_db,
+        )) {
             m.sources_online += 1;
-            m.hire_open_reqs =
-                query_usize(&c, "SELECT COUNT(*) FROM job_requisitions WHERE status = 'open'");
+            m.hire_open_reqs = query_usize(
+                &c,
+                "SELECT COUNT(*) FROM job_requisitions WHERE status = 'open'",
+            );
         }
 
         m
@@ -420,7 +463,11 @@ mod tests {
         assert_eq!(seeded, 8);
 
         let metrics = LiveFleetMetrics::collect(Some(&smb_db));
-        assert!(metrics.sources_online >= 7, "sources_online={}", metrics.sources_online);
+        assert!(
+            metrics.sources_online >= 7,
+            "sources_online={}",
+            metrics.sources_online
+        );
         assert!(metrics.gain_active_accounts > 0);
         assert!(metrics.team_employees > 0);
         assert!(metrics.spend_pending_claims > 0);

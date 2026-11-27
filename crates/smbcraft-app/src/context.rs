@@ -32,6 +32,7 @@ pub enum Page {
     Wiki,
     Forms,
     Catalog,
+    Shop,
     Timesheet,
     Workflows,
     Chat,
@@ -59,6 +60,7 @@ impl Page {
             "contract" | "contractcraft" | "contracts" => Some(Page::Contracts),
             "asset" | "assetcraft" | "assets" => Some(Page::Assets),
             "stock" | "stockcraft" | "catalog" | "inventory" => Some(Page::Catalog),
+            "shop" | "shopcraft" | "pos" | "storefront" | "retail" => Some(Page::Shop),
             "task" | "taskcraft" | "tasks" | "kanban" => Some(Page::Tasks),
             "desk" | "deskcraft" | "helpdesk" | "tickets" => Some(Page::Helpdesk),
             "team" | "teamcraft" | "hr" => Some(Page::Team),
@@ -76,7 +78,7 @@ impl Page {
 
 #[cfg(test)]
 impl Page {
-    pub const ALL: [Page; 21] = [
+    pub const ALL: [Page; 22] = [
         Page::Dashboard,
         Page::Founding,
         Page::Cockpit,
@@ -94,6 +96,7 @@ impl Page {
         Page::Wiki,
         Page::Forms,
         Page::Catalog,
+        Page::Shop,
         Page::Timesheet,
         Page::Workflows,
         Page::Chat,
@@ -237,7 +240,7 @@ impl SmbContext {
             Page::Assets => r.has(Permission::ViewAssets),
             Page::Team | Page::Hiring => r.has(Permission::ViewTeam),
             Page::Wiki | Page::Forms => r.has(Permission::ViewWiki),
-            Page::Catalog => r.has(Permission::ViewCatalog),
+            Page::Catalog | Page::Shop => r.has(Permission::ViewCatalog),
             Page::Workflows => r.has(Permission::ViewWorkflows),
             Page::Timesheet => r.has(Permission::ViewTime),
             Page::Chat | Page::Help => true,

@@ -1,6 +1,6 @@
 # SMBCraft
 
-Pure-Rust, local-first Small Business & Freelancer Backoffice Suite embedding **15 full standalone back-office craft applications** in-process, with a unified CLI + MCP `2026-07-28` command bus, live cross-DB executive telemetry, 10 DJCraft-inspired WCAG-checked skins, and SQLite (`rusqlite 0.43`) persistence.
+Pure-Rust, local-first Small Business & Freelancer Backoffice Suite embedding **16 full standalone back-office craft applications** in-process, with a unified CLI + MCP `2026-07-28` command bus, live cross-DB executive telemetry, 10 DJCraft-inspired WCAG-checked skins, and SQLite (`rusqlite 0.43`) persistence.
 
 SMBCraft consolidates complete small-business operations into a single ~40 MB native GPU desktop workbench (`smbcraft-app`) and headless automation server (`smbcraft-mcp`) with zero Electron, zero cloud lock-in, and zero runtime dependencies.
 
@@ -23,6 +23,7 @@ SMBCraft consolidates complete small-business operations into a single ~40 MB na
 | Contracts & Lifecycle (`contractcraft` embedded) | **Implemented** | Full embedded `contractcraft-app`: pipeline board, clause risk scanning, version redline diff, Ed25519 seals & tamper verification, renewal deadlines, templates |
 | Assets & Equipment (`assetcraft` embedded) | **Implemented** | Full embedded `assetcraft-app`: hardware & software inventory, Austrian AfA linear depreciation cockpit, software licenses & seat assignment, expiries/deadlines, QR labels & barcodes |
 | Catalog & Warehouse Stock (`stockcraft` embedded) | **Implemented** | Full embedded `stockcraft-app`: moving-average valuation, receive/issue/transfer/storno, lot & MHD expiry, pick lists, Inventur stocktaking, USB-HID barcode scanning + live low-stock badge |
+| Omnichannel POS & Storefront (`shopcraft` embedded) | **Implemented** | Full embedded `shopcraft-app`: Retail POS (shifts, Z-Bon, 42-col ESC/POS receipts, hours, calendar, roster), Webshop, Amazon, Subscriptions, Digital Vault, Wholesale, Box Office, and Rental Fleet |
 | Operations & Issue Tracking (`taskcraft` embedded) | **Implemented** | Full embedded `taskcraft-app`: Kanban Board with swimlanes & filters, Issues Table, Milestones & burn-up, Git Sync & commit linking, Audit Log, Inspector drawer + live open-issues badge |
 | Support Helpdesk (`deskcraft` embedded) | **Implemented** | Full embedded `deskcraft-app`: ticket views, conversation & reply composer, status board, SLA/unhappy-customer radar, macros, email ingest + live open-tickets badge |
 | Time, Leave & KV HR (`teamcraft` embedded) | **Implemented** | Full embedded `teamcraft-app`: Time Clock, Austrian AZG section 26 timesheet, absence calendar, Leave Approval Kanban, balances, capacity, AZG findings, KV minimum wage check + SMBCraft RBAC Onboarding & Employee Card |
@@ -44,7 +45,7 @@ SMBCraft consolidates complete small-business operations into a single ~40 MB na
 
 - **L1 (`smbcraft-core`)**: Pure-Rust domain models, SQLite store (`db.rs`), P&L/ledger summary, RBAC, workflows, ShopCraft bus bridge, omnibus fleet telemetry (`fleet.rs`), and `Command::dispatch`.
 - **L2 (`smbcraft-mcp`)**: CLI-first `clap` binary (full read/write/search/CSV + `fleet status|search|crafts` + `setup guide|bootstrap` + `cap-table list|add|remove`) and `mcp` JSON-RPC `2026-07-28` stdio server (`66` tools, `mcpb/manifest.json`; reference in [HELP.md](HELP.md) and `smbcraft-mcp tools`).
-- **L3 (`smbcraft-app`)**: Native `eframe`/`egui 0.37` GPU desktop suite embedding all 15 `<craft>-app` / `moneycraft-ui` library crates in-process, with unified read-only cross-DB telemetry (`live_metrics.rs`), `--skin` / `--page` launch flags, and DJCraft-inspired skin engine (`ui/theme.rs`).
+- **L3 (`smbcraft-app`)**: Native `eframe`/`egui 0.37` GPU desktop suite embedding all 16 `<craft>-app` / `moneycraft-ui` library crates in-process, with unified read-only cross-DB telemetry (`live_metrics.rs`), `--skin` / `--page` launch flags, and DJCraft-inspired skin engine (`ui/theme.rs`).
 
 ## Quick Start
 
