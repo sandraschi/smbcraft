@@ -1567,16 +1567,16 @@ impl SmbEngine {
                     ))
                 })?;
                 let m = founding::FounderMode::from_str_loose(&mode).ok_or_else(|| {
-                    SmbError::Validation(format!(
-                        "Unknown mode '{mode}' (expected: solo or mates)"
-                    ))
+                    SmbError::Validation(format!("Unknown mode '{mode}' (expected: solo or mates)"))
                 })?;
                 let cur = match currency {
-                    Some(raw) => Some(model::CurrencyCode::from_str_loose(&raw).ok_or_else(|| {
-                        SmbError::Validation(format!(
-                            "Unknown currency '{raw}' (expected: EUR, GBP, USD)"
-                        ))
-                    })?),
+                    Some(raw) => {
+                        Some(model::CurrencyCode::from_str_loose(&raw).ok_or_else(|| {
+                            SmbError::Validation(format!(
+                                "Unknown currency '{raw}' (expected: EUR, GBP, USD)"
+                            ))
+                        })?)
+                    }
                     None => None,
                 };
                 let report = founding::bootstrap_company(
@@ -1643,7 +1643,9 @@ impl SmbEngine {
                     return Err(SmbError::Validation("Shareholder name is required".into()));
                 }
                 if shares == 0 {
-                    return Err(SmbError::Validation("Shares must be greater than zero".into()));
+                    return Err(SmbError::Validation(
+                        "Shares must be greater than zero".into(),
+                    ));
                 }
                 let grant_id = id.unwrap_or_else(|| format!("sh_{}", Uuid::new_v4().simple()));
                 self.snapshot_for_undo();

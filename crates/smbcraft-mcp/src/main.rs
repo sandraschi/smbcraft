@@ -1078,10 +1078,7 @@ fn main() {
                     );
                     for c in &st.crafts {
                         let mark = if c.online { "[ONLINE ]" } else { "[offline]" };
-                        println!(
-                            "  {} {:14} {:20} {}",
-                            mark, c.name, c.domain, c.summary
-                        );
+                        println!("  {} {:14} {:20} {}", mark, c.name, c.domain, c.summary);
                     }
                 }
                 return;

@@ -379,14 +379,16 @@ pub struct ShareholderGrant {
 impl ShareholderGrant {
     /// Whole completed months between `start_date` (`YYYY-MM-DD`) and `as_of`.
     pub fn months_elapsed(&self, as_of: chrono::NaiveDate) -> u32 {
-        let Ok(start) = chrono::NaiveDate::parse_from_str(self.start_date.trim(), "%Y-%m-%d") else {
+        let Ok(start) = chrono::NaiveDate::parse_from_str(self.start_date.trim(), "%Y-%m-%d")
+        else {
             return 0;
         };
         if as_of <= start {
             return 0;
         }
         use chrono::Datelike;
-        let mut months = (as_of.year() - start.year()) * 12 + (as_of.month() as i32 - start.month() as i32);
+        let mut months =
+            (as_of.year() - start.year()) * 12 + (as_of.month() as i32 - start.month() as i32);
         if as_of.day() < start.day() {
             months -= 1;
         }

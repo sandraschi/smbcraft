@@ -735,11 +735,7 @@ mod tests {
         assert_eq!(r.wiki_pages_created, 2);
         assert_eq!(eng.ws.jurisdiction, Jurisdiction::UnitedStates);
         assert_eq!(eng.ws.currency, CurrencyCode::Usd);
-        assert!(eng
-            .ws
-            .tasks
-            .iter()
-            .any(|t| t.title.contains("83(b)")));
+        assert!(eng.ws.tasks.iter().any(|t| t.title.contains("83(b)")));
         assert_eq!(eng.ws.shareholders.len(), 2);
         assert!(eng
             .ws

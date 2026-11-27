@@ -269,7 +269,8 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
     tx.execute("DELETE FROM workflow_runs", [])?;
     tx.execute("DELETE FROM shareholders", [])?;
 
-    let checklist_json = serde_json::to_string(&ws.founding_checklist_done).unwrap_or_else(|_| "[]".into());
+    let checklist_json =
+        serde_json::to_string(&ws.founding_checklist_done).unwrap_or_else(|_| "[]".into());
     tx.execute(
         "INSERT INTO workspace_meta (id, title, jurisdiction, currency, founding_checklist_done) VALUES (1, ?1, ?2, ?3, ?4)",
         params![
@@ -548,9 +549,9 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         return Ok(None);
     };
     let jurisdiction = Jurisdiction::from_str_loose(&raw_jur).unwrap_or_default();
-    let currency = CurrencyCode::from_str_loose(&raw_cur).unwrap_or_else(|| jurisdiction.default_currency());
-    let founding_checklist_done: Vec<String> =
-        serde_json::from_str(&raw_chk).unwrap_or_default();
+    let currency =
+        CurrencyCode::from_str_loose(&raw_cur).unwrap_or_else(|| jurisdiction.default_currency());
+    let founding_checklist_done: Vec<String> = serde_json::from_str(&raw_chk).unwrap_or_default();
 
     let mut clients = Vec::new();
     {

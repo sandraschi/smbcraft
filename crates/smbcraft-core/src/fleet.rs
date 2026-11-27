@@ -250,10 +250,14 @@ pub fn collect_status(db_dir: Option<&Path>) -> FleetStatus {
 
     if let Some(c) = open_ro(&resolve_craft_db(db_dir, "spendcraft", "spendcraft.db")) {
         kpi_sources += 1;
-        k.spend_pending_claims =
-            query_usize(&c, "SELECT COUNT(*) FROM expense_claims WHERE status = 'submitted'");
-        k.spend_total_cents =
-            query_i64(&c, "SELECT COALESCE(SUM(amount_cents), 0) FROM expense_claims");
+        k.spend_pending_claims = query_usize(
+            &c,
+            "SELECT COUNT(*) FROM expense_claims WHERE status = 'submitted'",
+        );
+        k.spend_total_cents = query_i64(
+            &c,
+            "SELECT COALESCE(SUM(amount_cents), 0) FROM expense_claims",
+        );
     }
 
     if let Some(c) = open_ro(&resolve_craft_db(db_dir, "gaincraft", "gaincraft.db")) {
@@ -291,7 +295,10 @@ pub fn collect_status(db_dir: Option<&Path>) -> FleetStatus {
 
     if let Some(c) = open_ro(&resolve_craft_db(db_dir, "stockcraft", "stockcraft.db")) {
         kpi_sources += 1;
-        k.stock_low_items = query_usize(&c, "SELECT COUNT(*) FROM items WHERE qty_on_hand <= min_stock");
+        k.stock_low_items = query_usize(
+            &c,
+            "SELECT COUNT(*) FROM items WHERE qty_on_hand <= min_stock",
+        );
     }
 
     if let Some(c) = open_ro(&resolve_craft_db(db_dir, "assetcraft", "assetcraft.db")) {
@@ -304,14 +311,18 @@ pub fn collect_status(db_dir: Option<&Path>) -> FleetStatus {
         k.team_employees = query_usize(&c, "SELECT COUNT(*) FROM employees WHERE active = 1");
         k.team_pending_leave =
             query_usize(&c, "SELECT COUNT(*) FROM leaves WHERE status = 'requested'");
-        k.team_azg_violations =
-            query_usize(&c, "SELECT COUNT(*) FROM violations WHERE cleared_at IS NULL");
+        k.team_azg_violations = query_usize(
+            &c,
+            "SELECT COUNT(*) FROM violations WHERE cleared_at IS NULL",
+        );
     }
 
     if let Some(c) = open_ro(&resolve_craft_db(db_dir, "hirecraft", "hirecraft.db")) {
         kpi_sources += 1;
-        k.hire_open_reqs =
-            query_usize(&c, "SELECT COUNT(*) FROM job_requisitions WHERE status = 'open'");
+        k.hire_open_reqs = query_usize(
+            &c,
+            "SELECT COUNT(*) FROM job_requisitions WHERE status = 'open'",
+        );
     }
 
     FleetStatus {
@@ -425,7 +436,8 @@ mod tests {
 
     #[test]
     fn collect_status_handles_empty_dir_cleanly() {
-        let dir = std::env::temp_dir().join(format!("smbcraft_fleet_empty_{}", uuid::Uuid::new_v4()));
+        let dir =
+            std::env::temp_dir().join(format!("smbcraft_fleet_empty_{}", uuid::Uuid::new_v4()));
         let _ = std::fs::create_dir_all(&dir);
         let st = collect_status(Some(&dir));
         assert_eq!(st.crafts_total, 15);

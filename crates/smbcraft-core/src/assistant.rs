@@ -47,7 +47,12 @@ pub fn context(engine: &SmbEngine) -> String {
         );
         if !ws.shareholders.is_empty() {
             let total_shares: u64 = ws.shareholders.iter().map(|sh| sh.shares).sum();
-            let _ = writeln!(out, "\n## Cap Table ({} founders/shareholders, {} total shares)", ws.shareholders.len(), total_shares);
+            let _ = writeln!(
+                out,
+                "\n## Cap Table ({} founders/shareholders, {} total shares)",
+                ws.shareholders.len(),
+                total_shares
+            );
             for sh in ws.shareholders.iter().take(MAX_ROWS) {
                 let pct = if total_shares == 0 {
                     0.0
@@ -63,7 +68,11 @@ pub fn context(engine: &SmbEngine) -> String {
                     pct,
                     sh.vesting_months,
                     sh.cliff_months,
-                    if sh.eighty_three_b_filed { "filed" } else { "not filed" }
+                    if sh.eighty_three_b_filed {
+                        "filed"
+                    } else {
+                        "not filed"
+                    }
                 );
             }
         }
