@@ -150,7 +150,10 @@ impl SetupCraft {
                     ui.set_max_width(460.0);
                     widgets::card(ui, &pal, |ui| {
                         ui.horizontal_wrapped(|ui| {
-                            if ui.selectable_label(selected, RichText::new(form.name).strong()).clicked() {
+                            if ui
+                                .selectable_label(selected, RichText::new(form.name).strong())
+                                .clicked()
+                            {
                                 self.selected_form = form.id.to_string();
                             }
                         });
@@ -191,7 +194,8 @@ impl SetupCraft {
             }
         });
 
-        let Some(form) = find_form(&self.selected_form).or_else(|| available_forms.first().copied())
+        let Some(form) =
+            find_form(&self.selected_form).or_else(|| available_forms.first().copied())
         else {
             return;
         };
@@ -529,7 +533,11 @@ impl SetupCraft {
 
         ui.add_space(8.0);
         widgets::card(ui, &pal, |ui| {
-            ui.label(RichText::new("Add Founder / Shareholder Grant").strong().color(pal.text));
+            ui.label(
+                RichText::new("Add Founder / Shareholder Grant")
+                    .strong()
+                    .color(pal.text),
+            );
             ui.horizontal_wrapped(|ui| {
                 let l_name = ui.label("Name:");
                 ui.add(
@@ -623,7 +631,10 @@ impl SetupCraft {
                             ui.label(format!("{}", sh.shares));
                             ui.label(RichText::new(format!("{pct:.1}%")).color(pal.accent));
                             ui.label(format!("{vested}"));
-                            ui.label(format!("{}m / {}m cliff", sh.vesting_months, sh.cliff_months));
+                            ui.label(format!(
+                                "{}m / {}m cliff",
+                                sh.vesting_months, sh.cliff_months
+                            ));
                             ui.label(format_money(sh.paid_in_cents, cur));
                             let b_label = if sh.eighty_three_b_filed {
                                 "83(b) Filed"

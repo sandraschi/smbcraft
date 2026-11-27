@@ -34,19 +34,34 @@ fn card_frame(pal: &Palette, margin: i8) -> egui::Frame {
             offset: [0, 0],
             blur: 16,
             spread: 1,
-            color: Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 110),
+            color: Color32::from_rgba_unmultiplied(
+                pal.accent.r(),
+                pal.accent.g(),
+                pal.accent.b(),
+                110,
+            ),
         },
         CardDecorStyle::OrnateDoubleBorder => Shadow {
             offset: [3, 4],
             blur: 12,
             spread: 1,
-            color: Color32::from_rgba_unmultiplied(pal.border.r(), pal.border.g(), pal.border.b(), 64),
+            color: Color32::from_rgba_unmultiplied(
+                pal.border.r(),
+                pal.border.g(),
+                pal.border.b(),
+                64,
+            ),
         },
         CardDecorStyle::LcarsBracket => Shadow {
             offset: [0, 0],
             blur: 12,
             spread: 1,
-            color: Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 72),
+            color: Color32::from_rgba_unmultiplied(
+                pal.accent.r(),
+                pal.accent.g(),
+                pal.accent.b(),
+                72,
+            ),
         },
     };
     egui::Frame::new()
@@ -62,9 +77,24 @@ fn paint_card_decor(ui: &Ui, pal: &Palette, rect: egui::Rect) {
     match pal.decor {
         CardDecorStyle::OrnateDoubleBorder => {
             let inset = rect.shrink(4.0);
-            let gold = Color32::from_rgba_unmultiplied(pal.border.r(), pal.border.g(), pal.border.b(), 175);
-            painter.rect_stroke(inset, CornerRadius::same(2), Stroke::new(1.0, gold), StrokeKind::Inside);
-            for pt in [rect.left_top(), rect.right_top(), rect.left_bottom(), rect.right_bottom()] {
+            let gold = Color32::from_rgba_unmultiplied(
+                pal.border.r(),
+                pal.border.g(),
+                pal.border.b(),
+                175,
+            );
+            painter.rect_stroke(
+                inset,
+                CornerRadius::same(2),
+                Stroke::new(1.0, gold),
+                StrokeKind::Inside,
+            );
+            for pt in [
+                rect.left_top(),
+                rect.right_top(),
+                rect.left_bottom(),
+                rect.right_bottom(),
+            ] {
                 painter.circle_filled(pt, 3.0, pal.accent);
             }
         }
@@ -76,7 +106,10 @@ fn paint_card_decor(ui: &Ui, pal: &Palette, rect: egui::Rect) {
             painter.rect_filled(left_bar, CornerRadius::same(3), pal.accent);
             let top_pill = egui::Rect::from_min_max(
                 egui::pos2(rect.left() + 12.0, rect.top() + 1.5),
-                egui::pos2((rect.left() + 74.0).min(rect.right() - 12.0), rect.top() + 5.0),
+                egui::pos2(
+                    (rect.left() + 74.0).min(rect.right() - 12.0),
+                    rect.top() + 5.0,
+                ),
             );
             painter.rect_filled(top_pill, CornerRadius::same(2), pal.accent_alt());
         }
@@ -85,7 +118,10 @@ fn paint_card_decor(ui: &Ui, pal: &Palette, rect: egui::Rect) {
             painter.rect_stroke(
                 rect.shrink(2.0),
                 CornerRadius::same(10),
-                Stroke::new(1.0, Color32::from_rgba_unmultiplied(alt.r(), alt.g(), alt.b(), 110)),
+                Stroke::new(
+                    1.0,
+                    Color32::from_rgba_unmultiplied(alt.r(), alt.g(), alt.b(), 110),
+                ),
                 StrokeKind::Inside,
             );
         }
@@ -123,7 +159,10 @@ pub fn theme_toggle_button(ui: &mut Ui, pal: &Palette) -> bool {
             for i in 0..8 {
                 let angle = (i as f32) * std::f32::consts::TAU / 8.0;
                 let dir = vec2(angle.cos(), angle.sin());
-                painter.line_segment([center + dir * 6.0, center + dir * 8.6], Stroke::new(1.5, sun));
+                painter.line_segment(
+                    [center + dir * 6.0, center + dir * 8.6],
+                    Stroke::new(1.5, sun),
+                );
             }
         } else {
             let moon = pal.accent;
@@ -135,7 +174,11 @@ pub fn theme_toggle_button(ui: &mut Ui, pal: &Palette) -> bool {
         egui::WidgetInfo::labeled(
             egui::Role::Button,
             true,
-            if pal.dark { "Switch to Daylight" } else { "Switch to Dark Skin" },
+            if pal.dark {
+                "Switch to Daylight"
+            } else {
+                "Switch to Dark Skin"
+            },
         )
     });
     resp.on_hover_text(if pal.dark {

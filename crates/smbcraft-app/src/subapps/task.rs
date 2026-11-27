@@ -29,8 +29,9 @@ pub struct TaskCraft {
 impl TaskCraft {
     fn resolve_db_path(ctx: &SmbContext) -> PathBuf {
         match &ctx.db_path {
-            None => std::env::temp_dir()
-                .join(format!("smbcraft_task_test_{}.db", uuid::Uuid::new_v4())),
+            None => {
+                std::env::temp_dir().join(format!("smbcraft_task_test_{}.db", uuid::Uuid::new_v4()))
+            }
             Some(smb_db) => {
                 let default_smb_dir = std::env::var("LOCALAPPDATA")
                     .map(PathBuf::from)
@@ -90,9 +91,7 @@ impl SubApp for TaskCraft {
     fn render(&mut self, ui: &mut Ui, _page: Page, sub: usize, ctx: &mut SmbContext) {
         self.ensure_open(ctx);
         if let Some(ref err) = self.init_error {
-            ui.label(
-                RichText::new(format!("TaskCraft failed to open: {err}")).color(ctx.pal.bad),
-            );
+            ui.label(RichText::new(format!("TaskCraft failed to open: {err}")).color(ctx.pal.bad));
             return;
         }
         if let Some(ref mut app) = self.inner {

@@ -116,8 +116,9 @@ impl TeamCraft {
 
     fn resolve_db_path(ctx: &SmbContext) -> PathBuf {
         match &ctx.db_path {
-            None => std::env::temp_dir()
-                .join(format!("smbcraft_team_test_{}.db", uuid::Uuid::new_v4())),
+            None => {
+                std::env::temp_dir().join(format!("smbcraft_team_test_{}.db", uuid::Uuid::new_v4()))
+            }
             Some(smb_db) => {
                 let default_smb_dir = std::env::var("LOCALAPPDATA")
                     .map(PathBuf::from)
