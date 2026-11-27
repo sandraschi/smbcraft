@@ -272,6 +272,59 @@ impl AssistantCraft {
                     self.log.clear();
                 }
                 if ui
+                    .add_enabled(!self.log.is_empty(), egui::Button::new("Copy MD"))
+                    .clicked()
+                {
+                    let mut md = format!(
+                        "# SMBCraft AI Assistant Transcript\n\n- **Model:** {}\n\n---\n\n",
+                        self.settings.model
+                    );
+                    for entry in &self.log {
+                        let role = match entry.kind {
+                            EntryKind::User => "User",
+                            EntryKind::Assistant => "Assistant",
+                            EntryKind::Error => "Error",
+                        };
+                        md.push_str(&format!("### {role}\n\n{}\n\n", entry.text));
+                    }
+                    ui.ctx().copy_text(md);
+                    self.log.push(ChatEntry {
+                        kind: EntryKind::Assistant,
+                        text: "Copied chat transcript Markdown to clipboard.".to_string(),
+                    });
+                }
+                if ui
+                    .add_enabled(!self.log.is_empty(), egui::Button::new("Export .md"))
+                    .clicked()
+                {
+                    let mut md = format!(
+                        "# SMBCraft AI Assistant Transcript\n\n- **Model:** {}\n\n---\n\n",
+                        self.settings.model
+                    );
+                    for entry in &self.log {
+                        let role = match entry.kind {
+                            EntryKind::User => "User",
+                            EntryKind::Assistant => "Assistant",
+                            EntryKind::Error => "Error",
+                        };
+                        md.push_str(&format!("### {role}\n\n{}\n\n", entry.text));
+                    }
+                    let dir = std::env::var("LOCALAPPDATA")
+                        .map(|d| std::path::PathBuf::from(d).join("SMBCraft").join("chats"))
+                        .unwrap_or_else(|_| std::path::PathBuf::from("chats"));
+                    let ts = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    let path = dir.join(format!("chat_{ts}.md"));
+                    if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&path, md).is_ok() {
+                        self.log.push(ChatEntry {
+                            kind: EntryKind::Assistant,
+                            text: format!("Exported chat transcript to {}", path.display()),
+                        });
+                    }
+                }
+                if ui
                     .selectable_label(self.show_context, ctx.t("What the model sees"))
                     .clicked()
                 {
@@ -739,7 +792,9 @@ impl AssistantCraft {
                 ui.label("10 WCAG-verified skins modeled on DJCraft's Pro Skin Engine:");
                 ui.label("- Midnight, Daylight, Fjord, Sakura, Ember, Carbon Studio (DropShadow + Carbon Weave),");
                 ui.label("- Star Trek LCARS (LcarsBracket + Starfield Grid), Baroque Velvet & Gold (Ornate Double Frame + Damask),");
-                ui.label("- Synthwave Outrun (Neon Outer Glow + Horizon), and High Contrast (WCAG AAA).");
+                ui.label(
+                    "- Synthwave Outrun (Neon Outer Glow + Horizon), and High Contrast (WCAG AAA).",
+                );
                 ui.label("Skin, layout, language and zoom are remembered next to the database.");
             }
             4 => {

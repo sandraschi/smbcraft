@@ -29,6 +29,7 @@ pub enum BackdropStyle {
     StarfieldGrid,
     BaroqueDamask,
     NeonHorizon,
+    RobotCircuit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -476,45 +477,65 @@ pub fn paint_backdrop(ctx: &egui::Context, pal: &Palette) {
     match pal.backdrop {
         BackdropStyle::Solid => {}
         BackdropStyle::AmbientGlow => {
-            let glow_a = Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 18);
-            let glow_b = Color32::from_rgba_unmultiplied(pal.info.r(), pal.info.g(), pal.info.b(), 14);
+            let glow_a =
+                Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 18);
+            let glow_b =
+                Color32::from_rgba_unmultiplied(pal.info.r(), pal.info.g(), pal.info.b(), 14);
             painter.circle_filled(
-                egui::pos2(rect.left() + rect.width() * 0.18, rect.top() + rect.height() * 0.14),
+                egui::pos2(
+                    rect.left() + rect.width() * 0.18,
+                    rect.top() + rect.height() * 0.14,
+                ),
                 260.0,
                 glow_a,
             );
             painter.circle_filled(
-                egui::pos2(rect.left() + rect.width() * 0.84, rect.top() + rect.height() * 0.78),
+                egui::pos2(
+                    rect.left() + rect.width() * 0.84,
+                    rect.top() + rect.height() * 0.78,
+                ),
                 300.0,
                 glow_b,
             );
         }
         BackdropStyle::CarbonWeave => {
             let step = 18.0_f32;
-            let col_a = Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 20);
-            let col_b = Color32::from_rgba_unmultiplied(pal.border.r(), pal.border.g(), pal.border.b(), 24);
+            let col_a =
+                Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 20);
+            let col_b =
+                Color32::from_rgba_unmultiplied(pal.border.r(), pal.border.g(), pal.border.b(), 24);
             let h = rect.height();
             let mut x = rect.left() - h;
             let mut i = 0u32;
             while x < rect.right() + h {
                 let c = if i.is_multiple_of(2) { col_a } else { col_b };
-                painter.line_segment([egui::pos2(x, rect.top()), egui::pos2(x + h, rect.bottom())], Stroke::new(1.2, c));
+                painter.line_segment(
+                    [egui::pos2(x, rect.top()), egui::pos2(x + h, rect.bottom())],
+                    Stroke::new(1.2, c),
+                );
                 x += step;
                 i += 1;
             }
         }
         BackdropStyle::StarfieldGrid => {
             // Subtle Starfleet tactical grid + deterministic starfield dots.
-            let grid_col = Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 18);
+            let grid_col =
+                Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 18);
             let step = 64.0_f32;
             let mut x = rect.left();
             while x < rect.right() {
-                painter.line_segment([egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())], Stroke::new(0.8, grid_col));
+                painter.line_segment(
+                    [egui::pos2(x, rect.top()), egui::pos2(x, rect.bottom())],
+                    Stroke::new(0.8, grid_col),
+                );
                 x += step;
             }
             let mut y = rect.top();
             while y < rect.bottom() {
-                painter.line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], Stroke::new(0.8, grid_col));
+                painter.line_segment(
+                    [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+                    Stroke::new(0.8, grid_col),
+                );
                 y += step;
             }
             let star_col = Color32::from_rgba_unmultiplied(255, 244, 214, 70);
@@ -523,35 +544,74 @@ pub fn paint_backdrop(ctx: &egui::Context, pal: &Palette) {
                 let fy = ((i.wrapping_mul(41) % 89) as f32 + 2.5) / 94.0;
                 let r = if i.is_multiple_of(5) { 1.8 } else { 1.1 };
                 painter.circle_filled(
-                    egui::pos2(rect.left() + rect.width() * fx, rect.top() + rect.height() * fy),
+                    egui::pos2(
+                        rect.left() + rect.width() * fx,
+                        rect.top() + rect.height() * fy,
+                    ),
                     r,
                     star_col,
                 );
             }
         }
         BackdropStyle::BaroqueDamask => {
-            // Subtle gilded diamond lattice on deep velvet.
-            let gold = Color32::from_rgba_unmultiplied(pal.border.r(), pal.border.g(), pal.border.b(), 24);
-            let step = 48.0_f32;
-            let h = rect.height();
-            let mut x = rect.left() - h;
-            while x < rect.right() + h {
-                painter.line_segment([egui::pos2(x, rect.top()), egui::pos2(x + h, rect.bottom())], Stroke::new(0.9, gold));
-                painter.line_segment([egui::pos2(x + h, rect.top()), egui::pos2(x, rect.bottom())], Stroke::new(0.9, gold));
-                x += step;
+            // Gilded diamond lattice & ornate rosette medallion filigree (DJCraft standard).
+            let tile = 54.0_f32;
+            let gold =
+                Color32::from_rgba_unmultiplied(pal.border.r(), pal.border.g(), pal.border.b(), 64);
+            let accent =
+                Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 44);
+            let mut y = rect.top() - tile;
+            let mut row = 0u32;
+            while y < rect.bottom() + tile {
+                let mut x = rect.left() - tile
+                    + if row.is_multiple_of(2) {
+                        0.0
+                    } else {
+                        tile * 0.5
+                    };
+                while x < rect.right() + tile {
+                    let cx = x + tile * 0.5;
+                    let cy = y + tile * 0.5;
+                    let r = tile * 0.44;
+                    let top = egui::pos2(cx, cy - r);
+                    let right = egui::pos2(cx + r, cy);
+                    let bot = egui::pos2(cx, cy + r);
+                    let left = egui::pos2(cx - r, cy);
+                    painter.line_segment([top, right], Stroke::new(1.4, gold));
+                    painter.line_segment([right, bot], Stroke::new(1.4, gold));
+                    painter.line_segment([bot, left], Stroke::new(1.4, gold));
+                    painter.line_segment([left, top], Stroke::new(1.4, gold));
+                    painter.circle_stroke(egui::pos2(cx, cy), r * 0.42, Stroke::new(1.2, gold));
+                    painter.circle_filled(egui::pos2(cx, cy), r * 0.16, accent);
+                    x += tile;
+                }
+                y += tile * 0.85;
+                row += 1;
             }
         }
         BackdropStyle::NeonHorizon => {
             // Outrun cyan/magenta ambient orbs + perspective horizon lines.
-            let cyan = Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 22);
-            let mag = Color32::from_rgba_unmultiplied(pal.accent_alt().r(), pal.accent_alt().g(), pal.accent_alt().b(), 22);
+            let cyan =
+                Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 22);
+            let mag = Color32::from_rgba_unmultiplied(
+                pal.accent_alt().r(),
+                pal.accent_alt().g(),
+                pal.accent_alt().b(),
+                22,
+            );
             painter.circle_filled(
-                egui::pos2(rect.left() + rect.width() * 0.22, rect.top() + rect.height() * 0.22),
+                egui::pos2(
+                    rect.left() + rect.width() * 0.22,
+                    rect.top() + rect.height() * 0.22,
+                ),
                 240.0,
                 mag,
             );
             painter.circle_filled(
-                egui::pos2(rect.left() + rect.width() * 0.78, rect.top() + rect.height() * 0.75),
+                egui::pos2(
+                    rect.left() + rect.width() * 0.78,
+                    rect.top() + rect.height() * 0.75,
+                ),
                 280.0,
                 cyan,
             );
@@ -559,7 +619,87 @@ pub fn paint_backdrop(ctx: &egui::Context, pal: &Palette) {
             for i in 0..8 {
                 let t = (i as f32) / 7.0;
                 let y = horizon_y + (rect.bottom() - horizon_y) * (t * t);
-                painter.line_segment([egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)], Stroke::new(1.0, cyan));
+                painter.line_segment(
+                    [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+                    Stroke::new(1.0, cyan),
+                );
+            }
+        }
+        BackdropStyle::RobotCircuit => {
+            // Procedural PCB traces, chamfered elbows, servo gears, and minimalist robot-visor tiles.
+            let tile = 96.0_f32;
+            let trace_col =
+                Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 44);
+            let node_col = Color32::from_rgba_unmultiplied(
+                pal.accent_alt().r(),
+                pal.accent_alt().g(),
+                pal.accent_alt().b(),
+                58,
+            );
+            let chassis_col =
+                Color32::from_rgba_unmultiplied(pal.border.r(), pal.border.g(), pal.border.b(), 52);
+            let mut row = 0u32;
+            let mut y = rect.top();
+            while y < rect.bottom() + tile {
+                let mut col = 0u32;
+                let mut x = rect.left();
+                while x < rect.right() + tile {
+                    let cx = x + tile * 0.5;
+                    let cy = y + tile * 0.5;
+                    let p0 = egui::pos2(x + 8.0, y + 18.0);
+                    let p1 = egui::pos2(x + tile * 0.42, y + 18.0);
+                    let p2 = egui::pos2(x + tile * 0.58, y + 34.0);
+                    let p3 = egui::pos2(x + tile - 10.0, y + 34.0);
+                    painter.line_segment([p0, p1], Stroke::new(1.3, trace_col));
+                    painter.line_segment([p1, p2], Stroke::new(1.3, trace_col));
+                    painter.line_segment([p2, p3], Stroke::new(1.3, trace_col));
+                    painter.circle_stroke(p0, 3.0, Stroke::new(1.2, node_col));
+                    painter.circle_filled(p3, 2.4, trace_col);
+                    if (row + col).is_multiple_of(2) {
+                        let gr = 14.0_f32;
+                        painter.circle_stroke(
+                            egui::pos2(cx, cy + 14.0),
+                            gr,
+                            Stroke::new(1.3, chassis_col),
+                        );
+                        painter.circle_stroke(
+                            egui::pos2(cx, cy + 14.0),
+                            5.0,
+                            Stroke::new(1.1, trace_col),
+                        );
+                        for tooth in 0..6u32 {
+                            let ang = (tooth as f32) * std::f32::consts::FRAC_PI_3;
+                            let a = egui::pos2(cx + ang.cos() * gr, cy + 14.0 + ang.sin() * gr);
+                            let b = egui::pos2(
+                                cx + ang.cos() * (gr + 4.5),
+                                cy + 14.0 + ang.sin() * (gr + 4.5),
+                            );
+                            painter.line_segment([a, b], Stroke::new(2.0, chassis_col));
+                        }
+                    } else {
+                        let head = egui::Rect::from_center_size(
+                            egui::pos2(cx, cy + 16.0),
+                            egui::vec2(26.0, 20.0),
+                        );
+                        painter.rect_stroke(
+                            head,
+                            CornerRadius::same(4),
+                            Stroke::new(1.3, chassis_col),
+                            egui::StrokeKind::Inside,
+                        );
+                        painter.line_segment(
+                            [egui::pos2(cx, head.top()), egui::pos2(cx, head.top() - 7.0)],
+                            Stroke::new(1.2, chassis_col),
+                        );
+                        painter.circle_filled(egui::pos2(cx, head.top() - 8.5), 2.2, node_col);
+                        painter.circle_filled(egui::pos2(cx - 5.5, cy + 15.5), 2.2, trace_col);
+                        painter.circle_filled(egui::pos2(cx + 5.5, cy + 15.5), 2.2, trace_col);
+                    }
+                    x += tile;
+                    col += 1;
+                }
+                y += tile;
+                row += 1;
             }
         }
     }
