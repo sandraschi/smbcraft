@@ -14,6 +14,19 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # SMBCraft embeds the back-office crafts through path dependencies on sibling repos
+      # (../<repo>/crates/...), exactly as they sit side by side in D:\Dev\repos. Check each
+      # out next to this repo so those paths resolve. Includes the siblings' own path deps
+      # (databasecraft, egui_gantt). Keep this list in sync with crates/smbcraft-app/Cargo.toml.
+      - name: Check out sibling craft repos
+        shell: bash
+        run: |
+          cd ..
+          for r in assetcraft billcraft buchcraft contractcraft craft-biz databasecraft \
+                   deskcraft egui_gantt formcraft gaincraft helmcraft hirecraft moneycraft \
+                   shopcraft spendcraft stockcraft taskcraft teamcraft wikicraft; do
+            git clone --depth 1 --quiet "https://github.com/sandraschi/$r.git" "$r"
+          done
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
