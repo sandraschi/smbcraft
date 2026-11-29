@@ -80,6 +80,7 @@ cargo test --workspace
 - [Operator Manual & MCP Reference (`HELP.md`)](HELP.md) - Roles (RBAC), CLI reference, Timesheets, Workflows, and all 66 MCP tools.
 - Crate sub-READMEs: [`smbcraft-core`](crates/smbcraft-core/README.md) · [`smbcraft-ai`](crates/smbcraft-ai/README.md) · [`smbcraft-mcp`](crates/smbcraft-mcp/README.md) · [`smbcraft-app`](crates/smbcraft-app/README.md)
 - [Changelog (`CHANGELOG.md`)](CHANGELOG.md) - Release history and integration milestones.
+- [1970s promo poster (`assets/poster_70s.svg`)](assets/poster_70s.svg) - Printable SVG poster (1200x1800).
 
 ## Licensing
 

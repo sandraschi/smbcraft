@@ -18,7 +18,9 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
 - Press **`Ctrl+K`** to run any command OR search live records across `WikiCraft`, `GainCraft`, `BillCraft`, `TaskCraft`, `DeskCraft`, and `StockCraft`.
 - Use `View > English / Deutsch` to switch UI language across SMBCraft and the embedded apps.
 
-## Embedded Sub-Apps (by Sidebar Domain)
+## Functions
+
+### Embedded Sub-Apps (by Sidebar Domain)
 
 - **Executive**
   - **HelmCraft (CEO)**: Executive Overview with clickable **Live Craft Fleet Pulse** (real-time cross-DB KPIs), Treasury & Runway, Risk Radar, Briefing & Snapshots, plus full embedded `helmcraft-app` Studio (10 views).

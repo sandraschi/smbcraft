@@ -1,2 +1,3 @@
 # path min-bytes
 assets/smb.svg 400
+assets/poster_70s.svg 8000
