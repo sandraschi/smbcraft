@@ -1386,66 +1386,115 @@ mod tests {
         }
     }
 
-    #[test]
-    fn ui_text_only_uses_characters_the_bundled_font_draws() {
-        // egui panics when it rasterises a glyph its fonts lack (an ellipsis
-        // and a bullet did). Layout-only tests never rasterise, so check the
-        // characters in the sources and the catalog instead.
-        const ALLOWED: &[char] = &[
-            '\u{e4}', '\u{f6}', '\u{fc}', '\u{c4}', '\u{d6}', '\u{dc}', '\u{df}', '\u{20ac}',
-            '\u{b7}',
-        ];
-        let sources = [
-            ("app.rs", include_str!("app.rs")),
-            ("context.rs", include_str!("context.rs")),
-            ("i18n.rs", include_str!("i18n.rs")),
-            ("insights.rs", include_str!("insights.rs")),
-            ("main.rs", include_str!("main.rs")),
-            ("prefs.rs", include_str!("prefs.rs")),
-            ("subapps/assets.rs", include_str!("subapps/assets.rs")),
-            ("subapps/assistant.rs", include_str!("subapps/assistant.rs")),
-            ("subapps/bill.rs", include_str!("subapps/bill.rs")),
-            ("subapps/flows.rs", include_str!("subapps/flows.rs")),
-            ("subapps/gain.rs", include_str!("subapps/gain.rs")),
-            ("subapps/helm.rs", include_str!("subapps/helm.rs")),
-            ("subapps/mod.rs", include_str!("subapps/mod.rs")),
-            ("subapps/money.rs", include_str!("subapps/money.rs")),
-            ("subapps/spend.rs", include_str!("subapps/spend.rs")),
-            ("subapps/task.rs", include_str!("subapps/task.rs")),
-            ("subapps/team.rs", include_str!("subapps/team.rs")),
-            ("subapps/time.rs", include_str!("subapps/time.rs")),
-            ("subapps/wiki.rs", include_str!("subapps/wiki.rs")),
-            ("ui/charts.rs", include_str!("ui/charts.rs")),
-            ("ui/mod.rs", include_str!("ui/mod.rs")),
-            ("ui/theme.rs", include_str!("ui/theme.rs")),
-            ("ui/widgets.rs", include_str!("ui/widgets.rs")),
-            ("i18n/de.tsv", include_str!("../../../i18n/de.tsv")),
-        ];
-        for (name, text) in sources {
-            for (n, line) in text.lines().enumerate() {
-                for ch in line.chars().filter(|c| !c.is_ascii()) {
-                    assert!(
-                        ALLOWED.contains(&ch),
-                        "{name}:{}: U+{:04X} may be missing from the font",
-                        n + 1,
-                        ch as u32
-                    );
+    /// Rust sources under `dir`, recursively.
+    fn rust_sources(
+        dir: &std::path::Path,
+        out: &mut Vec<std::path::PathBuf>,
+    ) -> Result<(), String> {
+        let entries = std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        for entry in entries {
+            let path = entry.map_err(|e| e.to_string())?.path();
+            if path.is_dir() {
+                rust_sources(&path, out)?;
+            } else if path.extension().is_some_and(|x| x == "rs") {
+                out.push(path);
+            }
+        }
+        Ok(())
+    }
+
+    /// The code part of a source line: comments are never drawn.
+    fn code_part(line: &str) -> &str {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("//") {
+            return "";
+        }
+        let mut quotes = 0;
+        let bytes = line.as_bytes();
+        for i in 0..bytes.len() {
+            match bytes[i] {
+                b'"' if i == 0 || bytes[i - 1] != b'\\' => quotes += 1,
+                b'/' if quotes % 2 == 0 && bytes.get(i + 1) == Some(&b'/') => {
+                    return &line[..i];
                 }
-                for (i, _) in line.match_indices("\\u{") {
-                    let hex: String = line[i + 3..]
+                _ => {}
+            }
+        }
+        line
+    }
+
+    #[test]
+    fn ui_text_only_uses_characters_the_bundled_font_draws() -> Result<(), String> {
+        // egui's test harness panics when it rasterises a glyph no font has; in
+        // a release build the same text shows as boxes. Windows hides this
+        // because Segoe UI Symbol is installed, Linux CI and wasm do not have
+        // it. So check every character the shell and the embedded crafts can
+        // draw against the fonts every machine gets.
+        let mut fonts = egui::epaint::text::Fonts::new(
+            egui::epaint::text::TextOptions::default(),
+            craft_biz_ui::theme::bundled_font_definitions(),
+        );
+        let drawable: std::collections::BTreeSet<char> = fonts
+            .with_pixels_per_point(1.0)
+            .characters(&egui::FontFamily::Proportional)
+            .keys()
+            .copied()
+            .collect();
+        let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let manifest =
+            std::fs::read_to_string(manifest_dir.join("Cargo.toml")).map_err(|e| e.to_string())?;
+        let mut roots = vec![manifest_dir.join("src")];
+        for line in manifest.lines() {
+            if let Some(rest) = line.split("path = \"").nth(1) {
+                let rel = rest.split('"').next().unwrap_or_default();
+                if rel.ends_with("-app") || rel.ends_with("-ui") {
+                    roots.push(manifest_dir.join(rel).join("src"));
+                }
+            }
+        }
+        let mut files = Vec::new();
+        for root in &roots {
+            rust_sources(root, &mut files)?;
+        }
+        let tsv = manifest_dir.join("../../i18n/de.tsv");
+        let mut problems = Vec::new();
+        let mut check = |name: String, n: usize, ch: char| {
+            if !ch.is_ascii() && !ch.is_control() && !drawable.contains(&ch) {
+                problems.push(format!("{name}:{n}: U+{:04X} {ch}", ch as u32));
+            }
+        };
+        for file in files.iter().chain(std::iter::once(&tsv)) {
+            let text =
+                std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+            let name = file.display().to_string();
+            let is_rs = file.extension().is_some_and(|x| x == "rs");
+            for (n, line) in text.lines().enumerate() {
+                if is_rs && line.trim_start().starts_with("#[cfg(test)]") {
+                    break;
+                }
+                let code = if is_rs { code_part(line) } else { line };
+                for ch in code.chars() {
+                    check(name.clone(), n + 1, ch);
+                }
+                for (i, _) in code.match_indices("\\u{") {
+                    let hex: String = code[i + 3..]
                         .chars()
                         .take_while(char::is_ascii_hexdigit)
                         .collect();
                     if let Some(ch) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
-                        assert!(
-                            ch.is_ascii() || ALLOWED.contains(&ch),
-                            "{name}:{}: escape U+{:04X} may be missing from the font",
-                            n + 1,
-                            ch as u32
-                        );
+                        check(name.clone(), n + 1, ch);
                     }
                 }
             }
+        }
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "{} characters the bundled fonts cannot draw:\n{}",
+                problems.len(),
+                problems.join("\n")
+            ))
         }
     }
 
