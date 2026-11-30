@@ -180,13 +180,14 @@ impl SmbEngine {
     }
 
     /// The workspace as every reader should see it when linked:
-    /// [`Self::invoices_view`], [`Self::tasks_view`] and
-    /// [`Self::products_view`] in place of SMBCraft's own.
+    /// [`Self::invoices_view`], [`Self::tasks_view`], [`Self::products_view`]
+    /// and [`Self::expenses_view`] in place of SMBCraft's own.
     pub(crate) fn linked_workspace(&self) -> SmbWorkspace {
         let mut ws = self.ws.clone();
         ws.invoices = self.invoices_view();
         ws.tasks = self.tasks_view();
         ws.products = self.products_view();
+        ws.expenses = self.expenses_view();
         ws
     }
 }

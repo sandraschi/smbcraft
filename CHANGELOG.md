@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- Expenses as BuchCraft draft bookings when linked: `smb_add_expense` makes a draft on the purchase-invoice book against the bank account (EKR account by category, input VAT split off when deductible, EKR chart seeded into an empty ledger) for the bookkeeper to approve; `smb_delete_expense` discards a draft or reverses a booked entry; expense reads show booked expense lines and open SMBCraft drafts at net. SpendCraft is deliberately not used (employee claims only). smbcraft-core now depends on buchcraft-store.
 - Products and stock in StockCraft when linked: `smb_add_product` and `smb_adjust_stock` go through stockcraft-core's store on `stockcraft.db` (SKU as id, goods receipts at the moving-average cost, goods out refused below zero), and product reads (summary, cockpit low-stock risks, list, CSV export, assistant) show StockCraft's items with the average unit cost as price. smbcraft-core now depends on stockcraft-core.
 
 ### Changed

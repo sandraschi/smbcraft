@@ -24,3 +24,5 @@ craft-biz = { path = "../../../craft-biz/crates/craft-biz" }
 taskcraft-store = { path = "../../../taskcraft/crates/taskcraft-store" }
 # Linked to the embedded StockCraft, products are StockCraft items.
 stockcraft-core = { path = "../../../stockcraft/crates/stockcraft-core" }
+# Linked to the embedded BuchCraft, expenses are BuchCraft draft bookings.
+buchcraft-store = { path = "../../../buchcraft/crates/buchcraft-store" }

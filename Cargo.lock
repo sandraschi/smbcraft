@@ -4865,6 +4865,7 @@ name = "smbcraft-core"
 version = "0.1.0"
 dependencies = [
  "billcraft-core",
+ "buchcraft-store",
  "chrono",
  "craft-biz",
  "rusqlite",

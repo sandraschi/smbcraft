@@ -192,6 +192,7 @@ The app and the MCP server, running on a real database, link SMBCraft to the emb
 - Workflow sources read the crafts' databases, read-only: overdue and draft invoices from BillCraft, low stock from StockCraft, open tasks from TaskCraft. So do the overdue, outstanding, top-client and low-stock metrics of Condition triggers. A craft without a database reads as empty.
 - Invoices live in BillCraft. `smb_add_invoice` and the invoice tools create, issue and mark paid through BillCraft's own service on `billcraft.db` (ids `INV-SMB-<date>-<code>`, the amount is the gross total with 20% VAT included); the summary, cockpit, insights, CSV export, assistant and workflows read BillCraft's invoices. These changes cannot be undone from SMBCraft. SMBCraft's own demo invoices stay out of sight while linked.
 - Products and stock live in StockCraft. `smb_add_product` and `smb_adjust_stock` go through StockCraft's own store on `stockcraft.db`: the id is the SKU, a new product's price is its opening unit cost and its stock a goods receipt, added stock is received at the current average cost, and taking stock away books goods out and is refused below zero. Lists, the cockpit's low-stock risks, exports and the assistant show StockCraft's items with the moving-average unit cost as price. These changes cannot be undone from SMBCraft.
+- Expenses go to BuchCraft as draft bookings that the bookkeeper approves in **BuchCraft > Drafts**; nothing is booked behind their back. `smb_add_expense` takes the gross amount paid and makes a draft on the purchase-invoice book (ER) against the bank account, with the EKR expense account chosen from the category: hardware 680 (low-value asset, up to EUR 1,000 net) or 620, rent 7400, phone and internet 7380, software, hosting and infrastructure 7650, tax, legal and advisers 7750, insurance 7700, interest 8300, bank fees 7790, repairs 7200, contractors 5800, goods and materials 5000, office supplies 7600, and 7600 for anything else (the result says `category_matched: false`, so check the draft). Deductible expenses get their input VAT split off. An empty ledger gets BuchCraft's EKR chart first. Lists, totals, insights and exports show booked expense lines and SMBCraft's open drafts at net amounts (input VAT is a receivable, not a cost); hardware leaves the expense list once booked, because it is an asset. `smb_delete_expense` discards an open draft (`BD-...`) or books a reversal of a booked entry (`BK-...`). SpendCraft is not used for these: it holds employee claims that end in reimbursements.
 - Tasks live in TaskCraft. `smb_add_task`, `smb_request_task` (all task templates use it) and `smb_toggle_task` file and move issues through TaskCraft's own tracker on `taskcraft.db`: the first project (or a new `SMB` project), labelled `smbcraft` plus the SMBCraft project. The summary, cockpit, dashboard, list, export and assistant read TaskCraft's issues. These changes cannot be undone from SMBCraft. Onboarding and founding checklists still add SMBCraft's own tasks.
 - **Bill time** sends BillCraft one `timesheet.approved` per member rate; the entries are locked to `INV-TS-<client>-<yyyymmdd>`. It cannot be undone, the events are already sent.
 - Reminders for BillCraft invoices are kept by SMBCraft (BillCraft has no reminder count), so the payment-reminder workflow still gets firmer and rests an invoice for a week.
@@ -225,7 +226,7 @@ Without links (headless demo, tests) SMBCraft uses its own records for all of th
 - Without `--db` the server opens the default database (`%LOCALAPPDATA%\smbcraft\smbcraft.db`), the same one the desktop app uses, and seeds the demo studio on first start.
 - `--role` (or the `SMBCRAFT_ROLE` environment variable) sets who the agent acts as: `ceo`, `finance`, `ops`, `stockroom` or `viewer`. Tools outside the role return `isError: true`. Give an agent the narrowest role that does the job.
 - Money is always integer euro cents: `150000` is EUR 1,500.00.
-- Ids come from the list tools (`cli_tuw`, `inv_2026_003`, ...). Linked to the embedded crafts, invoices carry BillCraft ids (`INV-SMB-20261130-3DAF77`), tasks TaskCraft keys (`OPS-12`) and products their SKU (`TXT-THRW-03`); see [Linked to the embedded crafts](#linked-to-the-embedded-crafts).
+- Ids come from the list tools (`cli_tuw`, `inv_2026_003`, ...). Linked to the embedded crafts, invoices carry BillCraft ids (`INV-SMB-20261130-3DAF77`), tasks TaskCraft keys (`OPS-12`), products their SKU (`TXT-THRW-03`) and expenses BuchCraft ids (`BD-4` for a draft, `BK-17-7650` for a booked line); see [Linked to the embedded crafts](#linked-to-the-embedded-crafts).
 
 ### Calling a tool
 
@@ -285,9 +286,9 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
-| `smb_list_expenses` | List all expenses in SMBCraft. | none | ceo, finance |
-| `smb_add_expense` (writes) | Log a business expense (amount in cents). | `vendor` string, `category` string, `amount_cents` integer, `deductible`? boolean | ceo, finance |
-| `smb_delete_expense` (writes) | Delete an expense by id. | `id` string | ceo, finance |
+| `smb_list_expenses` | List expenses: BuchCraft's booked expense lines and SMBCraft's open draft bookings (net of input VAT; ids BK-<entry>-<account> and BD-<draft>) when SMBCraft runs linked to the embedded crafts, otherwise SMBCraft's own expenses. | none | ceo, finance |
+| `smb_add_expense` (writes) | Log a paid vendor bill (amount_cents is the gross amount paid). Linked to the embedded crafts it becomes a BuchCraft draft booking for the bookkeeper to approve: purchase-invoice book, EKR expense account from the category (category_matched says whether a keyword matched), input VAT split off when deductible, against the bank account. | `vendor` string, `category` string, `amount_cents` integer, `deductible`? boolean | ceo, finance |
+| `smb_delete_expense` (writes) | Delete an expense by id. Linked to the embedded crafts this discards an open BuchCraft draft (BD-...) or books a reversal (Storno) of a booked entry (BK-...); the ledger keeps both. | `id` string | ceo, finance |
 | `smb_list_accounts` | List all bank and cash accounts in SMBCraft. | none | ceo, finance |
 | `smb_add_account` (writes) | Add a bank or cash account (balance in cents). | `name` string, `institution`? string, `balance_cents` integer | ceo, finance |
 
@@ -364,7 +365,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 
 ## Tips
 
-- All changes (new clients, invoices, expenses, contracts, tasks) persist automatically to SQLite. Linked to the embedded crafts, invoices, tasks and stock are written to BillCraft's, TaskCraft's and StockCraft's own databases; undo does not reach those.
+- All changes (new clients, invoices, expenses, contracts, tasks) persist automatically to SQLite. Linked to the embedded crafts, invoices, tasks, stock and expenses are written to BillCraft's, TaskCraft's, StockCraft's and BuchCraft's own databases; undo does not reach those.
 - Use `File -> Reset Demo Seed` if you want to restore the sample Vienna studio dataset.
 - Connect AI agents via `smbcraft-mcp mcp` to draft invoices, log expenses, or query cashflow over MCP.
 

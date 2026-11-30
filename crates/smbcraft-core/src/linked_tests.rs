@@ -583,3 +583,124 @@ fn products_are_stockcraft_items_and_every_read_sees_them() -> Result<(), String
     );
     Ok(())
 }
+
+#[test]
+fn expenses_are_buchcraft_drafts_a_bookkeeper_approves() -> Result<(), String> {
+    let mut l = linked()?;
+    let dir = l.dir.clone();
+    let e = &mut l.engine;
+    let own = e.ws.expenses.clone();
+    let before = e.compute_summary();
+    let add = |e: &mut SmbEngine, vendor: &str, category: &str, cents: i64, deductible: bool| {
+        dispatch(
+            e,
+            Command::AddExpense {
+                id: None,
+                vendor: vendor.into(),
+                category: category.into(),
+                amount_cents: cents,
+                date: Some("2026-11-28".into()),
+                deductible: Some(deductible),
+                notes: None,
+            },
+        )
+    };
+    let hosting = add(e, "Hetzner", "Infrastructure", 4_900, true);
+    assert_eq!(hosting["ok"], true, "{hosting}");
+    assert_eq!(hosting["data"]["category_matched"], true);
+    let draft_id = hosting["data"]["expense"]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert!(draft_id.starts_with("BD-"), "{draft_id}");
+    let net = hosting["data"]["expense"]["amount_cents"]
+        .as_i64()
+        .unwrap_or_default();
+    assert!(net < 4_900 && net > 0, "input VAT is split off: {net}");
+    let private = add(e, "Bakery", "Office supplies", 1_200, false);
+    assert_eq!(
+        private["data"]["expense"]["amount_cents"], 1_200,
+        "no input VAT when not deductible"
+    );
+    let odd = add(e, "Kiosk", "Snacks", 500, true);
+    assert_eq!(
+        odd["data"]["category_matched"], false,
+        "unknown categories are flagged"
+    );
+    assert_eq!(e.ws.expenses, own, "nothing in SMBCraft's own expenses");
+    let after = e.compute_summary();
+    assert!(after.total_expenses_cents > before.total_expenses_cents);
+    assert!(after.expense_count > before.expense_count);
+
+    // The bookkeeper approves the hosting draft in BuchCraft.
+    let draft_no: i64 = draft_id
+        .trim_start_matches("BD-")
+        .parse()
+        .map_err(|_| "draft id")?;
+    {
+        let mut ledger = buchcraft_store::Ledger::open(&dir.join("buchcraft.db"))
+            .map_err(|err| err.to_string())?;
+        ledger
+            .approve_draft(draft_no)
+            .map_err(|err| err.to_string())?;
+    }
+    let ids = |e: &mut SmbEngine| -> Vec<String> {
+        dispatch(e, Command::ListExpenses)["data"]["expenses"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x["id"].as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let listed = ids(e);
+    let booked = listed
+        .iter()
+        .find(|id| id.starts_with("BK-"))
+        .cloned()
+        .ok_or("approved draft not listed as booked")?;
+    assert!(
+        !listed.contains(&draft_id),
+        "an approved draft is no longer a draft"
+    );
+    let csv = dispatch(
+        e,
+        Command::ExportCsv {
+            entity: "expenses".into(),
+        },
+    );
+    assert!(csv["data"]["csv"]
+        .as_str()
+        .is_some_and(|c| c.contains("Hetzner")));
+
+    // Deleting reverses the booked entry and discards an open draft.
+    let gone = dispatch(e, Command::DeleteExpense { id: booked.clone() });
+    assert!(gone["data"]["reversed_by"].is_i64(), "{gone}");
+    let other_draft = private["data"]["expense"]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let dropped = dispatch(
+        e,
+        Command::DeleteExpense {
+            id: other_draft.clone(),
+        },
+    );
+    assert_eq!(dropped["ok"], true, "{dropped}");
+    let left = ids(e);
+    assert!(
+        !left.contains(&booked) && !left.contains(&other_draft),
+        "{left:?}"
+    );
+    assert_eq!(
+        dispatch(
+            e,
+            Command::DeleteExpense {
+                id: "BK-999-7650".into()
+            }
+        )["ok"],
+        false
+    );
+    Ok(())
+}

@@ -8,6 +8,7 @@
 pub mod assistant;
 pub mod auth;
 pub mod billing;
+pub mod booking;
 pub mod db;
 pub mod error;
 pub mod fleet;
@@ -546,7 +547,8 @@ impl SmbEngine {
             .filter(|i| i.status != InvoiceStatus::Paid)
             .map(|i| i.amount_cents)
             .sum();
-        let total_expenses_cents: i64 = self.ws.expenses.iter().map(|e| e.amount_cents).sum();
+        let expenses = self.expenses_view();
+        let total_expenses_cents: i64 = expenses.iter().map(|e| e.amount_cents).sum();
         let deductible_expenses_cents: i64 = self
             .ws
             .expenses
@@ -577,7 +579,7 @@ impl SmbEngine {
             total_asset_value_cents,
             client_count: self.ws.clients.len(),
             invoice_count: invoices.len(),
-            expense_count: self.ws.expenses.len(),
+            expense_count: expenses.len(),
             contract_count: self.ws.contracts.len(),
             open_task_count,
             active_member_count,
@@ -771,7 +773,7 @@ impl SmbEngine {
                 "title": self.ws.title,
                 "clients": if self.active_role.has(Permission::ViewClients) { self.ws.clients.len() } else { 0 },
                 "invoices": if self.active_role.has(Permission::ViewInvoices) { self.invoices_view().len() } else { 0 },
-                "expenses": if self.active_role.has(Permission::ViewExpenses) { self.ws.expenses.len() } else { 0 },
+                "expenses": if self.active_role.has(Permission::ViewExpenses) { self.expenses_view().len() } else { 0 },
                 "contracts": if self.active_role.has(Permission::ViewContracts) { self.ws.contracts.len() } else { 0 },
                 "tasks": if self.active_role.has(Permission::ViewTasks) { self.tasks_view().len() } else { 0 },
             })),
@@ -902,7 +904,7 @@ impl SmbEngine {
                     Err(SmbError::NotFound(format!("invoice:{id}")))
                 }
             }
-            Command::ListExpenses => Ok(json!({ "expenses": self.ws.expenses })),
+            Command::ListExpenses => Ok(json!({ "expenses": self.expenses_view() })),
             Command::AddExpense {
                 id,
                 vendor,
@@ -922,6 +924,17 @@ impl SmbEngine {
                     return Err(SmbError::Validation(
                         "Expense amount_cents must be positive".into(),
                     ));
+                }
+                // Linked: a BuchCraft draft booking (not undoable here).
+                if let Some(res) = self.book_expense(
+                    &vendor,
+                    &category,
+                    amount_cents,
+                    date.clone(),
+                    deductible.unwrap_or(true),
+                    notes.clone(),
+                ) {
+                    return res;
                 }
                 let eid = id.unwrap_or_else(|| {
                     format!("exp_{}", &Uuid::new_v4().simple().to_string()[..8])
@@ -946,6 +959,9 @@ impl SmbEngine {
                 Ok(val)
             }
             Command::DeleteExpense { id } => {
+                if let Some(res) = self.unbook_expense(&id) {
+                    return res;
+                }
                 if !self.ws.expenses.iter().any(|e| e.id == id) {
                     return Err(SmbError::NotFound(format!("expense:{id}")));
                 }

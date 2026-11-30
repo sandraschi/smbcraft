@@ -187,6 +187,15 @@ fn resolve_craft_db(db_dir: Option<&Path>, craft_id: &str, filename: &str) -> Pa
     PathBuf::from(filename)
 }
 
+/// A craft's database, read-only; `None` when it is not there.
+pub(crate) fn open_craft_ro(
+    db_dir: Option<&Path>,
+    craft_id: &str,
+    filename: &str,
+) -> Option<Connection> {
+    open_ro(&resolve_craft_db(db_dir, craft_id, filename))
+}
+
 fn open_ro(path: &Path) -> Option<Connection> {
     if !path.is_file() {
         return None;
