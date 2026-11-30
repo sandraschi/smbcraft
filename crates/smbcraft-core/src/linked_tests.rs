@@ -1,13 +1,15 @@
-//! SMBCraft linked to the embedded crafts: workflow sources and metrics read
-//! BillCraft, StockCraft and TaskCraft databases, and writes go out as bus
-//! events instead of into SMBCraft's own records.
+//! SMBCraft linked to the embedded crafts: reads come from BillCraft,
+//! StockCraft and TaskCraft, invoices and tasks are written through
+//! BillCraft's and TaskCraft's own stores, billed time goes out as bus
+//! events, and SMBCraft's own records stay untouched.
 
+use crate::model::TaskPriority;
 use crate::shopbus::pending;
 use crate::workflows::{RunStatus, Source, WorkflowRun};
 use crate::{dispatch, Command, CraftLinks, SmbEngine};
 use chrono::NaiveDate;
 use rusqlite::Connection;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 struct Linked {
@@ -58,16 +60,32 @@ fn linked() -> Result<Linked, String> {
          INSERT INTO items (sku, name, qty_on_hand, unit_cost_cents) VALUES ('MUG-01', 'Mug', 2, 400);
          INSERT INTO items (sku, name, qty_on_hand, unit_cost_cents) VALUES ('CAP-01', 'Cap', 40, 700);",
     )?;
-    sql(
-        &dir,
-        "taskcraft.db",
-        "CREATE TABLE projects (id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL);
-         CREATE TABLE issues (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL, number INTEGER NOT NULL,
-            title TEXT NOT NULL, status TEXT NOT NULL, priority TEXT NOT NULL, due_date TEXT);
-         INSERT INTO projects VALUES (1, 'OPS', 'Ops');
-         INSERT INTO issues VALUES (1, 1, 1, 'Call the bank', 'todo', 'high', '2026-12-03');
-         INSERT INTO issues VALUES (2, 1, 2, 'Old', 'done', 'low', NULL);",
-    )?;
+    {
+        use taskcraft_store::{NewIssue, Priority, Status, Tracker};
+        let e = |err: taskcraft_store::TaskError| err.to_string();
+        let mut t = Tracker::open(&dir.join("taskcraft.db")).map_err(e)?;
+        t.create_project("OPS", "Ops", None).map_err(e)?;
+        for (title, priority, due) in [
+            (
+                "Call the bank",
+                Priority::High,
+                NaiveDate::from_ymd_opt(2026, 12, 3),
+            ),
+            ("Old", Priority::Low, None),
+        ] {
+            let issue = NewIssue {
+                project: "OPS".into(),
+                title: title.into(),
+                status: Some(Status::Todo),
+                priority: Some(priority),
+                due_date: due,
+                ..Default::default()
+            };
+            t.create_issue(&issue, "test").map_err(e)?;
+        }
+        t.move_issue("OPS-2", Status::Done, true, "test")
+            .map_err(e)?;
+    }
     let mut engine = SmbEngine::new_with_demo();
     engine.set_today(NaiveDate::from_ymd_opt(2026, 12, 1));
     engine.set_craft_links(Some(CraftLinks {
@@ -181,9 +199,10 @@ fn reminders_for_billcraft_invoices_are_kept_and_rest_the_invoice() -> Result<()
 }
 
 #[test]
-fn low_stock_workflow_requests_tasks_from_taskcraft() -> Result<(), String> {
+fn low_stock_workflow_files_tasks_in_taskcraft() -> Result<(), String> {
     let mut l = linked()?;
     let bus = l.dir.join("bus");
+    let dir = l.dir.clone();
     let e = &mut l.engine;
     let tasks_before = e.ws.tasks.len();
     dispatch(
@@ -204,12 +223,16 @@ fn low_stock_workflow_requests_tasks_from_taskcraft() -> Result<(), String> {
     assert_eq!(run.status, RunStatus::AwaitingApproval);
     let done = dispatch(e, Command::ApproveRun { id: run.id });
     assert_eq!(done["ok"], true, "{done}");
-    let sent = pending(&bus, "taskcraft").map_err(|err| err.to_string())?;
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].kind, "task.requested");
-    assert_eq!(sent[0].payload["title"], "Reorder MUG-01 Mug (2 left)");
-    assert_eq!(sent[0].payload["priority"], "high");
-    assert_eq!(sent[0].payload["labels"], json!(["smbcraft", "Stock"]));
+    // Filed directly, not through TaskCraft's inbox.
+    assert!(pending(&bus, "taskcraft")
+        .map_err(|err| err.to_string())?
+        .is_empty());
+    let t =
+        taskcraft_store::Tracker::open(&dir.join("taskcraft.db")).map_err(|err| err.to_string())?;
+    let filed = t.issue("OPS-3").map_err(|err| err.to_string())?;
+    assert_eq!(filed.title, "Reorder MUG-01 Mug (2 left)");
+    assert_eq!(filed.priority.as_str(), "high");
+    assert!(filed.labels.iter().any(|l| l == "smbcraft"));
     assert_eq!(
         e.ws.tasks.len(),
         tasks_before,
@@ -380,5 +403,95 @@ fn invoices_go_through_billcraft_and_every_read_sees_them() -> Result<(), String
         },
     );
     assert_eq!(unknown["ok"], false);
+    Ok(())
+}
+
+#[test]
+fn tasks_are_taskcraft_issues_and_every_read_sees_them() -> Result<(), String> {
+    let mut l = linked()?;
+    let e = &mut l.engine;
+    let own = e.ws.tasks.clone();
+    let before = e.compute_summary().open_task_count;
+    let r = dispatch(
+        e,
+        Command::AddTask {
+            id: None,
+            title: "Renew domain".into(),
+            project: Some("IT".into()),
+            priority: Some(TaskPriority::High),
+        },
+    );
+    assert_eq!(r["ok"], true, "{r}");
+    let key = r["data"]["issue"].as_str().unwrap_or_default().to_string();
+    assert!(key.starts_with("OPS-"), "{key}");
+    assert_eq!(e.ws.tasks, own, "nothing in SMBCraft's own tasks");
+    assert!(e.compute_summary().open_task_count > before);
+    assert!(e.compute_cockpit()["risks"].as_array().is_some_and(|r| r
+        .iter()
+        .any(|x| x.as_str().is_some_and(|x| x.contains(&key)))));
+    let listed = dispatch(e, Command::ListTasks);
+    assert!(listed["data"]["tasks"].as_array().is_some_and(|a| a
+        .iter()
+        .any(|t| t["id"] == key.as_str() && t["done"] == false)));
+
+    let open_before = e.compute_summary().open_task_count;
+    let done = dispatch(e, Command::ToggleTask { id: key.clone() });
+    assert_eq!(done["data"]["task"]["done"], true, "{done}");
+    assert!(e.compute_summary().open_task_count < open_before);
+    let again = dispatch(e, Command::ToggleTask { id: key.clone() });
+    assert_eq!(again["data"]["task"]["done"], false, "{again}");
+    let csv = dispatch(
+        e,
+        Command::ExportCsv {
+            entity: "tasks".into(),
+        },
+    );
+    assert!(csv["data"]["csv"]
+        .as_str()
+        .is_some_and(|c| c.contains(&key)));
+    assert_eq!(
+        dispatch(
+            e,
+            Command::ToggleTask {
+                id: "OPS-99".into()
+            }
+        )["ok"],
+        false
+    );
+    Ok(())
+}
+
+#[test]
+fn taskcraft_without_projects_gets_one_for_smbcraft() -> Result<(), String> {
+    let mut l = linked()?;
+    let _ = std::fs::remove_file(l.dir.join("taskcraft.db"));
+    let r = dispatch(
+        &mut l.engine,
+        Command::RequestTask {
+            title: "Call the tax office".into(),
+            description: Some("About the U30.".into()),
+            project: None,
+            priority: None,
+            due_date: Some("2026-12-10".into()),
+            assignee: None,
+        },
+    );
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(
+        r["data"]["issue"],
+        format!("{}-1", crate::tasking::PROJECT_KEY)
+    );
+    let bad = dispatch(
+        &mut l.engine,
+        Command::RequestTask {
+            title: "x".into(),
+            description: None,
+            project: None,
+            priority: None,
+            due_date: Some("10.12.2026".into()),
+            assignee: None,
+        },
+    );
+    assert_eq!(bad["ok"], false);
     Ok(())
 }

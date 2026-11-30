@@ -191,7 +191,7 @@ The app and the MCP server, running on a real database, link SMBCraft to the emb
 
 - Workflow sources read the crafts' databases, read-only: overdue and draft invoices from BillCraft, low stock from StockCraft, open tasks from TaskCraft. So do the overdue, outstanding, top-client and low-stock metrics of Condition triggers. A craft without a database reads as empty.
 - Invoices live in BillCraft. `smb_add_invoice` and the invoice tools create, issue and mark paid through BillCraft's own service on `billcraft.db` (ids `INV-SMB-<date>-<code>`, the amount is the gross total with 20% VAT included); the summary, cockpit, insights, CSV export, assistant and workflows read BillCraft's invoices. These changes cannot be undone from SMBCraft. SMBCraft's own demo invoices stay out of sight while linked.
-- `smb_request_task` (all task templates use it) sends TaskCraft a `task.requested`.
+- Tasks live in TaskCraft. `smb_add_task`, `smb_request_task` (all task templates use it) and `smb_toggle_task` file and move issues through TaskCraft's own tracker on `taskcraft.db`: the first project (or a new `SMB` project), labelled `smbcraft` plus the SMBCraft project. The summary, cockpit, dashboard, list, export and assistant read TaskCraft's issues. These changes cannot be undone from SMBCraft. Onboarding and founding checklists still add SMBCraft's own tasks.
 - **Bill time** sends BillCraft one `timesheet.approved` per member rate; the entries are locked to `INV-TS-<client>-<yyyymmdd>`. It cannot be undone, the events are already sent.
 - Reminders for BillCraft invoices are kept by SMBCraft (BillCraft has no reminder count), so the payment-reminder workflow still gets firmer and rests an invoice for a week.
 
@@ -294,10 +294,10 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
-| `smb_list_tasks` | List all operational tasks in SMBCraft. | none | ceo, ops, stockroom, viewer |
-| `smb_request_task` (writes) | Ask for a task: sent to TaskCraft as task.requested when SMBCraft runs linked to the embedded crafts (the app, the MCP server on a database), otherwise added to SMBCraft's own tasks. Workflows use this. | `title` string, `description`? string, `project`? string, `priority`? string (low/medium/high), `due_date`? string, `assignee`? string | ceo, ops, stockroom |
-| `smb_add_task` (writes) | Add an operational task. | `title` string, `project`? string, `priority`? string (low/medium/high) | ceo, ops, stockroom |
-| `smb_toggle_task` (writes) | Toggle a task done/open state by id. | `id` string | ceo, ops, stockroom |
+| `smb_list_tasks` | List the tasks: TaskCraft's issues (canceled left out, key as id, project key as project) when SMBCraft runs linked to the embedded crafts, otherwise SMBCraft's own. | none | ceo, ops, stockroom, viewer |
+| `smb_request_task` (writes) | Ask for a task with details: filed in TaskCraft (first project, labels smbcraft and the project) when SMBCraft runs linked to the embedded crafts (the app, the MCP server on a database), otherwise added to SMBCraft's own tasks. Workflows use this. | `title` string, `description`? string, `project`? string, `priority`? string (low/medium/high), `due_date`? string, `assignee`? string | ceo, ops, stockroom |
+| `smb_add_task` (writes) | Add an operational task. Linked to the embedded crafts it becomes a TaskCraft issue in the first project (a project SMB is made when there is none). | `title` string, `project`? string, `priority`? string (low/medium/high) | ceo, ops, stockroom |
+| `smb_toggle_task` (writes) | Toggle a task done/open state by id. Linked to the embedded crafts this moves the TaskCraft issue (e.g. OPS-12) to done or back to todo; TaskCraft's blockers apply. | `id` string | ceo, ops, stockroom |
 | `smb_list_assets` | List all registered company assets in SMBCraft. | none | ceo, ops, stockroom, viewer |
 | `smb_add_asset` (writes) | Register a company asset or hardware item (value in cents). | `name` string, `category`? string, `serial`? string, `value_cents` integer | ceo, ops, stockroom |
 | `smb_list_products` | List all catalog products and stock levels in SMBCraft. | none | ceo, ops, stockroom, viewer |

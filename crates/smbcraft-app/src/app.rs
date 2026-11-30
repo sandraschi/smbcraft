@@ -542,8 +542,8 @@ impl SmbCraftApp {
                     ui.close();
                 }
                 if ui.button("Toggle First Open Task").clicked() {
-                    if let Some(t) = self.ctx.engine.ws.tasks.iter().find(|t| !t.done) {
-                        let id = t.id.clone();
+                    if let Some(t) = self.ctx.engine.tasks_view().into_iter().find(|t| !t.done) {
+                        let id = t.id;
                         let _ = self.ctx.run_cmd(Command::ToggleTask { id });
                     }
                     ui.close();

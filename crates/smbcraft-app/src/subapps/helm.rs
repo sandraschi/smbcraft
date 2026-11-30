@@ -434,7 +434,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
                     charts::ring(
                         ui,
                         &pal,
-                        insights::task_completion(&ctx.engine.ws),
+                        insights::task_completion(&ctx.engine.workspace_view()),
                         pal.accent,
                         120.0,
                         ctx.t("tasks done"),

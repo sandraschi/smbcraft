@@ -101,15 +101,13 @@ impl SmbEngine {
         .collect()
     }
 
-    /// The workspace with [`Self::invoices_view`] in place of SMBCraft's own
-    /// invoices: borrowed as is when unlinked.
+    /// The workspace with BillCraft's invoices and TaskCraft's tasks in
+    /// place of SMBCraft's own when linked: borrowed as is when unlinked.
     pub fn workspace_view(&self) -> Cow<'_, SmbWorkspace> {
         if self.links.is_none() {
             return Cow::Borrowed(&self.ws);
         }
-        let mut ws = self.ws.clone();
-        ws.invoices = self.invoices_view();
-        Cow::Owned(ws)
+        Cow::Owned(self.linked_workspace())
     }
 
     fn bill_view_of(&self, inv: &billcraft_core::Invoice) -> Value {

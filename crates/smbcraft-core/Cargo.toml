@@ -20,3 +20,5 @@ rusqlite.workspace = true
 # through BillCraft's own service on billcraft.db (checked out next to this repo).
 billcraft-core = { path = "../../../billcraft/crates/billcraft-core" }
 craft-biz = { path = "../../../craft-biz/crates/craft-biz" }
+# Linked to the embedded TaskCraft, tasks are TaskCraft issues (tracker store only).
+taskcraft-store = { path = "../../../taskcraft/crates/taskcraft-store" }

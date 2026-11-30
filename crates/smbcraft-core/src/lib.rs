@@ -15,6 +15,7 @@ pub mod founding;
 pub mod insights;
 pub mod model;
 pub mod shopbus;
+pub mod tasking;
 pub mod timesheet;
 pub mod tools;
 pub mod workflows;
@@ -559,7 +560,7 @@ impl SmbEngine {
             .filter(|c| c.status == ContractStatus::Active)
             .map(|c| c.value_cents)
             .sum();
-        let open_task_count = self.ws.tasks.iter().filter(|t| !t.done).count();
+        let open_task_count = self.tasks_view().iter().filter(|t| !t.done).count();
         let total_cash_cents: i64 = self.ws.accounts.iter().map(|a| a.balance_cents).sum();
         let total_asset_value_cents: i64 = self.ws.assets.iter().map(|a| a.value_cents).sum();
         let active_member_count = self.ws.members.iter().filter(|m| m.active).count();
@@ -604,7 +605,7 @@ impl SmbEngine {
                 ));
             }
         }
-        for t in &self.ws.tasks {
+        for t in &self.tasks_view() {
             if !t.done && t.priority == TaskPriority::High {
                 risks.push(format!("High-priority open task {}: {}", t.id, t.title));
             }
@@ -771,7 +772,7 @@ impl SmbEngine {
                 "invoices": if self.active_role.has(Permission::ViewInvoices) { self.invoices_view().len() } else { 0 },
                 "expenses": if self.active_role.has(Permission::ViewExpenses) { self.ws.expenses.len() } else { 0 },
                 "contracts": if self.active_role.has(Permission::ViewContracts) { self.ws.contracts.len() } else { 0 },
-                "tasks": if self.active_role.has(Permission::ViewTasks) { self.ws.tasks.len() } else { 0 },
+                "tasks": if self.active_role.has(Permission::ViewTasks) { self.tasks_view().len() } else { 0 },
             })),
             Command::Summary => Ok(json!(self.compute_summary())),
             Command::ListClients => Ok(json!({ "clients": self.ws.clients })),
@@ -1002,7 +1003,7 @@ impl SmbEngine {
                     Err(SmbError::NotFound(format!("contract:{id}")))
                 }
             }
-            Command::ListTasks => Ok(json!({ "tasks": self.ws.tasks })),
+            Command::ListTasks => Ok(json!({ "tasks": self.tasks_view() })),
             Command::AddTask {
                 id,
                 title,
@@ -1012,6 +1013,17 @@ impl SmbEngine {
                 let title = title.trim().to_string();
                 if title.is_empty() {
                     return Err(SmbError::Validation("Task title cannot be empty".into()));
+                }
+                // Linked: TaskCraft is the task system (not undoable here).
+                if let Some(res) = self.task_create(tasking::TaskRequest {
+                    title: title.clone(),
+                    description: None,
+                    project: project.clone(),
+                    priority,
+                    due_date: None,
+                    assignee: None,
+                }) {
+                    return res;
                 }
                 let tid = id.unwrap_or_else(|| {
                     format!("tsk_{}", &Uuid::new_v4().simple().to_string()[..8])
@@ -1029,6 +1041,10 @@ impl SmbEngine {
                 Ok(val)
             }
             Command::ToggleTask { id } => {
+                // Linked: TaskCraft is the task system (not undoable here).
+                if let Some(res) = self.task_toggle(&id) {
+                    return res;
+                }
                 if !self.ws.tasks.iter().any(|t| t.id == id) {
                     return Err(SmbError::NotFound(format!("task:{id}")));
                 }
@@ -1611,49 +1627,23 @@ impl SmbEngine {
                 if title.is_empty() {
                     return Err(SmbError::Validation("Task title cannot be empty".into()));
                 }
-                let Some(root) = self.links.as_ref().map(|l| l.bus_root.clone()) else {
-                    return self.execute(Command::AddTask {
-                        id: None,
-                        title,
-                        project,
-                        priority,
-                    });
-                };
-                if let Some(d) = due_date.as_deref().filter(|d| !d.trim().is_empty()) {
-                    if chrono::NaiveDate::parse_from_str(d.trim(), "%Y-%m-%d").is_err() {
-                        return Err(SmbError::Validation(format!(
-                            "Due date '{d}' is not YYYY-MM-DD"
-                        )));
-                    }
+                // Linked: filed straight in TaskCraft (not undoable here).
+                if let Some(res) = self.task_create(tasking::TaskRequest {
+                    title: title.clone(),
+                    description,
+                    project: project.clone(),
+                    priority,
+                    due_date,
+                    assignee,
+                }) {
+                    return res;
                 }
-                let mut payload = json!({
-                    "title": title,
-                    "priority": priority.unwrap_or_default(),
-                    "labels": ["smbcraft"],
-                });
-                let fields = [
-                    ("description", description),
-                    ("due_date", due_date),
-                    ("assignee", assignee),
-                ];
-                for (key, value) in fields {
-                    if let Some(v) = value
-                        .map(|v| v.trim().to_string())
-                        .filter(|v| !v.is_empty())
-                    {
-                        payload[key] = json!(v);
-                    }
-                }
-                if let Some(p) = project
-                    .map(|p| p.trim().to_string())
-                    .filter(|p| !p.is_empty())
-                {
-                    payload["labels"] = json!(["smbcraft", p]);
-                }
-                let ev = self.bus_send(&root, "taskcraft", "task.requested", payload)?;
-                Ok(
-                    json!({ "sent": ev.id, "target": "taskcraft", "kind": ev.kind, "payload": ev.payload }),
-                )
+                self.execute(Command::AddTask {
+                    id: None,
+                    title,
+                    project,
+                    priority,
+                })
             }
             Command::FleetStatus { db_dir } => {
                 let dir = db_dir.as_deref().map(Path::new);

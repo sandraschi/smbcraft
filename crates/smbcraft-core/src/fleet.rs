@@ -331,14 +331,23 @@ pub struct IssueRow {
 
 /// TaskCraft issues not done or canceled, by project and number.
 pub fn open_issues(db_dir: Option<&Path>) -> Option<Vec<IssueRow>> {
+    issues_where(db_dir, "i.status NOT IN ('done', 'canceled')")
+}
+
+/// TaskCraft issues that are not canceled, done ones included.
+pub fn live_issues(db_dir: Option<&Path>) -> Option<Vec<IssueRow>> {
+    issues_where(db_dir, "i.status <> 'canceled'")
+}
+
+fn issues_where(db_dir: Option<&Path>, filter: &str) -> Option<Vec<IssueRow>> {
     let conn = open_ro(&resolve_craft_db(db_dir, "taskcraft", "taskcraft.db"))?;
     let mut stmt = conn
-        .prepare(
+        .prepare(&format!(
             "SELECT p.key || '-' || i.number, i.title, p.key, p.name, i.status, i.priority,
                     COALESCE(i.due_date, '')
              FROM issues i JOIN projects p ON p.id = i.project_id
-             WHERE i.status NOT IN ('done', 'canceled') ORDER BY p.key, i.number",
-        )
+             WHERE {filter} ORDER BY p.key, i.number"
+        ))
         .ok()?;
     let rows = stmt
         .query_map([], |r| {
