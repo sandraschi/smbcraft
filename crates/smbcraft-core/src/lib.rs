@@ -15,6 +15,7 @@ pub mod founding;
 pub mod insights;
 pub mod model;
 pub mod shopbus;
+pub mod stocking;
 pub mod tasking;
 pub mod timesheet;
 pub mod tools;
@@ -581,7 +582,7 @@ impl SmbEngine {
             open_task_count,
             active_member_count,
             wiki_page_count: self.ws.wiki_pages.len(),
-            product_count: self.ws.products.len(),
+            product_count: self.products_view().len(),
         }
     }
 
@@ -610,7 +611,7 @@ impl SmbEngine {
                 risks.push(format!("High-priority open task {}: {}", t.id, t.title));
             }
         }
-        for p in &self.ws.products {
+        for p in &self.products_view() {
             if p.stock_qty <= 5 {
                 risks.push(format!(
                     "Low stock SKU {} ({}): {} left",
@@ -1368,7 +1369,7 @@ impl SmbEngine {
                 self.ws.wiki_pages.retain(|w| w.id != id);
                 Ok(json!({ "deleted": id }))
             }
-            Command::ListProducts => Ok(json!({ "products": self.ws.products })),
+            Command::ListProducts => Ok(json!({ "products": self.products_view() })),
             Command::AddProduct {
                 id,
                 sku,
@@ -1388,6 +1389,11 @@ impl SmbEngine {
                         "Product price and stock cannot be negative".into(),
                     ));
                 }
+                // Linked: StockCraft is the stock system (not undoable here).
+                if let Some(res) = self.stock_add_product(&sku, &name, unit_price_cents, stock_qty)
+                {
+                    return res;
+                }
                 let pid = id.unwrap_or_else(|| {
                     format!("prd_{}", &Uuid::new_v4().simple().to_string()[..8])
                 });
@@ -1404,6 +1410,9 @@ impl SmbEngine {
                 Ok(val)
             }
             Command::AdjustStock { id, delta_qty } => {
+                if let Some(res) = self.stock_adjust(&id, delta_qty) {
+                    return res;
+                }
                 if !self.ws.products.iter().any(|p| p.id == id) {
                     return Err(SmbError::NotFound(format!("product:{id}")));
                 }

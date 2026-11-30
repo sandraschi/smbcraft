@@ -1,6 +1,6 @@
 //! SMBCraft linked to the embedded crafts: reads come from BillCraft,
-//! StockCraft and TaskCraft, invoices and tasks are written through
-//! BillCraft's and TaskCraft's own stores, billed time goes out as bus
+//! StockCraft and TaskCraft, invoices, tasks and stock are written through
+//! BillCraft's, TaskCraft's and StockCraft's own stores, billed time goes out as bus
 //! events, and SMBCraft's own records stay untouched.
 
 use crate::model::TaskPriority;
@@ -493,5 +493,93 @@ fn taskcraft_without_projects_gets_one_for_smbcraft() -> Result<(), String> {
         },
     );
     assert_eq!(bad["ok"], false);
+    Ok(())
+}
+
+#[test]
+fn products_are_stockcraft_items_and_every_read_sees_them() -> Result<(), String> {
+    let mut l = linked()?;
+    let e = &mut l.engine;
+    let own = e.ws.products.clone();
+    let before = e.compute_summary().product_count;
+    let add = |e: &mut SmbEngine| {
+        dispatch(
+            e,
+            Command::AddProduct {
+                id: None,
+                sku: "TEE-01".into(),
+                name: "Tee".into(),
+                unit_price_cents: 900,
+                stock_qty: 10,
+            },
+        )
+    };
+    let r = add(e);
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["data"]["product"]["id"], "TEE-01");
+    assert_eq!(add(e)["ok"], false, "a SKU is added once");
+    let stock = |e: &mut SmbEngine| {
+        dispatch(e, Command::ListProducts)["data"]["products"]
+            .as_array()
+            .and_then(|a| a.iter().find(|p| p["sku"] == "TEE-01").cloned())
+            .and_then(|p| p["stock_qty"].as_i64())
+    };
+    let start = stock(e).ok_or("TEE-01 not listed")?;
+    let out = dispatch(
+        e,
+        Command::AdjustStock {
+            id: "TEE-01".into(),
+            delta_qty: -4,
+        },
+    );
+    assert_eq!(out["ok"], true, "{out}");
+    let after_out = stock(e).ok_or("TEE-01 gone")?;
+    assert!(after_out < start);
+    let short = dispatch(
+        e,
+        Command::AdjustStock {
+            id: "TEE-01".into(),
+            delta_qty: -(after_out + 1),
+        },
+    );
+    assert_eq!(short["ok"], false, "StockCraft refuses negative stock");
+    assert_eq!(stock(e), Some(after_out), "a refused issue moves nothing");
+    let back = dispatch(
+        e,
+        Command::AdjustStock {
+            id: "TEE-01".into(),
+            delta_qty: 2,
+        },
+    );
+    assert_eq!(
+        back["data"]["product"]["unit_price_cents"], 900,
+        "receipts keep the average cost"
+    );
+    assert!(stock(e).is_some_and(|q| q > after_out));
+    assert_eq!(e.ws.products, own, "nothing in SMBCraft's own products");
+
+    assert!(e.compute_summary().product_count > before);
+    assert!(e.compute_cockpit()["risks"].as_array().is_some_and(|r| r
+        .iter()
+        .any(|x| x.as_str().is_some_and(|x| x.contains("MUG-01")))));
+    let csv = dispatch(
+        e,
+        Command::ExportCsv {
+            entity: "products".into(),
+        },
+    );
+    assert!(csv["data"]["csv"]
+        .as_str()
+        .is_some_and(|c| c.contains("TEE-01")));
+    assert_eq!(
+        dispatch(
+            e,
+            Command::AdjustStock {
+                id: "NOPE".into(),
+                delta_qty: 1
+            }
+        )["ok"],
+        false
+    );
     Ok(())
 }

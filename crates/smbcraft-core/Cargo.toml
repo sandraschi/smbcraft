@@ -22,3 +22,5 @@ billcraft-core = { path = "../../../billcraft/crates/billcraft-core" }
 craft-biz = { path = "../../../craft-biz/crates/craft-biz" }
 # Linked to the embedded TaskCraft, tasks are TaskCraft issues (tracker store only).
 taskcraft-store = { path = "../../../taskcraft/crates/taskcraft-store" }
+# Linked to the embedded StockCraft, products are StockCraft items.
+stockcraft-core = { path = "../../../stockcraft/crates/stockcraft-core" }

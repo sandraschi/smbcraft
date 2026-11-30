@@ -178,8 +178,8 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 
 ### 16. FlowCraft (Approval-Gated Workflows)
 
-- **SMBCraft Pages:** `Automation & AI > FlowCraft` (`Workflows`, `Runs`, `Templates`)
-- **What it does:** Role-bound automations built over SMBCraft's MCP tools with manual, schedule, condition, and ShopCraft event triggers. Every write step requires explicit human approval (`FlowCraft > Runs`). Ships 9 ready-to-use templates (payment reminders, month-end close, weekly briefing, runway alarm, low-stock reorder, SOP-to-tasks, stand-up digest, contract renewals, onboarding).
+- **SMBCraft Pages:** `Automation & AI > FlowCraft` (`Workflows`, `Runs`, `Templates`, `Craft bus`)
+- **What it does:** Role-bound automations built over SMBCraft's MCP tools with manual, schedule, condition, and craft-bus event triggers (started by **Craft bus > Watch now** when BillCraft, StockCraft or TaskCraft applied an event, such as a paid ShopCraft order). Every write step requires explicit human approval (`FlowCraft > Runs`). Ships 9 ready-to-use templates (payment reminders, month-end close, weekly briefing, runway alarm, low-stock reorder, SOP-to-tasks, stand-up digest, contract renewals, onboarding).
 
 ![FlowCraft](screenshots/16_workflows.png)
 

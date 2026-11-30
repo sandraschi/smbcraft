@@ -316,6 +316,28 @@ pub fn stock_low(db_dir: Option<&Path>, at_most: i64) -> Option<Vec<StockRow>> {
     Some(rows.filter_map(Result::ok).collect())
 }
 
+/// Every StockCraft item, by SKU.
+pub fn stock_items(db_dir: Option<&Path>) -> Option<Vec<StockRow>> {
+    let conn = open_ro(&resolve_craft_db(db_dir, "stockcraft", "stockcraft.db"))?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT sku, name, qty_on_hand, min_stock, unit_cost_cents FROM items ORDER BY sku",
+        )
+        .ok()?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(StockRow {
+                sku: r.get(0)?,
+                name: r.get(1)?,
+                qty_on_hand: r.get(2)?,
+                min_stock: r.get(3)?,
+                unit_cost_cents: r.get(4)?,
+            })
+        })
+        .ok()?;
+    Some(rows.filter_map(Result::ok).collect())
+}
+
 /// One open TaskCraft issue, read-only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct IssueRow {

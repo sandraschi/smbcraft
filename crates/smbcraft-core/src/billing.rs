@@ -101,8 +101,9 @@ impl SmbEngine {
         .collect()
     }
 
-    /// The workspace with BillCraft's invoices and TaskCraft's tasks in
-    /// place of SMBCraft's own when linked: borrowed as is when unlinked.
+    /// The workspace with BillCraft's invoices, TaskCraft's tasks and
+    /// StockCraft's items in place of SMBCraft's own when linked: borrowed
+    /// as is when unlinked.
     pub fn workspace_view(&self) -> Cow<'_, SmbWorkspace> {
         if self.links.is_none() {
             return Cow::Borrowed(&self.ws);

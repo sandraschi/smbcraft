@@ -37,11 +37,11 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
 - **People & Knowledge**
   - **TeamCraft**: Full `teamcraft-app` (Time Clock, AZG section 26 timesheet, absence calendar, Leave Approval Kanban, balances, capacity, KV wage check, live leave/AZG badge) + SMBCraft RBAC Onboarding & Employee Card.
   - **HireCraft**: Full `hirecraft-app` (job requisitions, candidate pipeline, scorecards, offers, live open-reqs badge).
-  - **TimeCraft**: Contract time logging, week grid, budget meters, unbilled-to-draft invoice billing.
+  - **TimeCraft**: Contract time logging, week grid, budget meters, billing of unbilled time into BillCraft.
   - **WikiCraft**: Full `wikicraft-app` (seeded Company Handbook & SOPs, Markdown editor, FTS5 search, `[[wiki-links]]`, ADR Matrix, Wiki Graph, static site export).
   - **FormCraft**: Full `formcraft-app` (form designer, responses, NPS & sentiment analytics).
 - **Automation & AI**
-  - **FlowCraft**: Approval-gated workflows with 9 templates and ShopCraft bus integration.
+  - **FlowCraft**: Approval-gated workflows with 9 templates, plus the **Craft bus** page (waiting, applied and rejected events of BillCraft, StockCraft and TaskCraft).
   - **Assistant**: Local/cloud AI chat grounded in SMBCraft + live metrics from all online embedded craft DBs, plus in-app Help.
 
 ## Usage
@@ -73,7 +73,7 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
 **TimeCraft > Log time** records time per team member: a day (today by default, never in the future), a duration (`1:30`, `1.5`, `90m` or `2h`), and optionally a contract, a project and a note. Time on a contract belongs to that contract's client and is billable unless you untick it; internal time is not.
 
 - **Who sees what:** CEO, Operations and Stockroom log and delete time; Finance reads it and bills it. Hours are visible to every role with timesheet access; money (time valued at the member's hourly rate) only to roles that see the team or invoices.
-- **Billing:** **TimeCraft > Budgets & billing > Bill now** (or `smbcraft-mcp time bill --client cli_tuw`, or `smb_bill_time`) turns a client's billable, unbilled time up to a date into one Draft invoice at the members' rates. Those entries then point at the invoice and cannot be deleted.
+- **Billing:** **TimeCraft > Budgets & billing > Bill now** (or `smbcraft-mcp time bill --client cli_tuw`, or `smb_bill_time`) bills a client's billable, unbilled time up to a date at the members' rates. Linked to the embedded crafts (the app, the MCP server on a database) it sends BillCraft one `timesheet.approved` per rate and BillCraft drafts `INV-TS-<client>-<yyyymmdd>`; otherwise it makes one Draft invoice in SMBCraft. Those entries then point at the invoice and cannot be deleted.
 - **Contract budgets:** per contract, the value of the time logged against the contract value ("used %"), green below 80%, amber from 80%, red from 100%.
 - **Cost and profit:** each team member has a billing rate and a cost rate (**TeamCraft > Employee Card > Rates**, or `smb_set_member_rates`). Contract budgets then show, to roles that see the team, the cost of the time and the margin on it while a contract is active, and the profit (contract value minus cost) once it is completed. Without a cost rate the billing rate stands in and the line says it is an estimate.
 - **Workflows:** the `bill_unbilled_time` template (bookkeeper, every 30 days) drafts one invoice per client after approval; `contract_budget_watch` (task supervisor, weekly) creates a task for every contract at 80% or more. Query steps can load `unbilled_time` and `contract_budget`.
@@ -191,6 +191,7 @@ The app and the MCP server, running on a real database, link SMBCraft to the emb
 
 - Workflow sources read the crafts' databases, read-only: overdue and draft invoices from BillCraft, low stock from StockCraft, open tasks from TaskCraft. So do the overdue, outstanding, top-client and low-stock metrics of Condition triggers. A craft without a database reads as empty.
 - Invoices live in BillCraft. `smb_add_invoice` and the invoice tools create, issue and mark paid through BillCraft's own service on `billcraft.db` (ids `INV-SMB-<date>-<code>`, the amount is the gross total with 20% VAT included); the summary, cockpit, insights, CSV export, assistant and workflows read BillCraft's invoices. These changes cannot be undone from SMBCraft. SMBCraft's own demo invoices stay out of sight while linked.
+- Products and stock live in StockCraft. `smb_add_product` and `smb_adjust_stock` go through StockCraft's own store on `stockcraft.db`: the id is the SKU, a new product's price is its opening unit cost and its stock a goods receipt, added stock is received at the current average cost, and taking stock away books goods out and is refused below zero. Lists, the cockpit's low-stock risks, exports and the assistant show StockCraft's items with the moving-average unit cost as price. These changes cannot be undone from SMBCraft.
 - Tasks live in TaskCraft. `smb_add_task`, `smb_request_task` (all task templates use it) and `smb_toggle_task` file and move issues through TaskCraft's own tracker on `taskcraft.db`: the first project (or a new `SMB` project), labelled `smbcraft` plus the SMBCraft project. The summary, cockpit, dashboard, list, export and assistant read TaskCraft's issues. These changes cannot be undone from SMBCraft. Onboarding and founding checklists still add SMBCraft's own tasks.
 - **Bill time** sends BillCraft one `timesheet.approved` per member rate; the entries are locked to `INV-TS-<client>-<yyyymmdd>`. It cannot be undone, the events are already sent.
 - Reminders for BillCraft invoices are kept by SMBCraft (BillCraft has no reminder count), so the payment-reminder workflow still gets firmer and rests an invoice for a week.
@@ -224,7 +225,7 @@ Without links (headless demo, tests) SMBCraft uses its own records for all of th
 - Without `--db` the server opens the default database (`%LOCALAPPDATA%\smbcraft\smbcraft.db`), the same one the desktop app uses, and seeds the demo studio on first start.
 - `--role` (or the `SMBCRAFT_ROLE` environment variable) sets who the agent acts as: `ceo`, `finance`, `ops`, `stockroom` or `viewer`. Tools outside the role return `isError: true`. Give an agent the narrowest role that does the job.
 - Money is always integer euro cents: `150000` is EUR 1,500.00.
-- Ids come from the list tools (`cli_tuw`, `inv_2026_003`, ...).
+- Ids come from the list tools (`cli_tuw`, `inv_2026_003`, ...). Linked to the embedded crafts, invoices carry BillCraft ids (`INV-SMB-20261130-3DAF77`), tasks TaskCraft keys (`OPS-12`) and products their SKU (`TXT-THRW-03`); see [Linked to the embedded crafts](#linked-to-the-embedded-crafts).
 
 ### Calling a tool
 
@@ -300,9 +301,9 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_toggle_task` (writes) | Toggle a task done/open state by id. Linked to the embedded crafts this moves the TaskCraft issue (e.g. OPS-12) to done or back to todo; TaskCraft's blockers apply. | `id` string | ceo, ops, stockroom |
 | `smb_list_assets` | List all registered company assets in SMBCraft. | none | ceo, ops, stockroom, viewer |
 | `smb_add_asset` (writes) | Register a company asset or hardware item (value in cents). | `name` string, `category`? string, `serial`? string, `value_cents` integer | ceo, ops, stockroom |
-| `smb_list_products` | List all catalog products and stock levels in SMBCraft. | none | ceo, ops, stockroom, viewer |
-| `smb_add_product` (writes) | Add a product/SKU to the catalog. | `sku` string, `name` string, `unit_price_cents` integer, `stock_qty` integer | ceo, ops, stockroom |
-| `smb_adjust_stock` (writes) | Adjust a catalog product stock_qty by delta_qty. | `id` string, `delta_qty` integer | ceo, ops, stockroom |
+| `smb_list_products` | List catalog products and stock levels: StockCraft's items (SKU as id, price = moving-average unit cost) when SMBCraft runs linked to the embedded crafts, otherwise SMBCraft's own catalog. | none | ceo, ops, stockroom, viewer |
+| `smb_add_product` (writes) | Add a product/SKU to the catalog. Linked to the embedded crafts it becomes a StockCraft item; unit_price_cents is then its opening unit cost and stock_qty is booked as a goods receipt. | `sku` string, `name` string, `unit_price_cents` integer, `stock_qty` integer | ceo, ops, stockroom |
+| `smb_adjust_stock` (writes) | Adjust a product's stock by delta_qty. Linked to the embedded crafts (id = SKU) this books a StockCraft goods receipt at the current average cost or goods out, and refuses to go below zero; SMBCraft alone clamps at zero. | `id` string, `delta_qty` integer | ceo, ops, stockroom |
 
 ### Team & knowledge
 
@@ -363,7 +364,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 
 ## Tips
 
-- All changes (new clients, invoices, expenses, contracts, tasks) persist automatically to SQLite.
+- All changes (new clients, invoices, expenses, contracts, tasks) persist automatically to SQLite. Linked to the embedded crafts, invoices, tasks and stock are written to BillCraft's, TaskCraft's and StockCraft's own databases; undo does not reach those.
 - Use `File -> Reset Demo Seed` if you want to restore the sample Vienna studio dataset.
 - Connect AI agents via `smbcraft-mcp mcp` to draft invoices, log expenses, or query cashflow over MCP.
 
