@@ -16,3 +16,7 @@ thiserror.workspace = true
 uuid.workspace = true
 chrono.workspace = true
 rusqlite.workspace = true
+# Linked to the embedded BillCraft, invoices are created, issued and paid
+# through BillCraft's own service on billcraft.db (checked out next to this repo).
+billcraft-core = { path = "../../../billcraft/crates/billcraft-core" }
+craft-biz = { path = "../../../craft-biz/crates/craft-biz" }

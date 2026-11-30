@@ -299,3 +299,86 @@ fn unlinked_engines_keep_using_their_own_records() -> Result<(), String> {
         .is_none());
     Ok(())
 }
+
+#[test]
+fn invoices_go_through_billcraft_and_every_read_sees_them() -> Result<(), String> {
+    let mut l = linked()?;
+    let bus = l.dir.join("bus");
+    let e = &mut l.engine;
+    let own = e.ws.invoices.clone();
+    let r = dispatch(
+        e,
+        Command::AddInvoice {
+            id: None,
+            client_id: "cli_tuw".into(),
+            title: "Robotics workshop".into(),
+            amount_cents: 150_000,
+            due_date: Some("2026-12-31".into()),
+        },
+    );
+    assert_eq!(r["ok"], true, "{r}");
+    let inv = &r["data"]["invoice"];
+    let id = inv["id"].as_str().unwrap_or_default().to_string();
+    assert!(id.starts_with("INV-SMB-20261201-"), "{id}");
+    assert_eq!(
+        (
+            inv["amount_cents"].as_i64(),
+            inv["net_cents"].as_i64(),
+            inv["status"].as_str()
+        ),
+        (Some(150_000), Some(125_000), Some("Draft"))
+    );
+    assert_eq!(inv["client_name"], "TU Wien Robotics Lab");
+    assert_eq!(e.ws.invoices, own, "nothing in SMBCraft's own invoices");
+
+    let listed = dispatch(e, Command::ListInvoices);
+    assert!(listed["data"]["invoices"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|i| i["id"] == id.as_str())));
+    let sent = dispatch(e, Command::SendInvoice { id: id.clone() });
+    assert_eq!(sent["data"]["invoice"]["status"], "Sent", "{sent}");
+    let paid = dispatch(e, Command::MarkInvoicePaid { id: id.clone() });
+    assert_eq!(paid["data"]["invoice"]["status"], "Paid", "{paid}");
+    // BillCraft's own notices went out on the bus.
+    let notices: Vec<String> = pending(&bus, "gaincraft")
+        .map_err(|err| err.to_string())?
+        .into_iter()
+        .map(|ev| ev.kind)
+        .collect();
+    assert_eq!(notices, vec!["invoice.issued", "invoice.paid"]);
+
+    let s = e.compute_summary();
+    assert_eq!(s.paid_revenue_cents, 150_000);
+    assert_eq!(s.outstanding_cents, 50_000 + 1_200 + 1_200);
+    assert_eq!(s.invoice_count, 4);
+    let csv = dispatch(
+        e,
+        Command::ExportCsv {
+            entity: "invoices".into(),
+        },
+    );
+    assert!(csv["data"]["csv"].as_str().is_some_and(|c| c.contains(&id)));
+    assert!(crate::assistant::context(e).contains(&id));
+
+    assert_eq!(
+        dispatch(
+            e,
+            Command::MarkInvoicePaid {
+                id: "INV-NONE".into()
+            }
+        )["ok"],
+        false
+    );
+    let unknown = dispatch(
+        e,
+        Command::AddInvoice {
+            id: None,
+            client_id: "cli_nobody".into(),
+            title: "x".into(),
+            amount_cents: 100,
+            due_date: None,
+        },
+    );
+    assert_eq!(unknown["ok"], false);
+    Ok(())
+}

@@ -4864,7 +4864,9 @@ dependencies = [
 name = "smbcraft-core"
 version = "0.1.0"
 dependencies = [
+ "billcraft-core",
  "chrono",
+ "craft-biz",
  "rusqlite",
  "serde",
  "serde_json",

@@ -190,6 +190,7 @@ ShopCraft, BillCraft, StockCraft and TaskCraft talk over the craft-biz file bus 
 The app and the MCP server, running on a real database, link SMBCraft to the embedded crafts next to it (or each craft's own folder when SMBCraft uses `%LOCALAPPDATA%\smbcraft`). Then:
 
 - Workflow sources read the crafts' databases, read-only: overdue and draft invoices from BillCraft, low stock from StockCraft, open tasks from TaskCraft. So do the overdue, outstanding, top-client and low-stock metrics of Condition triggers. A craft without a database reads as empty.
+- Invoices live in BillCraft. `smb_add_invoice` and the invoice tools create, issue and mark paid through BillCraft's own service on `billcraft.db` (ids `INV-SMB-<date>-<code>`, the amount is the gross total with 20% VAT included); the summary, cockpit, insights, CSV export, assistant and workflows read BillCraft's invoices. These changes cannot be undone from SMBCraft. SMBCraft's own demo invoices stay out of sight while linked.
 - `smb_request_task` (all task templates use it) sends TaskCraft a `task.requested`.
 - **Bill time** sends BillCraft one `timesheet.approved` per member rate; the entries are locked to `INV-TS-<client>-<yyyymmdd>`. It cannot be undone, the events are already sent.
 - Reminders for BillCraft invoices are kept by SMBCraft (BillCraft has no reminder count), so the payment-reminder workflow still gets firmer and rests an invoice for a week.
@@ -270,10 +271,10 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_list_clients` | List all clients in SMBCraft. | none | ceo, finance, ops |
 | `smb_add_client` (writes) | Add a client to SMBCraft. | `name` string, `company`? string, `email`? string, `notes`? string | ceo, ops |
 | `smb_delete_client` (writes) | Delete an unreferenced client by id (fails while invoices or contracts point at it). | `id` string | ceo, ops |
-| `smb_list_invoices` | List all invoices in SMBCraft. | none | ceo, finance |
-| `smb_add_invoice` (writes) | Create a Draft invoice linked to a client_id (amount in cents). | `client_id` string, `title` string, `amount_cents` integer, `due_date`? string | ceo, finance |
-| `smb_send_invoice` (writes) | Transition a Draft invoice to Sent. | `id` string | ceo, finance |
-| `smb_mark_invoice_paid` (writes) | Mark an invoice as Paid by id. | `id` string | ceo, finance |
+| `smb_list_invoices` | List the invoices: BillCraft's when SMBCraft runs linked to the embedded crafts (amount = gross, issued and overdue shown as Sent, canceled left out), otherwise SMBCraft's own. | none | ceo, finance |
+| `smb_add_invoice` (writes) | Create a Draft invoice for a client_id. Linked to the embedded crafts it is created in BillCraft (id INV-SMB-<date>-<code>, one line, amount_cents is the gross total with 20% VAT included); otherwise in SMBCraft. | `client_id` string, `title` string, `amount_cents` integer, `due_date`? string | ceo, finance |
+| `smb_send_invoice` (writes) | Send a Draft invoice. Linked to the embedded crafts this issues it in BillCraft (retention date stamped, GainCraft notified). | `id` string | ceo, finance |
+| `smb_mark_invoice_paid` (writes) | Mark an invoice as Paid by id. Linked to the embedded crafts this marks the BillCraft invoice paid (issuing a draft first) and notifies GainCraft. | `id` string | ceo, finance |
 | `smb_record_reminder` (writes) | Record a payment reminder for a Sent invoice (or an issued or overdue BillCraft invoice when linked): raises its reminder level and dates it today. | `id` string | ceo, finance |
 | `smb_list_contracts` | List all contracts in SMBCraft. | none | ceo, finance, ops |
 | `smb_add_contract` (writes) | Create an active contract linked to a client_id (value in cents). | `client_id` string, `title` string, `value_cents` integer | ceo, ops |

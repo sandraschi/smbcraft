@@ -239,7 +239,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
         }
     }
     let s = ctx.summary.clone();
-    let flow = insights::monthly_flow(&ctx.engine.ws, 6, today(), ctx.locale);
+    let flow = insights::monthly_flow(&ctx.engine.workspace_view(), 6, today(), ctx.locale);
     let paid = to_f(&flow.paid);
     let due = to_f(&flow.due);
     let exp = to_f(&flow.expenses);
@@ -417,7 +417,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
         ui,
         |ui| {
             widgets::panel(ui, &pal, ctx.t("Receivables aging"), None, |ui| {
-                let b = insights::receivables_aging(&ctx.engine.ws, today());
+                let b = insights::receivables_aging(&ctx.engine.workspace_view(), today());
                 let colors = [pal.good, pal.warn, pal.series(5), pal.bad];
                 let items: Vec<_> = insights::AGING_LABELS
                     .iter()

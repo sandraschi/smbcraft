@@ -16,7 +16,8 @@ pub const MAX_ROWS: usize = 40;
 /// Build the context block for the active role.
 pub fn context(engine: &SmbEngine) -> String {
     let role = engine.role();
-    let ws = &engine.ws;
+    let view = engine.workspace_view();
+    let ws: &crate::model::SmbWorkspace = &view;
     let cur = ws.currency;
     let mut out = String::new();
     let _ = writeln!(

@@ -7,6 +7,7 @@
 
 pub mod assistant;
 pub mod auth;
+pub mod billing;
 pub mod db;
 pub mod error;
 pub mod fleet;
@@ -532,16 +533,13 @@ impl SmbEngine {
     }
 
     pub fn compute_summary(&self) -> LedgerSummary {
-        let paid_revenue_cents: i64 = self
-            .ws
-            .invoices
+        let invoices = self.invoices_view();
+        let paid_revenue_cents: i64 = invoices
             .iter()
             .filter(|i| i.status == InvoiceStatus::Paid)
             .map(|i| i.amount_cents)
             .sum();
-        let outstanding_cents: i64 = self
-            .ws
-            .invoices
+        let outstanding_cents: i64 = invoices
             .iter()
             .filter(|i| i.status != InvoiceStatus::Paid)
             .map(|i| i.amount_cents)
@@ -576,7 +574,7 @@ impl SmbEngine {
             total_cash_cents,
             total_asset_value_cents,
             client_count: self.ws.clients.len(),
-            invoice_count: self.ws.invoices.len(),
+            invoice_count: invoices.len(),
             expense_count: self.ws.expenses.len(),
             contract_count: self.ws.contracts.len(),
             open_task_count,
@@ -596,7 +594,7 @@ impl SmbEngine {
         };
 
         let mut risks: Vec<String> = Vec::new();
-        for inv in &self.ws.invoices {
+        for inv in &self.invoices_view() {
             if inv.status != InvoiceStatus::Paid {
                 risks.push(format!(
                     "Unpaid invoice {} ({}): {}",
@@ -770,7 +768,7 @@ impl SmbEngine {
                 "role": self.active_role.label(),
                 "title": self.ws.title,
                 "clients": if self.active_role.has(Permission::ViewClients) { self.ws.clients.len() } else { 0 },
-                "invoices": if self.active_role.has(Permission::ViewInvoices) { self.ws.invoices.len() } else { 0 },
+                "invoices": if self.active_role.has(Permission::ViewInvoices) { self.invoices_view().len() } else { 0 },
                 "expenses": if self.active_role.has(Permission::ViewExpenses) { self.ws.expenses.len() } else { 0 },
                 "contracts": if self.active_role.has(Permission::ViewContracts) { self.ws.contracts.len() } else { 0 },
                 "tasks": if self.active_role.has(Permission::ViewTasks) { self.ws.tasks.len() } else { 0 },
@@ -810,7 +808,7 @@ impl SmbEngine {
                 if !self.ws.clients.iter().any(|c| c.id == id) {
                     return Err(SmbError::NotFound(format!("client:{id}")));
                 }
-                if self.ws.invoices.iter().any(|i| i.client_id == id)
+                if self.invoices_view().iter().any(|i| i.client_id == id)
                     || self.ws.contracts.iter().any(|c| c.client_id == id)
                 {
                     return Err(SmbError::Validation(format!(
@@ -821,7 +819,7 @@ impl SmbEngine {
                 self.ws.clients.retain(|c| c.id != id);
                 Ok(json!({ "deleted": id }))
             }
-            Command::ListInvoices => Ok(json!({ "invoices": self.ws.invoices })),
+            Command::ListInvoices => Ok(json!({ "invoices": self.invoices_view() })),
             Command::AddInvoice {
                 id,
                 client_id,
@@ -840,6 +838,16 @@ impl SmbEngine {
                 }
                 if !self.ws.clients.iter().any(|c| c.id == client_id) {
                     return Err(SmbError::NotFound(format!("client:{client_id}")));
+                }
+                // Linked: BillCraft is the invoice system (not undoable here).
+                if let Some(res) = self.bill_add_invoice(
+                    id.clone(),
+                    &client_id,
+                    &title,
+                    amount_cents,
+                    due_date.clone(),
+                ) {
+                    return res;
                 }
                 let iid = id.unwrap_or_else(|| {
                     format!("inv_{}", &Uuid::new_v4().simple().to_string()[..8])
@@ -861,6 +869,9 @@ impl SmbEngine {
                 Ok(val)
             }
             Command::SendInvoice { id } => {
+                if let Some(res) = self.bill_transition(&id, false) {
+                    return res;
+                }
                 if !self.ws.invoices.iter().any(|i| i.id == id) {
                     return Err(SmbError::NotFound(format!("invoice:{id}")));
                 }
@@ -875,6 +886,9 @@ impl SmbEngine {
                 }
             }
             Command::MarkInvoicePaid { id } => {
+                if let Some(res) = self.bill_transition(&id, true) {
+                    return res;
+                }
                 if !self.ws.invoices.iter().any(|i| i.id == id) {
                     return Err(SmbError::NotFound(format!("invoice:{id}")));
                 }
@@ -1389,7 +1403,7 @@ impl SmbEngine {
             Command::Insights { months } => {
                 let s = self.compute_summary();
                 Ok(insights::insights_json(
-                    &self.ws,
+                    &self.workspace_view(),
                     months.unwrap_or(6) as usize,
                     Local::now().date_naive(),
                     s.total_cash_cents,
@@ -1498,7 +1512,7 @@ impl SmbEngine {
                 }))
             }
             Command::ExportCsv { entity } => {
-                let csv = export_csv(&self.ws, &entity)?;
+                let csv = export_csv(&self.workspace_view(), &entity)?;
                 Ok(json!({ "entity": entity, "csv": csv }))
             }
             Command::RecordReminder { id } => {
@@ -1506,7 +1520,6 @@ impl SmbEngine {
                 let linked_invoice = self
                     .links
                     .as_ref()
-                    .filter(|_| !self.ws.invoices.iter().any(|i| i.id == id))
                     .map(|l| fleet::bill_invoice(l.db_dir.as_deref(), &id));
                 if let Some(found) = linked_invoice {
                     let inv = found.ok_or_else(|| SmbError::NotFound(format!("invoice:{id}")))?;
