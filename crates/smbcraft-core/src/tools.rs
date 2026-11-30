@@ -84,7 +84,7 @@ impl Group {
             Group::People => "Team & knowledge",
             Group::Data => "Search & export",
             Group::Workflows => "Workflows",
-            Group::Shop => "ShopCraft link",
+            Group::Shop => "Craft bus",
             Group::Time => "Timesheets",
         }
     }
@@ -182,7 +182,7 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "smb_add_invoice", group: Group::Sales, description: "Create a Draft invoice linked to a client_id (amount in cents).", args: &[arg("client_id", Str, true, "Client id from smb_list_clients."), arg("title", Str, true, "Invoice title."), arg("amount_cents", Int, true, "Amount in euro cents (150000 = EUR 1500.00)."), arg("due_date", Str, false, "Due date as YYYY-MM-DD (default 30 days from today).")], permission: Some(P::EditInvoices), extra: None, writes: true, example: r#"{"client_id": "cli_tuw", "title": "Sprint 2", "amount_cents": 150000, "due_date": "2026-12-31"}"# },
     Tool { name: "smb_send_invoice", group: Group::Sales, description: "Transition a Draft invoice to Sent.", args: &[ID], permission: Some(P::EditInvoices), extra: None, writes: true, example: r#"{"id": "inv_2026_003"}"# },
     Tool { name: "smb_mark_invoice_paid", group: Group::Sales, description: "Mark an invoice as Paid by id.", args: &[ID], permission: Some(P::EditInvoices), extra: None, writes: true, example: r#"{"id": "inv_2026_002"}"# },
-    Tool { name: "smb_record_reminder", group: Group::Sales, description: "Record a payment reminder for a Sent invoice: raises its reminder level and dates it today.", args: &[ID], permission: Some(P::EditInvoices), extra: None, writes: true, example: r#"{"id": "inv_2026_002"}"# },
+    Tool { name: "smb_record_reminder", group: Group::Sales, description: "Record a payment reminder for a Sent invoice (or an issued or overdue BillCraft invoice when linked): raises its reminder level and dates it today.", args: &[ID], permission: Some(P::EditInvoices), extra: None, writes: true, example: r#"{"id": "inv_2026_002"}"# },
     Tool { name: "smb_list_contracts", group: Group::Sales, description: "List all contracts in SMBCraft.", args: &[], permission: Some(P::ViewContracts), extra: None, writes: false, example: "{}" },
     Tool { name: "smb_add_contract", group: Group::Sales, description: "Create an active contract linked to a client_id (value in cents).", args: &[arg("client_id", Str, true, "Client id from smb_list_clients."), arg("title", Str, true, "Contract title."), arg("value_cents", Int, true, "Contract value in euro cents.")], permission: Some(P::EditContracts), extra: None, writes: true, example: r#"{"client_id": "cli_storytold", "title": "Support retainer 2027", "value_cents": 600000}"# },
     Tool { name: "smb_complete_contract", group: Group::Sales, description: "Mark an Active contract as Completed.", args: &[ID], permission: Some(P::EditContracts), extra: None, writes: true, example: r#"{"id": "ctr_002"}"# },
@@ -194,6 +194,7 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "smb_add_account", group: Group::Money, description: "Add a bank or cash account (balance in cents).", args: &[arg("name", Str, true, "Account name."), arg("institution", Str, false, "Bank or institution."), arg("balance_cents", Int, true, "Opening balance in euro cents.")], permission: Some(P::EditAccounts), extra: None, writes: true, example: r#"{"name": "Reserve", "institution": "Erste Bank", "balance_cents": 500000}"# },
     // Tasks, assets & catalog
     Tool { name: "smb_list_tasks", group: Group::Operations, description: "List all operational tasks in SMBCraft.", args: &[], permission: Some(P::ViewTasks), extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_request_task", group: Group::Operations, description: "Ask for a task: sent to TaskCraft as task.requested when SMBCraft runs linked to the embedded crafts (the app, the MCP server on a database), otherwise added to SMBCraft's own tasks. Workflows use this.", args: &[arg("title", Str, true, "What needs doing."), arg("description", Str, false, "Details for whoever picks it up."), arg("project", Str, false, "Project or area (a label in TaskCraft)."), Arg { name: "priority", kind: Str, required: false, help: "low, medium or high (default medium).", choices: &["low", "medium", "high"], range: None }, arg("due_date", Str, false, "Due date as YYYY-MM-DD."), arg("assignee", Str, false, "TaskCraft person handle.")], permission: Some(P::EditTasks), extra: None, writes: true, example: r#"{"title": "Reorder MUG-01", "project": "Stock", "priority": "high", "due_date": "2026-12-04"}"# },
     Tool { name: "smb_add_task", group: Group::Operations, description: "Add an operational task.", args: &[arg("title", Str, true, "What needs doing."), arg("project", Str, false, "Project or area (default General)."), Arg { name: "priority", kind: Str, required: false, help: "low, medium or high (default medium).", choices: &["low", "medium", "high"], range: None }], permission: Some(P::EditTasks), extra: None, writes: true, example: r#"{"title": "Renew domain", "project": "IT", "priority": "high"}"# },
     Tool { name: "smb_toggle_task", group: Group::Operations, description: "Toggle a task done/open state by id.", args: &[ID], permission: Some(P::EditTasks), extra: None, writes: true, example: r#"{"id": "tsk_001"}"# },
     Tool { name: "smb_list_assets", group: Group::Operations, description: "List all registered company assets in SMBCraft.", args: &[], permission: Some(P::ViewAssets), extra: None, writes: false, example: "{}" },
@@ -212,7 +213,7 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "smb_list_time", group: Group::Time, description: "Time entries, newest first, with hours and (for roles that see team or invoices) their value at the member's rate.", args: &[arg("member_id", Str, false, "Only this member."), arg("from", Str, false, "From YYYY-MM-DD."), arg("to", Str, false, "To YYYY-MM-DD."), arg("unbilled_only", Bool, false, "Only billable time not yet invoiced.")], permission: Some(P::ViewTime), extra: None, writes: false, example: r#"{"member_id": "mem_sandra"}"# },
     Tool { name: "smb_delete_time_entry", group: Group::Time, description: "Delete a time entry that is not billed yet.", args: &[ID], permission: Some(P::EditTime), extra: None, writes: true, example: r#"{"id": "tim_003"}"# },
     Tool { name: "smb_time_summary", group: Group::Time, description: "Hours per member (billable share), time value against contract value per contract (used %), and unbilled time per client.", args: &[arg("from", Str, false, "Member hours from YYYY-MM-DD."), arg("to", Str, false, "Member hours to YYYY-MM-DD.")], permission: Some(P::ViewTime), extra: Some("money figures only for roles that see the team or invoices"), writes: false, example: "{}" },
-    Tool { name: "smb_bill_time", group: Group::Time, description: "Turn a client's unbilled billable time (up to a date) into one Draft invoice at the members' rates; the entries are then locked to that invoice.", args: &[arg("client_id", Str, true, "Client id."), arg("until", Str, false, "Include time up to YYYY-MM-DD (default today).")], permission: Some(P::EditInvoices), extra: Some("and timesheet access"), writes: true, example: r#"{"client_id": "cli_storytold"}"# },
+    Tool { name: "smb_bill_time", group: Group::Time, description: "Bill a client's unbilled billable time (up to a date) at the members' rates. Linked to the embedded crafts, it sends BillCraft one timesheet.approved per rate and BillCraft drafts INV-TS-<client>-<date>; otherwise it makes one Draft invoice in SMBCraft. Either way the entries are then locked to that invoice.", args: &[arg("client_id", Str, true, "Client id."), arg("until", Str, false, "Include time up to YYYY-MM-DD (default today).")], permission: Some(P::EditInvoices), extra: Some("and timesheet access"), writes: true, example: r#"{"client_id": "cli_storytold"}"# },
     // Workflows
     Tool { name: "smb_list_workflows", group: Group::Workflows, description: "List workflows with their trigger, run-as role, whether the caller may run them, whether they are due, and the last run.", args: &[], permission: Some(P::ViewWorkflows), extra: None, writes: false, example: "{}" },
     Tool { name: "smb_get_workflow", group: Group::Workflows, description: "Get one workflow with its steps in JSON and in words.", args: &[ID], permission: Some(P::ViewWorkflows), extra: None, writes: false, example: r#"{"id": "wf_reminders"}"# },
@@ -229,8 +230,8 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "smb_run_due_workflows", group: Group::Workflows, description: "Start every enabled workflow whose schedule or condition is due.", args: &[], permission: Some(P::EditWorkflows), extra: Some("runs only workflows the caller's role covers; the rest are listed as skipped"), writes: true, example: "{}" },
     Tool { name: "smb_workflow_event", group: Group::Workflows, description: "Start the workflows that listen for an event, as another craft (e.g. ShopCraft) would send it.", args: &[arg("event", Str, true, "Event kind, e.g. order.paid."), arg("payload", Object, false, "Event data, readable in steps as {{event.<field>}}.")], permission: Some(P::EditWorkflows), extra: Some("starts only workflows the caller's role covers"), writes: true, example: r#"{"event": "order.paid", "payload": {"order": "demo"}}"# },
     // ShopCraft link
-    Tool { name: "smb_shop_inbox", group: Group::Shop, description: "ShopCraft events waiting on the craft-biz bus (billcraft and stockcraft inboxes) and the recent import history.", args: &[arg("root", Str, false, "Bus folder (default CRAFT_BIZ_BUS, else %LOCALAPPDATA%\\craft-biz\\bus).")], permission: None, extra: None, writes: false, example: "{}" },
-    Tool { name: "smb_import_shop_events", group: Group::Shop, description: "Import waiting ShopCraft events: paid orders into one paid sales invoice per shop and day, wholesale invoices as Sent invoices, sold stock by SKU, refunds as tasks. Unhandled events are rejected with a reason. Applied events start workflows listening for their kind (and stock.low).", args: &[arg("root", Str, false, "Bus folder (default as smb_shop_inbox)."), arg("dry_run", Bool, false, "Report what would happen and move nothing (default false).")], permission: None, extra: Some("imports billcraft events only with invoice editing and stockcraft events only with catalog editing; the rest stay waiting"), writes: true, example: r#"{"dry_run": true}"# },
+    Tool { name: "smb_bus_status", group: Group::Shop, description: "Craft-biz bus of the embedded crafts (BillCraft, StockCraft, TaskCraft): events waiting, applied and rejected per craft, the reasons of recent rejections, and SMBCraft's history of watched and sent events. The crafts drain their own inboxes: BillCraft books ShopCraft orders, StockCraft moves stock for shop sales.", args: &[arg("root", Str, false, "Bus folder (default CRAFT_BIZ_BUS, else %LOCALAPPDATA%\\craft-biz\\bus).")], permission: None, extra: Some("rejection details only for crafts the role may view"), writes: false, example: "{}" },
+    Tool { name: "smb_bus_watch", group: Group::Shop, description: "Record what the embedded crafts applied or rejected on the bus since the last watch and start the workflows listening for the applied kinds (order.paid, channel.sale_committed, ...). Events older than a day are recorded without starting workflows. Inboxes are never touched.", args: &[arg("root", Str, false, "Bus folder (default as smb_bus_status)."), arg("dry_run", Bool, false, "Report what would be recorded and start nothing (default false).")], permission: None, extra: Some("watches billcraft with invoice viewing, stockcraft with catalog viewing and taskcraft with task viewing"), writes: true, example: r#"{"dry_run": true}"# },
     // Search & export
     Tool { name: "smb_search", group: Group::Data, description: "Search across clients, invoices, expenses, contracts, and tasks.", args: &[arg("query", Str, true, "Text to look for (case-insensitive).")], permission: None, extra: None, writes: false, example: r#"{"query": "wien"}"# },
     Tool { name: "smb_fleet_search", group: Group::Data, description: "Search across embedded omnibus craft SQLite databases (WikiCraft, GainCraft, BillCraft, SpendCraft, TaskCraft, DeskCraft, StockCraft, HireCraft).", args: &[arg("query", Str, true, "Text to search for (min 2 chars, case-insensitive)."), Arg { name: "limit", kind: Int, required: false, help: "Maximum hits to return (default 20).", choices: &[], range: Some((1, 100)) }, arg("db_dir", Str, false, "Optional folder holding sibling craft *.db files.")], permission: None, extra: None, writes: false, example: r#"{"query": "demo"}"# },
@@ -285,6 +286,14 @@ pub fn command_for(name: &str, args: &Value) -> Result<Command, String> {
             title: s(args, "title"),
             value_cents: int(args, "value_cents"),
             renewal_date: None,
+        },
+        "smb_request_task" => Command::RequestTask {
+            title: s(args, "title"),
+            description: opt(args, "description"),
+            project: opt(args, "project"),
+            priority: args["priority"].as_str().map(TaskPriority::from_str_lossy),
+            due_date: opt(args, "due_date"),
+            assignee: opt(args, "assignee"),
         },
         "smb_add_task" => Command::AddTask {
             id: None,
@@ -431,10 +440,10 @@ pub fn command_for(name: &str, args: &Value) -> Result<Command, String> {
             client_id: s(args, "client_id"),
             until: opt(args, "until"),
         },
-        "smb_shop_inbox" => Command::ShopInboxStatus {
+        "smb_bus_status" => Command::BusStatus {
             root: opt(args, "root"),
         },
-        "smb_import_shop_events" => Command::ImportShopEvents {
+        "smb_bus_watch" => Command::WatchBus {
             root: opt(args, "root"),
             dry_run: args["dry_run"].as_bool().unwrap_or(false),
         },

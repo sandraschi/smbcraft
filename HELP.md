@@ -63,7 +63,7 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
   - `.\start.ps1 -Cli add-expense --vendor "Conrad" --category Hardware --amount-cents 4900`
   - `.\start.ps1 -Cli add-task --title "File VAT" --priority high` / `toggle-task tsk_001`
   - `.\start.ps1 -Cli save-snapshot --note "Monthly close"`
-- **MCP Stdio Server (66 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
+- **MCP Stdio Server (67 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
 - **Shortcuts**: `Ctrl + K` Command Palette, `F1` Help, `Ctrl + Mouse Wheel` zoom.
 
 ## Timesheets
@@ -167,34 +167,38 @@ A workflow file is the JSON shown under **Show JSON** in the editor, for example
 }
 ```
 
-## ShopCraft link
+## ShopCraft link and the craft bus
 
-ShopCraft writes events to the craft-biz file bus (`CRAFT_BIZ_BUS`, else `%LOCALAPPDATA%\craft-biz\bus`). SMBCraft bundles BillCraft and StockCraft, so it reads the `billcraft` and `stockcraft` inboxes; it leaves `buchcraft` (the ledger craft) alone because ShopCraft sends it copies of the same orders. Nothing runs in the background: import with **FlowCraft > Shop inbox > Import now**, `smbcraft-mcp shop import`, or `smb_import_shop_events`. **Preview** (`--dry-run`) shows what would happen and moves nothing.
+ShopCraft, BillCraft, StockCraft and TaskCraft talk over the craft-biz file bus (`CRAFT_BIZ_BUS`, else `%LOCALAPPDATA%\craft-biz\bus`). Every craft drains its **own** inbox; SMBCraft never takes events out of theirs. Open the craft and drain its inbox (BillCraft: Drain inbox, StockCraft: Drain bus inbox, TaskCraft: Drain Cross-App Inbox) to apply what is waiting.
 
-| Event | Inbox | What SMBCraft does |
+| Event | Inbox | What the craft does |
 |---|---|---|
-| `order.paid`, `ticket.issued`, `amazon.invoice_requested` | billcraft | Adds the amount to one paid invoice per shop and day (`inv_shop_<shop>_<yyyymmdd>`, client "Shop sales"). |
-| `b2b.invoice_due` | billcraft | Its own Sent invoice for the wholesale account (client `cli_b2b_<account>`), due in 30 days. |
-| `ticket.refunded` | billcraft | A high-priority task to book the refund (the event carries no amount). |
-| `channel.sale_committed` | stockcraft | Stock goes down by SKU. SKUs not in the catalog are named; an event with no known SKU is rejected. |
-| `rental.booked`, `ticket.checked_in`, `sub.mandate_created`, `b2b.order_submitted`, `channel.stock_reserved` | either | Acknowledged, no change. |
-| anything else | either | Rejected, with the reason written into the event under `failed/` where ShopCraft can see it. |
+| `order.paid`, `ticket.issued`, `amazon.invoice_requested` | billcraft | One invoice per order (`INV-SHOP-<shop>-<order>`), issued and marked paid. VAT from `vat_cents`, `vat_pct` or `reverse_charge`, else 20% included. A re-delivered event changes nothing. |
+| `b2b.invoice_due` | billcraft | One issued invoice for the wholesale account, due in 30 days. |
+| `ticket.refunded` | billcraft | Cancels the ticket's invoice and sends TaskCraft a `task.requested` to book the refund (the event carries no amount). |
+| `timesheet.approved` | billcraft | A line on the draft `INV-TS-<client>-<yyyymmdd>` (SMBCraft's **Bill time** sends these). |
+| `channel.sale_committed` | stockcraft | Goods out per SKU line. Every line is checked first: an unknown SKU or a shortfall moves nothing and the event is rejected with the counts. |
+| `channel.return_restocked` | stockcraft | Goods back in at the current average cost. |
+| `task.requested` | taskcraft | An issue in the first project (title, description, priority, due date, assignee, labels). SMBCraft workflows send these. |
+| `rental.booked`, `ticket.checked_in`, `sub.mandate_created`, `b2b.order_submitted`, `channel.stock_reserved` | billcraft / stockcraft | Acknowledged, no change. |
+| anything else | any | Rejected, with the reason written into the event under `failed/`. |
 
-- Handled events move to `done/`, rejected ones to `failed/`, exactly as craft-biz does; unreadable files are moved to `failed/` too.
-- An event imported once is never booked twice, even if it is delivered again.
-- Billcraft events need a role that edits invoices, stockcraft events one that edits the catalog; the rest stay waiting for someone who can.
-- Each applied event starts the workflows listening for its kind (for example `order.paid`), and a product left at 5 or fewer starts `stock.low` workflows. The low-stock reorder template works well with an Event trigger on `stock.low`.
-- Each field has one owner: ShopCraft owns selling prices and sales, SMBCraft owns stock, cost and the books; the SKU joins the two catalogs.
+**FlowCraft > Craft bus** shows, per craft, how many events wait, were applied and were rejected, with the reasons of recent rejections. **Watch now** (`smbcraft-mcp bus watch`, `smb_bus_watch`) records what the crafts applied or rejected since the last watch and starts the workflows listening for the applied kinds, for example an Event trigger on `order.paid` or `channel.sale_committed`. Events older than a day are recorded without starting workflows, so the first watch does not replay history. **Preview** (`--dry-run`) records and starts nothing. Watching needs the role to see the craft: invoices for BillCraft, the catalog for StockCraft, tasks for TaskCraft.
 
-```powershell
-.\start.ps1 -Cli shop status
-.\start.ps1 -Cli shop import --dry-run
-.\start.ps1 -Cli shop import
-```
+### Linked to the embedded crafts
+
+The app and the MCP server, running on a real database, link SMBCraft to the embedded crafts next to it (or each craft's own folder when SMBCraft uses `%LOCALAPPDATA%\smbcraft`). Then:
+
+- Workflow sources read the crafts' databases, read-only: overdue and draft invoices from BillCraft, low stock from StockCraft, open tasks from TaskCraft. So do the overdue, outstanding, top-client and low-stock metrics of Condition triggers. A craft without a database reads as empty.
+- `smb_request_task` (all task templates use it) sends TaskCraft a `task.requested`.
+- **Bill time** sends BillCraft one `timesheet.approved` per member rate; the entries are locked to `INV-TS-<client>-<yyyymmdd>`. It cannot be undone, the events are already sent.
+- Reminders for BillCraft invoices are kept by SMBCraft (BillCraft has no reminder count), so the payment-reminder workflow still gets firmer and rests an invoice for a week.
+
+Without links (headless demo, tests) SMBCraft uses its own records for all of this.
 
 ## MCP Server
 
-`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 66 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
+`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 67 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
 
 ### Connect a client
 
@@ -270,7 +274,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_add_invoice` (writes) | Create a Draft invoice linked to a client_id (amount in cents). | `client_id` string, `title` string, `amount_cents` integer, `due_date`? string | ceo, finance |
 | `smb_send_invoice` (writes) | Transition a Draft invoice to Sent. | `id` string | ceo, finance |
 | `smb_mark_invoice_paid` (writes) | Mark an invoice as Paid by id. | `id` string | ceo, finance |
-| `smb_record_reminder` (writes) | Record a payment reminder for a Sent invoice: raises its reminder level and dates it today. | `id` string | ceo, finance |
+| `smb_record_reminder` (writes) | Record a payment reminder for a Sent invoice (or an issued or overdue BillCraft invoice when linked): raises its reminder level and dates it today. | `id` string | ceo, finance |
 | `smb_list_contracts` | List all contracts in SMBCraft. | none | ceo, finance, ops |
 | `smb_add_contract` (writes) | Create an active contract linked to a client_id (value in cents). | `client_id` string, `title` string, `value_cents` integer | ceo, ops |
 | `smb_complete_contract` (writes) | Mark an Active contract as Completed. | `id` string | ceo, ops |
@@ -290,6 +294,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
 | `smb_list_tasks` | List all operational tasks in SMBCraft. | none | ceo, ops, stockroom, viewer |
+| `smb_request_task` (writes) | Ask for a task: sent to TaskCraft as task.requested when SMBCraft runs linked to the embedded crafts (the app, the MCP server on a database), otherwise added to SMBCraft's own tasks. Workflows use this. | `title` string, `description`? string, `project`? string, `priority`? string (low/medium/high), `due_date`? string, `assignee`? string | ceo, ops, stockroom |
 | `smb_add_task` (writes) | Add an operational task. | `title` string, `project`? string, `priority`? string (low/medium/high) | ceo, ops, stockroom |
 | `smb_toggle_task` (writes) | Toggle a task done/open state by id. | `id` string | ceo, ops, stockroom |
 | `smb_list_assets` | List all registered company assets in SMBCraft. | none | ceo, ops, stockroom, viewer |
@@ -316,7 +321,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_list_time` | Time entries, newest first, with hours and (for roles that see team or invoices) their value at the member's rate. | `member_id`? string, `from`? string, `to`? string, `unbilled_only`? boolean | ceo, finance, ops, stockroom |
 | `smb_delete_time_entry` (writes) | Delete a time entry that is not billed yet. | `id` string | ceo, ops, stockroom |
 | `smb_time_summary` | Hours per member (billable share), time value against contract value per contract (used %), and unbilled time per client. | `from`? string, `to`? string | ceo, finance, ops, stockroom, money figures only for roles that see the team or invoices |
-| `smb_bill_time` (writes) | Turn a client's unbilled billable time (up to a date) into one Draft invoice at the members' rates; the entries are then locked to that invoice. | `client_id` string, `until`? string | ceo, finance, and timesheet access |
+| `smb_bill_time` (writes) | Bill a client's unbilled billable time (up to a date) at the members' rates. Linked to the embedded crafts, it sends BillCraft one timesheet.approved per rate and BillCraft drafts INV-TS-<client>-<date>; otherwise it makes one Draft invoice in SMBCraft. Either way the entries are then locked to that invoice. | `client_id` string, `until`? string | ceo, finance, and timesheet access |
 
 ### Workflows
 
@@ -337,12 +342,12 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_run_due_workflows` (writes) | Start every enabled workflow whose schedule or condition is due. | none | ceo, finance, ops, stockroom, runs only workflows the caller's role covers; the rest are listed as skipped |
 | `smb_workflow_event` (writes) | Start the workflows that listen for an event, as another craft (e.g. ShopCraft) would send it. | `event` string, `payload`? object | ceo, finance, ops, stockroom, starts only workflows the caller's role covers |
 
-### ShopCraft link
+### Craft bus
 
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
-| `smb_shop_inbox` | ShopCraft events waiting on the craft-biz bus (billcraft and stockcraft inboxes) and the recent import history. | `root`? string | all roles |
-| `smb_import_shop_events` (writes) | Import waiting ShopCraft events: paid orders into one paid sales invoice per shop and day, wholesale invoices as Sent invoices, sold stock by SKU, refunds as tasks. Unhandled events are rejected with a reason. Applied events start workflows listening for their kind (and stock.low). | `root`? string, `dry_run`? boolean | all roles, imports billcraft events only with invoice editing and stockcraft events only with catalog editing; the rest stay waiting |
+| `smb_bus_status` | Craft-biz bus of the embedded crafts (BillCraft, StockCraft, TaskCraft): events waiting, applied and rejected per craft, the reasons of recent rejections, and SMBCraft's history of watched and sent events. The crafts drain their own inboxes: BillCraft books ShopCraft orders, StockCraft moves stock for shop sales. | `root`? string | all roles, rejection details only for crafts the role may view |
+| `smb_bus_watch` (writes) | Record what the embedded crafts applied or rejected on the bus since the last watch and start the workflows listening for the applied kinds (order.paid, channel.sale_committed, ...). Events older than a day are recorded without starting workflows. Inboxes are never touched. | `root`? string, `dry_run`? boolean | all roles, watches billcraft with invoice viewing, stockcraft with catalog viewing and taskcraft with task viewing |
 
 ### Search & export
 

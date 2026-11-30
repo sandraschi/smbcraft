@@ -76,10 +76,14 @@ impl SmbCraftApp {
         role_locked: bool,
     ) -> Self {
         let (mut engine, status) = match SmbEngine::open_or_seed(&db_path) {
-            Ok(eng) => (
-                eng,
-                format!("Ready ({}) - DB: {}", role.label(), db_path.display()),
-            ),
+            // Workflows read and write the embedded crafts' data next to it.
+            Ok(mut eng) => {
+                eng.set_craft_links(Some(smbcraft_core::CraftLinks::for_smb_db(&db_path)));
+                (
+                    eng,
+                    format!("Ready ({}) - DB: {}", role.label(), db_path.display()),
+                )
+            }
             Err(err) => (
                 SmbEngine::new_with_demo(),
                 format!("DB open error ({err}); running in-memory"),

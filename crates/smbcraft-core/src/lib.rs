@@ -18,6 +18,9 @@ pub mod timesheet;
 pub mod tools;
 pub mod workflows;
 
+#[cfg(test)]
+mod linked_tests;
+
 use crate::auth::{Permission, Role};
 
 use crate::error::SmbError;
@@ -44,7 +47,7 @@ pub fn days_from_today(days: i64) -> String {
 }
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -308,17 +311,33 @@ pub enum Command {
         #[serde(default)]
         until: Option<String>,
     },
-    /// Waiting ShopCraft events per inbox and the import history.
-    ShopInboxStatus {
+    /// Waiting, applied and rejected bus events of the embedded crafts.
+    BusStatus {
         #[serde(default)]
         root: Option<String>,
     },
-    /// Import ShopCraft events from the craft-biz bus (inboxes the role may handle).
-    ImportShopEvents {
+    /// Record what the embedded crafts applied or rejected on the bus and
+    /// start the workflows listening for applied kinds. Inboxes stay as they are.
+    WatchBus {
         #[serde(default)]
         root: Option<String>,
         #[serde(default)]
         dry_run: bool,
+    },
+    /// Ask for a task: sent to TaskCraft as `task.requested` when SMBCraft is
+    /// linked to the embedded crafts, otherwise added to SMBCraft's own tasks.
+    RequestTask {
+        title: String,
+        #[serde(default)]
+        description: Option<String>,
+        #[serde(default)]
+        project: Option<String>,
+        #[serde(default)]
+        priority: Option<TaskPriority>,
+        #[serde(default)]
+        due_date: Option<String>,
+        #[serde(default)]
+        assignee: Option<String>,
     },
     /// Read-only live KPIs and online status across all 15 embedded omnibus crafts.
     FleetStatus {
@@ -389,6 +408,28 @@ pub enum Command {
     Redo,
 }
 
+/// Where the embedded crafts keep their data. Set when SMBCraft runs on a
+/// real database next to them (the app, the MCP server); without links
+/// (headless demo, tests) SMBCraft works on its own built-in records.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CraftLinks {
+    /// Folder of `billcraft.db`, `stockcraft.db`, `taskcraft.db`; `None`
+    /// means each craft's own default folder.
+    pub db_dir: Option<PathBuf>,
+    /// craft-biz bus folder.
+    pub bus_root: PathBuf,
+}
+
+impl CraftLinks {
+    /// Links as the app resolves the embedded crafts for SMBCraft's database.
+    pub fn for_smb_db(smb_db: &Path) -> Self {
+        Self {
+            db_dir: fleet::craft_db_dir_for(smb_db),
+            bus_root: shopbus::default_root(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SmbEngine {
     pub ws: SmbWorkspace,
@@ -396,6 +437,7 @@ pub struct SmbEngine {
     undo_stack: Vec<SmbWorkspace>,
     redo_stack: Vec<SmbWorkspace>,
     today_override: Option<chrono::NaiveDate>,
+    links: Option<CraftLinks>,
 }
 
 impl Default for SmbEngine {
@@ -412,6 +454,7 @@ impl SmbEngine {
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             today_override: None,
+            links: None,
         }
     }
 
@@ -433,6 +476,24 @@ impl SmbEngine {
         self.active_role = role;
     }
 
+    /// Link SMBCraft to the embedded crafts' databases and bus (`None`:
+    /// work on SMBCraft's own records).
+    pub fn set_craft_links(&mut self, links: Option<CraftLinks>) {
+        self.links = links;
+    }
+
+    pub fn craft_links(&self) -> Option<&CraftLinks> {
+        self.links.as_ref()
+    }
+
+    /// The bus folder: the one given, else the linked one, else the default.
+    pub fn bus_root(&self, root: Option<String>) -> PathBuf {
+        root.filter(|r| !r.trim().is_empty())
+            .map(PathBuf::from)
+            .or_else(|| self.links.as_ref().map(|l| l.bus_root.clone()))
+            .unwrap_or_else(shopbus::default_root)
+    }
+
     pub fn open_or_seed(db_path: &Path) -> Result<Self, SmbError> {
         if let Some(ws) = db::load_from_db(db_path)? {
             Ok(Self {
@@ -441,6 +502,7 @@ impl SmbEngine {
                 undo_stack: Vec::new(),
                 redo_stack: Vec::new(),
                 today_override: None,
+                links: None,
             })
         } else {
             let engine = Self::new_with_demo();
@@ -592,8 +654,8 @@ impl SmbEngine {
             | Command::Undo
             | Command::Redo
             | Command::AssistantContext
-            | Command::ShopInboxStatus { .. }
-            | Command::ImportShopEvents { .. }
+            | Command::BusStatus { .. }
+            | Command::WatchBus { .. }
             | Command::FleetStatus { .. }
             | Command::FleetSearch { .. }
             | Command::FoundingGuide { .. }
@@ -626,7 +688,9 @@ impl SmbEngine {
                 Some(Permission::EditContracts)
             }
             Command::ListTasks => Some(Permission::ViewTasks),
-            Command::AddTask { .. } | Command::ToggleTask { .. } => Some(Permission::EditTasks),
+            Command::AddTask { .. } | Command::ToggleTask { .. } | Command::RequestTask { .. } => {
+                Some(Permission::EditTasks)
+            }
             Command::ListAccounts => Some(Permission::ViewAccounts),
             Command::AddAccount { .. } | Command::AdjustAccountBalance { .. } => {
                 Some(Permission::EditAccounts)
@@ -1439,6 +1503,41 @@ impl SmbEngine {
             }
             Command::RecordReminder { id } => {
                 let today = self.today().format("%Y-%m-%d").to_string();
+                let linked_invoice = self
+                    .links
+                    .as_ref()
+                    .filter(|_| !self.ws.invoices.iter().any(|i| i.id == id))
+                    .map(|l| fleet::bill_invoice(l.db_dir.as_deref(), &id));
+                if let Some(found) = linked_invoice {
+                    let inv = found.ok_or_else(|| SmbError::NotFound(format!("invoice:{id}")))?;
+                    if !matches!(inv.status.as_str(), "issued" | "overdue") {
+                        return Err(SmbError::Validation(format!(
+                            "BillCraft invoice {id} is {}; reminders are for issued or overdue invoices",
+                            inv.status
+                        )));
+                    }
+                    self.snapshot_for_undo();
+                    let pos = match self
+                        .ws
+                        .bill_reminders
+                        .iter()
+                        .position(|r| r.invoice_id == id)
+                    {
+                        Some(p) => p,
+                        None => {
+                            self.ws.bill_reminders.push(crate::model::BillReminder {
+                                invoice_id: id.clone(),
+                                count: 0,
+                                last: String::new(),
+                            });
+                            self.ws.bill_reminders.len() - 1
+                        }
+                    };
+                    let r = &mut self.ws.bill_reminders[pos];
+                    r.count += 1;
+                    r.last = today;
+                    return Ok(json!({ "invoice": inv, "reminder": r }));
+                }
                 let pos = self
                     .ws
                     .invoices
@@ -1477,20 +1576,71 @@ impl SmbEngine {
             | Command::ListTimeEntries { .. }
             | Command::TimeSummary { .. }
             | Command::BillTime { .. }) => self.time_command(cmd),
-            Command::ShopInboxStatus { root } => {
-                let root = root
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(shopbus::default_root);
-                Ok(self.shop_inbox_status(&root))
+            Command::BusStatus { root } => {
+                let root = self.bus_root(root);
+                Ok(self.bus_status(&root))
             }
-            Command::ImportShopEvents { root, dry_run } => {
-                let root = root
-                    .map(std::path::PathBuf::from)
-                    .unwrap_or_else(shopbus::default_root);
-                if !dry_run {
-                    self.snapshot_for_undo();
+            // Not undoable: the watch history keeps already-seen events from
+            // starting their workflows again.
+            Command::WatchBus { root, dry_run } => {
+                let root = self.bus_root(root);
+                self.bus_watch(&root, dry_run)
+            }
+            Command::RequestTask {
+                title,
+                description,
+                project,
+                priority,
+                due_date,
+                assignee,
+            } => {
+                let title = title.trim().to_string();
+                if title.is_empty() {
+                    return Err(SmbError::Validation("Task title cannot be empty".into()));
                 }
-                self.shop_import(&root, dry_run)
+                let Some(root) = self.links.as_ref().map(|l| l.bus_root.clone()) else {
+                    return self.execute(Command::AddTask {
+                        id: None,
+                        title,
+                        project,
+                        priority,
+                    });
+                };
+                if let Some(d) = due_date.as_deref().filter(|d| !d.trim().is_empty()) {
+                    if chrono::NaiveDate::parse_from_str(d.trim(), "%Y-%m-%d").is_err() {
+                        return Err(SmbError::Validation(format!(
+                            "Due date '{d}' is not YYYY-MM-DD"
+                        )));
+                    }
+                }
+                let mut payload = json!({
+                    "title": title,
+                    "priority": priority.unwrap_or_default(),
+                    "labels": ["smbcraft"],
+                });
+                let fields = [
+                    ("description", description),
+                    ("due_date", due_date),
+                    ("assignee", assignee),
+                ];
+                for (key, value) in fields {
+                    if let Some(v) = value
+                        .map(|v| v.trim().to_string())
+                        .filter(|v| !v.is_empty())
+                    {
+                        payload[key] = json!(v);
+                    }
+                }
+                if let Some(p) = project
+                    .map(|p| p.trim().to_string())
+                    .filter(|p| !p.is_empty())
+                {
+                    payload["labels"] = json!(["smbcraft", p]);
+                }
+                let ev = self.bus_send(&root, "taskcraft", "task.requested", payload)?;
+                Ok(
+                    json!({ "sent": ev.id, "target": "taskcraft", "kind": ev.kind, "payload": ev.payload }),
+                )
             }
             Command::FleetStatus { db_dir } => {
                 let dir = db_dir.as_deref().map(Path::new);

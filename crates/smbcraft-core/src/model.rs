@@ -339,6 +339,15 @@ pub struct LedgerSummary {
     pub product_count: usize,
 }
 
+/// Reminders sent for one BillCraft invoice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BillReminder {
+    pub invoice_id: String,
+    pub count: u32,
+    /// YYYY-MM-DD of the latest reminder.
+    pub last: String,
+}
+
 /// Time a team member spent, optionally on a contract or for a client.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TimeEntry {
@@ -435,9 +444,14 @@ pub struct SmbWorkspace {
     pub workflows: Vec<crate::workflows::Workflow>,
     #[serde(default)]
     pub workflow_runs: Vec<crate::workflows::WorkflowRun>,
-    /// Events imported from ShopCraft (newest last).
+    /// Bus events seen applied or rejected by the embedded crafts, and the
+    /// events SMBCraft sent (newest last).
     #[serde(default)]
     pub shop_imports: Vec<crate::shopbus::ImportRecord>,
+    /// Payment reminders for BillCraft invoices (BillCraft keeps no reminder
+    /// count; the workflows that send reminders keep it here).
+    #[serde(default)]
+    pub bill_reminders: Vec<BillReminder>,
     #[serde(default)]
     pub time_entries: Vec<TimeEntry>,
     #[serde(default)]
@@ -703,6 +717,7 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
         workflows: crate::workflows::demo_workflows(),
         workflow_runs: Vec::new(),
         shop_imports: Vec::new(),
+        bill_reminders: Vec::new(),
         jurisdiction: Jurisdiction::Austria,
         currency: CurrencyCode::Eur,
         founding_checklist_done: Vec::new(),

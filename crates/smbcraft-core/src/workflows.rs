@@ -735,14 +735,46 @@ impl SmbEngine {
         } else {
             0.0
         };
-        json!({
+        let mut m = json!({
             "runway_months": runway,
             "cash_cents": s.total_cash_cents,
             "outstanding_cents": s.outstanding_cents,
             "overdue_invoices": overdue,
             "low_stock_items": low,
             "top_client_share_pct": share,
-        })
+        });
+        // Linked: receivables come from BillCraft and stock from StockCraft;
+        // cash and runway stay on SMBCraft's own accounts.
+        if let Some(links) = self.links.as_ref() {
+            let dir = links.db_dir.as_deref();
+            let bills = crate::fleet::bill_invoices(dir, &["issued", "overdue", "paid"])
+                .unwrap_or_default();
+            let open: Vec<&crate::fleet::BillInvoiceRow> = bills
+                .iter()
+                .filter(|i| i.status == "issued" || i.status == "overdue")
+                .collect();
+            m["outstanding_cents"] = json!(open.iter().map(|i| i.gross_cents).sum::<i64>());
+            m["overdue_invoices"] = json!(open
+                .iter()
+                .filter(
+                    |i| i.status == "overdue" || parse_day(&i.due_date).is_some_and(|d| d < today)
+                )
+                .count());
+            let total: i64 = bills.iter().map(|i| i.gross_cents).sum();
+            let mut per_client: std::collections::BTreeMap<&str, i64> = Default::default();
+            for i in &bills {
+                *per_client.entry(i.customer_id.as_str()).or_default() += i.gross_cents;
+            }
+            let top = per_client.values().copied().max().unwrap_or(0);
+            m["top_client_share_pct"] = json!(if total > 0 {
+                ((top as f64 / total as f64) * 1000.0).round() / 10.0
+            } else {
+                0.0
+            });
+            m["low_stock_items"] =
+                json!(crate::fleet::stock_low(dir, 5).map_or(0, |rows| rows.len()));
+        }
+        m
     }
 
     fn metric_value(&self, m: Metric, today: NaiveDate) -> f64 {
@@ -767,9 +799,123 @@ impl SmbEngine {
             .unwrap_or_else(|| (id.to_string(), String::new()))
     }
 
-    /// Records of a query source, with any extra top-level fields.
+    /// Records of a source the embedded crafts own, read from their database
+    /// when SMBCraft is linked to them: the craft and its rows (`None` when the
+    /// craft has no database yet). `None` for sources SMBCraft keeps itself.
+    fn linked_source(
+        &self,
+        source: &Source,
+        today: NaiveDate,
+    ) -> Option<(&'static str, Option<Vec<Value>>)> {
+        let dir = self.links.as_ref()?.db_dir.clone();
+        let dir = dir.as_deref();
+        Some(match source {
+            Source::OverdueInvoices {
+                min_days,
+                rest_days,
+            } => (
+                "billcraft",
+                crate::fleet::bill_invoices(dir, &["issued", "overdue"]).map(|rows| {
+                    rows.into_iter()
+                        .filter_map(|i| {
+                            let days = (today - parse_day(&i.due_date)?).num_days();
+                            if days < (*min_days).max(1) {
+                                return None;
+                            }
+                            let sent = self.ws.bill_reminders.iter().find(|r| r.invoice_id == i.id);
+                            if let Some(last) = sent.and_then(|r| parse_day(&r.last)) {
+                                if (today - last).num_days() < *rest_days {
+                                    return None;
+                                }
+                            }
+                            let count = sent.map(|r| r.count).unwrap_or(0);
+                            let (level, tone) = level_tone(count);
+                            let title = if i.notes.trim().is_empty() {
+                                i.id.clone()
+                            } else {
+                                i.notes.clone()
+                            };
+                            Some(json!({
+                                "id": i.id, "client_id": i.customer_id, "client_name": i.customer_name,
+                                "client_email": i.customer_email, "title": title,
+                                "amount_cents": i.gross_cents, "amount": format_eur(i.gross_cents),
+                                "due_date": i.due_date, "days_overdue": days, "status": i.status,
+                                "reminders_sent": count, "level": level, "tone": tone,
+                            }))
+                        })
+                        .collect()
+                }),
+            ),
+            Source::DraftInvoices => (
+                "billcraft",
+                crate::fleet::bill_invoices(dir, &["draft"]).map(|rows| {
+                    rows.into_iter()
+                        .map(|i| {
+                            json!({
+                                "id": i.id, "client_name": i.customer_name, "client_email": i.customer_email,
+                                "title": if i.notes.trim().is_empty() { i.id.clone() } else { i.notes.clone() },
+                                "amount_cents": i.gross_cents, "amount": format_eur(i.gross_cents),
+                                "due_date": i.due_date,
+                            })
+                        })
+                        .collect()
+                }),
+            ),
+            Source::LowStock { at_most } => (
+                "stockcraft",
+                crate::fleet::stock_low(dir, *at_most).map(|rows| {
+                    rows.into_iter()
+                        .map(|p| {
+                            json!({
+                                "id": p.sku, "sku": p.sku, "name": p.name, "stock_qty": p.qty_on_hand,
+                                "min_stock": p.min_stock, "unit_cost": format_eur(p.unit_cost_cents),
+                            })
+                        })
+                        .collect()
+                }),
+            ),
+            Source::OpenTasks { project } => (
+                "taskcraft",
+                crate::fleet::open_issues(dir).map(|rows| {
+                    rows.into_iter()
+                        .filter(|t| {
+                            project.as_deref().is_none_or(|p| {
+                                p.trim().is_empty()
+                                    || t.project_key.eq_ignore_ascii_case(p)
+                                    || t.project_name.eq_ignore_ascii_case(p)
+                            })
+                        })
+                        .map(|t| {
+                            json!({
+                                "id": t.key, "title": t.title, "project": t.project_name,
+                                "priority": t.priority, "status": t.status, "due_date": t.due_date,
+                            })
+                        })
+                        .collect()
+                }),
+            ),
+            _ => return None,
+        })
+    }
+
+    /// Records of a query source, with any extra top-level fields. Invoices,
+    /// stock and tasks come from BillCraft, StockCraft and TaskCraft when
+    /// SMBCraft is linked to them.
     pub fn workflow_source(&self, source: &Source, today: NaiveDate) -> Result<Value, String> {
         let mut extra = serde_json::Map::new();
+        if let Some((craft, rows)) = self.linked_source(source, today) {
+            extra.insert("from".into(), json!(craft));
+            let items = rows.unwrap_or_else(|| {
+                extra.insert(
+                    "note".into(),
+                    json!(format!("{craft} has no database yet; nothing to read")),
+                );
+                Vec::new()
+            });
+            extra.insert("count".into(), json!(items.len()));
+            extra.insert("items".into(), Value::Array(items));
+            return Ok(Value::Object(extra));
+        }
         let items: Vec<Value> = match source {
             Source::OverdueInvoices {
                 min_days,
@@ -1504,7 +1650,7 @@ pub fn templates() -> Vec<(&'static str, &'static str, Workflow)> {
                     for_each: None,
                 },
                 approval("Create a task and a wiki page for the runway actions?"),
-                tool("smb_add_task", json!({ "title": "Runway {{metrics.runway_months}} months: review cost cuts", "project": "Finance", "priority": "high" })),
+                tool("smb_request_task", json!({ "title": "Runway {{metrics.runway_months}} months: review cost cuts", "project": "Finance", "priority": "high" })),
                 tool("smb_add_wiki_page", json!({ "title": "Runway actions {{today}}", "category": "Finance", "body": "{{cuts}}" })),
             ],
         )),
@@ -1517,7 +1663,7 @@ pub fn templates() -> Vec<(&'static str, &'static str, Workflow)> {
                 query(Source::LowStock { at_most: 5 }, "low"),
                 more_than_zero("low"),
                 approval("Create {{low.count}} reorder task(s)?"),
-                tool_each("smb_add_task", "low", json!({ "title": "Reorder {{item.sku}} {{item.name}} ({{item.stock_qty}} left)", "project": "Stock", "priority": "high" })),
+                tool_each("smb_request_task", "low", json!({ "title": "Reorder {{item.sku}} {{item.name}} ({{item.stock_qty}} left)", "project": "Stock", "priority": "high" })),
             ],
         )),
         ("sop_to_tasks", "Task supervisor", wf(
@@ -1528,7 +1674,7 @@ pub fn templates() -> Vec<(&'static str, &'static str, Workflow)> {
             vec![
                 query(Source::WikiLines { page_id: "wik_onboard".into() }, "sop"),
                 approval("Create {{sop.count}} task(s) from \"{{sop.title}}\"?"),
-                tool_each("smb_add_task", "sop", json!({ "title": "{{item.line}}", "project": "{{sop.title}}", "priority": "medium" })),
+                tool_each("smb_request_task", "sop", json!({ "title": "{{item.line}}", "project": "{{sop.title}}", "priority": "medium" })),
             ],
         )),
         ("standup_digest", "Task supervisor", wf(
@@ -1557,7 +1703,7 @@ pub fn templates() -> Vec<(&'static str, &'static str, Workflow)> {
                 query(Source::RenewingContracts { within_days: 30 }, "renewals"),
                 more_than_zero("renewals"),
                 approval("Create {{renewals.count}} renewal task(s)?"),
-                tool_each("smb_add_task", "renewals", json!({ "title": "Renewal due {{item.renewal_date}}: {{item.title}} ({{item.client_name}})", "project": "Contracts", "priority": "high" })),
+                tool_each("smb_request_task", "renewals", json!({ "title": "Renewal due {{item.renewal_date}}: {{item.title}} ({{item.client_name}})", "project": "Contracts", "priority": "high" })),
             ],
         )),
         ("onboarding_tasks", "HR", wf(
@@ -1569,7 +1715,7 @@ pub fn templates() -> Vec<(&'static str, &'static str, Workflow)> {
                 query(Source::OpenOnboarding, "onboarding"),
                 more_than_zero("onboarding"),
                 approval("Create {{onboarding.count}} onboarding task(s)?"),
-                tool_each("smb_add_task", "onboarding", json!({ "title": "Onboarding {{item.member_name}}: {{item.step}}", "project": "HR", "priority": "medium" })),
+                tool_each("smb_request_task", "onboarding", json!({ "title": "Onboarding {{item.member_name}}: {{item.step}}", "project": "HR", "priority": "medium" })),
             ],
         )),
         ("bill_unbilled_time", "Bookkeeper", wf(
@@ -1593,7 +1739,7 @@ pub fn templates() -> Vec<(&'static str, &'static str, Workflow)> {
                 query(Source::ContractBudget { at_least_pct: 80 }, "over"),
                 more_than_zero("over"),
                 approval("Create {{over.count}} budget task(s)?"),
-                tool_each("smb_add_task", "over", json!({ "title": "{{item.title}} ({{item.client_name}}) at {{item.used_pct}}% of its value, {{item.hours}} h logged", "project": "Contracts", "priority": "high" })),
+                tool_each("smb_request_task", "over", json!({ "title": "{{item.title}} ({{item.client_name}}) at {{item.used_pct}}% of its value, {{item.hours}} h logged", "project": "Contracts", "priority": "high" })),
             ],
         )),
         ("at_compliance_calendar", "Austria Founder", wf(
@@ -1603,7 +1749,7 @@ pub fn templates() -> Vec<(&'static str, &'static str, Workflow)> {
             Trigger::Schedule { every_days: 30 },
             vec![
                 approval("Create Austria U30 VAT & SVS reserve task for {{today}}?"),
-                tool("smb_add_task", json!({ "title": "AT Compliance ({{today}}): File FinanzOnline U30 VAT + verify SVS reserve", "project": "Compliance (AT)", "priority": "high" })),
+                tool("smb_request_task", json!({ "title": "AT Compliance ({{today}}): File FinanzOnline U30 VAT + verify SVS reserve", "project": "Compliance (AT)", "priority": "high" })),
             ],
         )),
         ("uk_compliance_calendar", "UK Founder", wf(
@@ -1613,7 +1759,7 @@ pub fn templates() -> Vec<(&'static str, &'static str, Workflow)> {
             Trigger::Schedule { every_days: 30 },
             vec![
                 approval("Create UK HMRC / Companies House compliance task for {{today}}?"),
-                tool("smb_add_task", json!({ "title": "UK Compliance ({{today}}): Check HMRC VAT / MTD + Companies House deadlines", "project": "Compliance (UK)", "priority": "high" })),
+                tool("smb_request_task", json!({ "title": "UK Compliance ({{today}}): Check HMRC VAT / MTD + Companies House deadlines", "project": "Compliance (UK)", "priority": "high" })),
             ],
         )),
         ("us_compliance_calendar", "US Founder", wf(
@@ -1623,7 +1769,7 @@ pub fn templates() -> Vec<(&'static str, &'static str, Workflow)> {
             Trigger::Schedule { every_days: 30 },
             vec![
                 approval("Create US IRS / Delaware compliance task for {{today}}?"),
-                tool("smb_add_task", json!({ "title": "US Compliance ({{today}}): Verify IRS 1040-ES / DE Franchise Tax & contractor W-9s", "project": "Compliance (US)", "priority": "high" })),
+                tool("smb_request_task", json!({ "title": "US Compliance ({{today}}): Verify IRS 1040-ES / DE Franchise Tax & contractor W-9s", "project": "Compliance (US)", "priority": "high" })),
             ],
         )),
     ]
@@ -2062,7 +2208,7 @@ mod tests {
         assert!(
             dry.log
                 .iter()
-                .filter(|l| l.text.starts_with("Would call smb_add_task"))
+                .filter(|l| l.text.starts_with("Would call smb_request_task"))
                 .count()
                 == 3
         );

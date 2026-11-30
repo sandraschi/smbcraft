@@ -153,6 +153,10 @@ fn ensure_schema(conn: &Connection) -> Result<(), SmbError> {
             id TEXT PRIMARY KEY,
             json TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS bill_reminders (
+            id TEXT PRIMARY KEY,
+            json TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS workflows (
             id TEXT PRIMARY KEY,
             json TEXT NOT NULL
@@ -265,6 +269,7 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
     tx.execute("DELETE FROM snapshots", [])?;
     tx.execute("DELETE FROM workflows", [])?;
     tx.execute("DELETE FROM shop_imports", [])?;
+    tx.execute("DELETE FROM bill_reminders", [])?;
     tx.execute("DELETE FROM time_entries", [])?;
     tx.execute("DELETE FROM workflow_runs", [])?;
     tx.execute("DELETE FROM shareholders", [])?;
@@ -492,6 +497,13 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
         for r in &ws.shop_imports {
             let j = serde_json::to_string(r).map_err(|e| SmbError::Io(e.to_string()))?;
             s.execute(params![r.id, j])?;
+        }
+    }
+    {
+        let mut s = tx.prepare("INSERT INTO bill_reminders (id, json) VALUES (?1, ?2)")?;
+        for r in &ws.bill_reminders {
+            let j = serde_json::to_string(r).map_err(|e| SmbError::Io(e.to_string()))?;
+            s.execute(params![r.invoice_id, j])?;
         }
     }
 
@@ -850,6 +862,17 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         }
     }
 
+    let mut bill_reminders = Vec::new();
+    {
+        let mut s = conn.prepare("SELECT json FROM bill_reminders ORDER BY rowid")?;
+        let rows = s.query_map([], |r| r.get::<_, String>(0))?;
+        for r in rows {
+            if let Ok(w) = serde_json::from_str(&r?) {
+                bill_reminders.push(w);
+            }
+        }
+    }
+
     let mut shareholders = Vec::new();
     {
         let mut s = conn.prepare(
@@ -889,6 +912,7 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         workflows,
         workflow_runs,
         shop_imports,
+        bill_reminders,
         time_entries,
         jurisdiction,
         currency,

@@ -27,7 +27,7 @@ const PAGES: &[SubPage] = &[
     sp(Page::Workflows, 0, "Workflows"),
     sp(Page::Workflows, 1, "Runs"),
     sp(Page::Workflows, 2, "Templates"),
-    sp(Page::Workflows, 3, "Shop inbox"),
+    sp(Page::Workflows, 3, "Craft bus"),
 ];
 
 /// Context entries the runner fills in; not shown as outputs.
@@ -70,7 +70,7 @@ enum Act {
     Answer(String),
     AddTemplate(&'static str),
     OpenRun(String),
-    ShopImport(bool),
+    BusWatch(bool),
 }
 
 impl SubApp for FlowCraft {
@@ -530,7 +530,7 @@ fn new_step(kind: &str) -> Step {
             message: "Go ahead?".into(),
         },
         _ => Step::Tool {
-            tool: "smb_add_task".into(),
+            tool: "smb_request_task".into(),
             args: json!({ "title": "" }),
             for_each: None,
         },
@@ -705,8 +705,8 @@ impl FlowCraft {
                     ctx.navigate(Page::Workflows, 0);
                 }
             }
-            Act::ShopImport(dry_run) => {
-                let res = ctx.run_cmd(Command::ImportShopEvents {
+            Act::BusWatch(dry_run) => {
+                let res = ctx.run_cmd(Command::WatchBus {
                     root: None,
                     dry_run,
                 });
@@ -714,9 +714,9 @@ impl FlowCraft {
                     let n = res["data"]["events"].as_array().map_or(0, Vec::len);
                     let runs = res["data"]["workflow_runs"].as_array().map_or(0, Vec::len);
                     ctx.status(if dry_run {
-                        format!("Preview: {n} event(s) waiting")
+                        format!("Preview: {n} new event(s) on the bus")
                     } else {
-                        format!("Imported {n} event(s); {runs} workflow run(s) started")
+                        format!("Recorded {n} event(s); {runs} workflow run(s) started")
                     });
                     self.shop_report = Some(res["data"].clone());
                 }
@@ -1626,14 +1626,13 @@ fn edit_step(
 
 fn shop_page(ui: &mut Ui, ctx: &mut SmbContext, report: Option<&Value>, acts: &mut Vec<Act>) {
     let pal = ctx.pal;
-    let status = ctx
-        .engine
-        .shop_inbox_status(&smbcraft_core::shopbus::default_root());
+    let root = ctx.engine.bus_root(None);
+    let status = ctx.engine.bus_status(&root);
     widgets::panel(
         ui,
         &pal,
-        ctx.t("Shop inbox"),
-        Some(ctx.t("Events ShopCraft sent to BillCraft and StockCraft over the craft-biz bus.")),
+        ctx.t("Craft bus"),
+        Some(ctx.t("Events between the embedded crafts on the craft-biz bus. Each craft drains its own inbox; SMBCraft watches what they did.")),
         |ui| {
             ui.label(
                 RichText::new(format!(
@@ -1643,34 +1642,64 @@ fn shop_page(ui: &mut Ui, ctx: &mut SmbContext, report: Option<&Value>, acts: &m
                 .size(12.0)
                 .color(pal.muted),
             );
-            ui.horizontal_wrapped(|ui| {
-                for ib in status["inboxes"].as_array().into_iter().flatten() {
-                    let waiting = ib["waiting"].as_u64().unwrap_or(0);
-                    let colour = if waiting > 0 { pal.warn } else { pal.good };
+            if status["linked"] != true {
+                ui.label(
+                    RichText::new(ctx.t("Not linked to the embedded crafts: workflows use SMBCraft's own records."))
+                        .size(12.5)
+                        .color(pal.warn),
+                );
+            }
+            for c in status["crafts"].as_array().cloned().unwrap_or_default() {
+                let name = c["craft"].as_str().unwrap_or_default().to_string();
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(&name).strong());
+                    let waiting = c["waiting"].as_u64().unwrap_or(0);
+                    let rejected = c["rejected"].as_u64().unwrap_or(0);
                     widgets::badge(
                         ui,
                         &pal,
-                        &format!(
-                            "{}: {waiting} waiting",
-                            ib["inbox"].as_str().unwrap_or_default()
-                        ),
-                        colour,
+                        &format!("{waiting} waiting"),
+                        if waiting > 0 { pal.warn } else { pal.muted },
                     );
-                    if ib["can_import"] != true {
+                    widgets::badge(
+                        ui,
+                        &pal,
+                        &format!("{} applied", c["applied"].as_u64().unwrap_or(0)),
+                        pal.good,
+                    );
+                    widgets::badge(
+                        ui,
+                        &pal,
+                        &format!("{rejected} rejected"),
+                        if rejected > 0 { pal.bad } else { pal.muted },
+                    );
+                    if c["can_view"] != true {
                         widgets::badge(ui, &pal, "not for your role", pal.muted);
                     }
+                });
+                for f in c["recent_rejections"].as_array().cloned().unwrap_or_default() {
+                    ui.label(
+                        RichText::new(format!(
+                            "    {} {}: {}",
+                            f["source"].as_str().unwrap_or_default(),
+                            f["kind"].as_str().unwrap_or_default(),
+                            f["error"].as_str().unwrap_or_default()
+                        ))
+                        .size(12.0)
+                        .color(pal.bad),
+                    );
                 }
-            });
+            }
             ui.label(
-                RichText::new(ctx.t("Paid orders go into one paid sales invoice per shop and day; wholesale invoices become Sent invoices; sold stock moves by SKU; refunds become tasks. Anything else is rejected with a reason ShopCraft can see."))
+                RichText::new(ctx.t("BillCraft books ShopCraft orders and approved time, StockCraft moves stock for shop sales and returns, TaskCraft files task requests. Open a craft and drain its inbox to apply waiting events; a rejected event keeps its reason here until it is fixed and retried."))
                     .size(12.5),
             );
             ui.horizontal(|ui| {
                 if ui.button(ctx.t("Preview")).clicked() {
-                    acts.push(Act::ShopImport(true));
+                    acts.push(Act::BusWatch(true));
                 }
-                if widgets::primary(ui, &pal, ctx.t("Import now")).clicked() {
-                    acts.push(Act::ShopImport(false));
+                if widgets::primary(ui, &pal, ctx.t("Watch now")).clicked() {
+                    acts.push(Act::BusWatch(false));
                 }
             });
             if let Some(r) = report {
@@ -1678,12 +1707,12 @@ fn shop_page(ui: &mut Ui, ctx: &mut SmbContext, report: Option<&Value>, acts: &m
                 let title = if r["dry_run"] == true {
                     ctx.t("Preview")
                 } else {
-                    ctx.t("Last import")
+                    ctx.t("Last watch")
                 };
                 ui.label(RichText::new(title).strong());
                 let events = r["events"].as_array().cloned().unwrap_or_default();
                 if events.is_empty() {
-                    ui.label(RichText::new(ctx.t("Nothing was waiting.")).color(pal.muted));
+                    ui.label(RichText::new(ctx.t("Nothing new on the bus.")).color(pal.muted));
                 }
                 for e in events {
                     let c = match e["outcome"].as_str() {
@@ -1706,14 +1735,15 @@ fn shop_page(ui: &mut Ui, ctx: &mut SmbContext, report: Option<&Value>, acts: &m
             ui.label(RichText::new(ctx.t("History")).strong());
             let recent = status["recent"].as_array().cloned().unwrap_or_default();
             if recent.is_empty() {
-                ui.label(RichText::new(ctx.t("No events imported yet.")).color(pal.muted));
+                ui.label(RichText::new(ctx.t("No events seen yet.")).color(pal.muted));
             }
             for r in recent {
                 ui.label(
                     RichText::new(format!(
-                        "{}  {:<8} {} {}: {}",
+                        "{}  {:<8} {} {} {}: {}",
                         r["at"].as_str().unwrap_or_default(),
                         r["outcome"].as_str().unwrap_or_default(),
+                        r["inbox"].as_str().unwrap_or_default(),
                         r["source"].as_str().unwrap_or_default(),
                         r["kind"].as_str().unwrap_or_default(),
                         r["note"].as_str().unwrap_or_default()

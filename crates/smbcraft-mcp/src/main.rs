@@ -93,14 +93,14 @@ enum TimeAction {
 
 #[derive(Subcommand, Debug)]
 enum ShopAction {
-    /// Waiting ShopCraft events per inbox and the recent import history
+    /// Waiting, applied and rejected events of BillCraft, StockCraft and TaskCraft
     Status {
         /// Bus folder (default CRAFT_BIZ_BUS, else %LOCALAPPDATA%\craft-biz\bus)
         #[arg(long)]
         root: Option<String>,
     },
-    /// Import waiting events (billcraft and stockcraft inboxes)
-    Import {
+    /// Record what the crafts applied or rejected and start listening workflows
+    Watch {
         #[arg(long)]
         root: Option<String>,
         /// Report what would happen and move nothing
@@ -245,8 +245,9 @@ enum CliCommand {
         #[command(subcommand)]
         action: TimeAction,
     },
-    /// ShopCraft link: show waiting events, or import them
-    Shop {
+    /// Craft-biz bus of the embedded crafts: status, or watch what they applied
+    #[command(alias = "shop")]
+    Bus {
         #[command(subcommand)]
         action: ShopAction,
     },
@@ -853,7 +854,12 @@ fn main() {
         .clone()
         .unwrap_or_else(smbcraft_core::db::default_db_path);
     let mut engine = match SmbEngine::open_or_seed(&db_path) {
-        Ok(eng) => eng,
+        // On a real database, workflows read and write the embedded crafts'
+        // data (BillCraft, StockCraft, TaskCraft) next to it, as the app does.
+        Ok(mut eng) => {
+            eng.set_craft_links(Some(smbcraft_core::CraftLinks::for_smb_db(&db_path)));
+            eng
+        }
         Err(err) => {
             eprintln!("Failed to open db {}: {err}", db_path.display());
             SmbEngine::new_with_demo()
@@ -940,10 +946,10 @@ fn main() {
         std::process::exit(if res["ok"] == true { 0 } else { 1 });
     }
 
-    if let CliCommand::Shop { action } = &cli.command {
+    if let CliCommand::Bus { action } = &cli.command {
         let cmd = match action {
-            ShopAction::Status { root } => Command::ShopInboxStatus { root: root.clone() },
-            ShopAction::Import { root, dry_run } => Command::ImportShopEvents {
+            ShopAction::Status { root } => Command::BusStatus { root: root.clone() },
+            ShopAction::Watch { root, dry_run } => Command::WatchBus {
                 root: root.clone(),
                 dry_run: *dry_run,
             },
@@ -1281,7 +1287,7 @@ fn main() {
         | CliCommand::AiSettings { .. }
         | CliCommand::Tools { .. }
         | CliCommand::Flows { .. }
-        | CliCommand::Shop { .. }
+        | CliCommand::Bus { .. }
         | CliCommand::Fleet { .. }
         | CliCommand::Setup { .. }
         | CliCommand::CapTable { .. }

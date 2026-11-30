@@ -295,15 +295,16 @@
 	When	Wenn
 	Workflows	Workflows
 	is	ist
-	Shop inbox	Shop-Eingang
-	Events ShopCraft sent to BillCraft and StockCraft over the craft-biz bus.	Ereignisse, die ShopCraft über den craft-biz-Bus an BillCraft und StockCraft gesendet hat.
-	Paid orders go into one paid sales invoice per shop and day; wholesale invoices become Sent invoices; sold stock moves by SKU; refunds become tasks. Anything else is rejected with a reason ShopCraft can see.	Bezahlte Bestellungen landen in einer bezahlten Umsatzrechnung pro Shop und Tag; Großhandelsrechnungen werden versendete Rechnungen; verkaufter Bestand wird nach SKU abgebucht; Erstattungen werden Aufgaben. Alles andere wird mit einem für ShopCraft sichtbaren Grund abgelehnt.
+	Craft bus	Craft-Bus
+	Events between the embedded crafts on the craft-biz bus. Each craft drains its own inbox; SMBCraft watches what they did.	Ereignisse zwischen den eingebetteten Crafts auf dem craft-biz-Bus. Jedes Craft leert seinen eigenen Eingang; SMBCraft beobachtet, was sie getan haben.
+	Not linked to the embedded crafts: workflows use SMBCraft's own records.	Nicht mit den eingebetteten Crafts verbunden: Workflows verwenden die eigenen Daten von SMBCraft.
+	BillCraft books ShopCraft orders and approved time, StockCraft moves stock for shop sales and returns, TaskCraft files task requests. Open a craft and drain its inbox to apply waiting events; a rejected event keeps its reason here until it is fixed and retried.	BillCraft verbucht ShopCraft-Bestellungen und freigegebene Zeiten, StockCraft bucht Bestand für Shop-Verkäufe und Retouren, TaskCraft legt angeforderte Aufgaben an. Öffnen Sie ein Craft und leeren Sie seinen Eingang, um wartende Ereignisse anzuwenden; ein abgelehntes Ereignis behält hier seinen Grund, bis es behoben und erneut versucht wird.
 	Preview	Vorschau
-	Import now	Jetzt importieren
-	Last import	Letzter Import
-	Nothing was waiting.	Nichts hat gewartet.
+	Watch now	Jetzt beobachten
+	Last watch	Letzte Beobachtung
+	Nothing new on the bus.	Nichts Neues auf dem Bus.
 	History	Verlauf
-	No events imported yet.	Noch keine Ereignisse importiert.
+	No events seen yet.	Noch keine Ereignisse gesehen.
 	Log time	Zeit erfassen
 	Budgets & billing	Budgets & Abrechnung
 	No contract (internal)	Kein Vertrag (intern)

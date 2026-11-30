@@ -205,6 +205,157 @@ fn query_usize(conn: &Connection, sql: &str) -> usize {
     query_i64(conn, sql).max(0) as usize
 }
 
+/// Where the embedded crafts keep their databases, resolved as the app does:
+/// next to SMBCraft's own database, except when SMBCraft uses its default
+/// folder (`%LOCALAPPDATA%\smbcraft`); then each craft uses its own default
+/// folder (`None`, see [`craft_db_path`]).
+pub fn craft_db_dir_for(smb_db: &Path) -> Option<PathBuf> {
+    let parent = smb_db.parent()?;
+    let default_dir = std::env::var("LOCALAPPDATA")
+        .ok()
+        .map(|l| PathBuf::from(l).join("smbcraft"));
+    if default_dir.as_deref() == Some(parent) {
+        None
+    } else {
+        Some(parent.to_path_buf())
+    }
+}
+
+/// A craft's database file: inside `db_dir`, else its per-user default.
+pub fn craft_db_path(db_dir: Option<&Path>, craft_id: &str, filename: &str) -> PathBuf {
+    resolve_craft_db(db_dir, craft_id, filename)
+}
+
+/// One BillCraft invoice, read-only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BillInvoiceRow {
+    pub id: String,
+    pub customer_id: String,
+    pub customer_name: String,
+    pub customer_email: String,
+    /// draft, issued, paid, overdue or canceled
+    pub status: String,
+    /// YYYY-MM-DD
+    pub due_date: String,
+    pub gross_cents: i64,
+    pub notes: String,
+}
+
+const BILL_COLUMNS: &str = "id, customer_id, customer_name, customer_email, status, due_date, gross_cents, COALESCE(notes, '')";
+
+fn bill_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<BillInvoiceRow> {
+    Ok(BillInvoiceRow {
+        id: r.get(0)?,
+        customer_id: r.get(1)?,
+        customer_name: r.get(2)?,
+        customer_email: r.get(3)?,
+        status: r.get(4)?,
+        due_date: r.get(5)?,
+        gross_cents: r.get(6)?,
+        notes: r.get(7)?,
+    })
+}
+
+/// BillCraft invoices with one of `statuses`, oldest due first. `None` when
+/// BillCraft has no database yet or it cannot be read.
+pub fn bill_invoices(db_dir: Option<&Path>, statuses: &[&str]) -> Option<Vec<BillInvoiceRow>> {
+    let conn = open_ro(&resolve_craft_db(db_dir, "billcraft", "billcraft.db"))?;
+    let marks = vec!["?"; statuses.len()].join(", ");
+    let sql = format!(
+        "SELECT {BILL_COLUMNS} FROM invoices WHERE status IN ({marks}) ORDER BY due_date, id"
+    );
+    let mut stmt = conn.prepare(&sql).ok()?;
+    let rows = stmt
+        .query_map(rusqlite::params_from_iter(statuses.iter()), bill_row)
+        .ok()?;
+    Some(rows.filter_map(Result::ok).collect())
+}
+
+/// One BillCraft invoice by id.
+pub fn bill_invoice(db_dir: Option<&Path>, id: &str) -> Option<BillInvoiceRow> {
+    let conn = open_ro(&resolve_craft_db(db_dir, "billcraft", "billcraft.db"))?;
+    conn.query_row(
+        &format!("SELECT {BILL_COLUMNS} FROM invoices WHERE id = ?1"),
+        [id],
+        bill_row,
+    )
+    .ok()
+}
+
+/// One StockCraft item, read-only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StockRow {
+    pub sku: String,
+    pub name: String,
+    pub qty_on_hand: i64,
+    pub min_stock: i64,
+    pub unit_cost_cents: i64,
+}
+
+/// StockCraft items at or below `at_most` units, or at or below their own
+/// minimum stock, lowest first.
+pub fn stock_low(db_dir: Option<&Path>, at_most: i64) -> Option<Vec<StockRow>> {
+    let conn = open_ro(&resolve_craft_db(db_dir, "stockcraft", "stockcraft.db"))?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT sku, name, qty_on_hand, min_stock, unit_cost_cents FROM items
+             WHERE qty_on_hand <= ?1 OR qty_on_hand <= min_stock ORDER BY qty_on_hand, sku",
+        )
+        .ok()?;
+    let rows = stmt
+        .query_map([at_most], |r| {
+            Ok(StockRow {
+                sku: r.get(0)?,
+                name: r.get(1)?,
+                qty_on_hand: r.get(2)?,
+                min_stock: r.get(3)?,
+                unit_cost_cents: r.get(4)?,
+            })
+        })
+        .ok()?;
+    Some(rows.filter_map(Result::ok).collect())
+}
+
+/// One open TaskCraft issue, read-only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct IssueRow {
+    /// e.g. OPS-12
+    pub key: String,
+    pub title: String,
+    pub project_key: String,
+    pub project_name: String,
+    pub status: String,
+    pub priority: String,
+    pub due_date: String,
+}
+
+/// TaskCraft issues not done or canceled, by project and number.
+pub fn open_issues(db_dir: Option<&Path>) -> Option<Vec<IssueRow>> {
+    let conn = open_ro(&resolve_craft_db(db_dir, "taskcraft", "taskcraft.db"))?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT p.key || '-' || i.number, i.title, p.key, p.name, i.status, i.priority,
+                    COALESCE(i.due_date, '')
+             FROM issues i JOIN projects p ON p.id = i.project_id
+             WHERE i.status NOT IN ('done', 'canceled') ORDER BY p.key, i.number",
+        )
+        .ok()?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok(IssueRow {
+                key: r.get(0)?,
+                title: r.get(1)?,
+                project_key: r.get(2)?,
+                project_name: r.get(3)?,
+                status: r.get(4)?,
+                priority: r.get(5)?,
+                due_date: r.get(6)?,
+            })
+        })
+        .ok()?;
+    Some(rows.filter_map(Result::ok).collect())
+}
+
 /// Collect live omnibus status and KPIs across all 15 embedded craft databases.
 /// When `db_dir` is `Some(dir)`, sibling DBs are resolved directly inside `dir`;
 /// otherwise standard per-user `%LOCALAPPDATA%\<craft>\<craft>.db` paths are checked.
@@ -493,5 +644,56 @@ mod tests {
         assert_eq!(spend_hits[0].craft, "SpendCraft");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn row_readers_read_bill_stock_and_task_dbs_and_miss_cleanly() -> Result<(), String> {
+        let dir = std::env::temp_dir().join(format!("smbcraft_rows_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        assert!(bill_invoices(Some(&dir), &["issued"]).is_none());
+        let c = Connection::open(dir.join("billcraft.db")).map_err(|e| e.to_string())?;
+        c.execute_batch(
+            "CREATE TABLE invoices (id TEXT PRIMARY KEY, customer_id TEXT, customer_name TEXT, customer_email TEXT,
+                status TEXT, due_date TEXT, gross_cents INTEGER, notes TEXT);
+             INSERT INTO invoices VALUES ('INV-1', 'acme', 'Acme', 'a@x.invalid', 'issued', '2026-11-01', 1000, NULL);
+             INSERT INTO invoices VALUES ('INV-2', 'acme', 'Acme', '', 'paid', '2026-10-01', 500, 'x');",
+        )
+        .map_err(|e| e.to_string())?;
+        let c = Connection::open(dir.join("stockcraft.db")).map_err(|e| e.to_string())?;
+        c.execute_batch(
+            "CREATE TABLE items (sku TEXT PRIMARY KEY, name TEXT, qty_on_hand INTEGER, min_stock INTEGER, unit_cost_cents INTEGER);
+             INSERT INTO items VALUES ('MUG', 'Mug', 3, 0, 400);
+             INSERT INTO items VALUES ('TEE', 'Tee', 9, 10, 900);
+             INSERT INTO items VALUES ('CAP', 'Cap', 50, 5, 700);",
+        )
+        .map_err(|e| e.to_string())?;
+        let c = Connection::open(dir.join("taskcraft.db")).map_err(|e| e.to_string())?;
+        c.execute_batch(
+            "CREATE TABLE projects (id INTEGER PRIMARY KEY, key TEXT, name TEXT);
+             CREATE TABLE issues (id INTEGER PRIMARY KEY, project_id INTEGER, number INTEGER, title TEXT,
+                status TEXT, priority TEXT, due_date TEXT);
+             INSERT INTO projects VALUES (1, 'OPS', 'Ops');
+             INSERT INTO issues VALUES (1, 1, 1, 'Open one', 'todo', 'high', NULL);
+             INSERT INTO issues VALUES (2, 1, 2, 'Closed', 'done', 'low', NULL);",
+        )
+        .map_err(|e| e.to_string())?;
+        let open = bill_invoices(Some(&dir), &["issued", "overdue"]).ok_or("no bill db")?;
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].customer_email, "a@x.invalid");
+        assert_eq!(
+            bill_invoice(Some(&dir), "INV-2").map(|i| i.notes),
+            Some("x".into())
+        );
+        let low: Vec<String> = stock_low(Some(&dir), 5)
+            .ok_or("no stock db")?
+            .into_iter()
+            .map(|r| r.sku)
+            .collect();
+        assert_eq!(low, vec!["MUG", "TEE"]);
+        let issues = open_issues(Some(&dir)).ok_or("no task db")?;
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].key, "OPS-1");
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 }

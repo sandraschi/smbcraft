@@ -1,8 +1,10 @@
 //! Timesheets: time per team member, optionally against a contract or client.
 //!
 //! Time is valued at the member's hourly rate. Billable, unbilled time of a
-//! client can be turned into one Draft invoice (`BillTime`); the entries then
-//! point at that invoice and can no longer be deleted. Per contract, the value
+//! client is billed with `BillTime`: linked to the embedded crafts, SMBCraft
+//! sends BillCraft one `timesheet.approved` per rate and BillCraft drafts the
+//! invoice; otherwise SMBCraft makes one Draft invoice itself. The entries
+//! then point at that invoice and can no longer be deleted. Per contract, the value
 //! of the time logged is compared with the contract value ("used %"), which
 //! is what the contract-budget workflow watches.
 //!
@@ -491,6 +493,10 @@ impl SmbEngine {
                     .map(|i| self.ws.time_entries[*i].date.clone())
                     .max()
                     .unwrap_or_default();
+                if let Some(root) = self.craft_links().map(|l| l.bus_root.clone()) {
+                    return self
+                        .bill_time_in_billcraft(&root, &client_id, &picked, minutes, amount);
+                }
                 let res = self.execute(Command::AddInvoice {
                     id: None,
                     client_id,
@@ -513,6 +519,83 @@ impl SmbEngine {
                 "{other:?} is not a timesheet command"
             ))),
         }
+    }
+
+    /// Sends BillCraft one `timesheet.approved` per member rate. BillCraft
+    /// adds each as a line to its draft `INV-TS-<client>-<yyyymmdd>`, so the
+    /// entries are locked to that id. Time of members without a rate stays
+    /// unbilled. Not undoable: the events are already on their way.
+    fn bill_time_in_billcraft(
+        &mut self,
+        root: &std::path::Path,
+        client_id: &str,
+        picked: &[usize],
+        minutes: i64,
+        amount: i64,
+    ) -> Result<Value, SmbError> {
+        let client = self
+            .ws
+            .clients
+            .iter()
+            .find(|c| c.id == client_id)
+            .map(|c| {
+                if c.company.trim().is_empty() {
+                    c.name.clone()
+                } else {
+                    c.company.clone()
+                }
+            })
+            .ok_or_else(|| SmbError::NotFound(format!("client:{client_id}")))?;
+        let mut by_rate: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
+        for i in picked {
+            let rate = self.rate_of(&self.ws.time_entries[*i].member_id);
+            if rate > 0 {
+                by_rate.entry(rate).or_default().push(*i);
+            }
+        }
+        let invoice_id = format!("INV-TS-{client}-{}", self.today().format("%Y%m%d"));
+        let mut events = Vec::new();
+        let mut billed = Vec::new();
+        for (rate, entries) in by_rate {
+            let mins: i64 = entries
+                .iter()
+                .map(|i| self.ws.time_entries[*i].minutes)
+                .sum();
+            let first = entries
+                .iter()
+                .map(|i| self.ws.time_entries[*i].date.clone())
+                .min()
+                .unwrap_or_default();
+            let last = entries
+                .iter()
+                .map(|i| self.ws.time_entries[*i].date.clone())
+                .max()
+                .unwrap_or_default();
+            let ev = self.bus_send(
+                root,
+                "billcraft",
+                "timesheet.approved",
+                json!({
+                    "project": client, "hours": hours(mins), "rate_cents": rate,
+                    "client_id": client_id, "from": first, "to": last, "entries": entries.len(),
+                }),
+            )?;
+            events.push(json!({ "event": ev.id, "hours": hours(mins), "rate_cents": rate }));
+            billed.extend(entries);
+        }
+        for i in &billed {
+            self.ws.time_entries[*i].invoice_id = invoice_id.clone();
+        }
+        Ok(json!({
+            "invoice": {
+                "id": invoice_id, "client_id": client_id, "amount_cents": amount,
+                "status": "sent to BillCraft",
+            },
+            "entries": billed.len(),
+            "unbilled_without_rate": picked.len() - billed.len(),
+            "hours": hours(minutes),
+            "events": events,
+        }))
     }
 }
 
