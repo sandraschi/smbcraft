@@ -26,3 +26,7 @@ taskcraft-store = { path = "../../../taskcraft/crates/taskcraft-store" }
 stockcraft-core = { path = "../../../stockcraft/crates/stockcraft-core" }
 # Linked to the embedded BuchCraft, expenses are BuchCraft draft bookings.
 buchcraft-store = { path = "../../../buchcraft/crates/buchcraft-store" }
+# Linked to the embedded ContractCraft, contracts are ContractCraft drafts
+# (store) with its own term deadlines (core).
+contractcraft-core = { path = "../../../contractcraft/crates/contractcraft-core" }
+contractcraft-store = { path = "../../../contractcraft/crates/contractcraft-store" }

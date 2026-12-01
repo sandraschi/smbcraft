@@ -1,7 +1,7 @@
 //! SMBCraft linked to the embedded crafts: reads come from BillCraft,
-//! StockCraft and TaskCraft, invoices, tasks and stock are written through
-//! BillCraft's, TaskCraft's and StockCraft's own stores, billed time goes out as bus
-//! events, and SMBCraft's own records stay untouched.
+//! StockCraft, TaskCraft, BuchCraft and ContractCraft; invoices, tasks, stock,
+//! expenses and contracts are written through those crafts' own stores, billed
+//! time goes out as bus events, and SMBCraft's own records stay untouched.
 
 use crate::model::TaskPriority;
 use crate::shopbus::pending;
@@ -702,5 +702,144 @@ fn expenses_are_buchcraft_drafts_a_bookkeeper_approves() -> Result<(), String> {
         )["ok"],
         false
     );
+    Ok(())
+}
+
+#[test]
+fn contracts_are_contractcraft_drafts_executed_there() -> Result<(), String> {
+    use contractcraft_store::{Contracts, Status};
+    let mut l = linked()?;
+    let dir = l.dir.clone();
+    let e = &mut l.engine;
+    let own = e.ws.contracts.clone();
+    let before = e.compute_summary();
+    let add = |e: &mut SmbEngine, id: Option<&str>, title: &str| {
+        dispatch(
+            e,
+            Command::AddContract {
+                id: id.map(str::to_string),
+                client_id: "cli_happylab".into(),
+                title: title.into(),
+                value_cents: 1_200_000,
+                renewal_date: Some("2027-12-31".into()),
+            },
+        )
+    };
+    let made = add(e, None, "Robot lab support");
+    assert_eq!(made["ok"], true, "{made}");
+    assert_eq!(made["data"]["in"], "contractcraft");
+    let number = made["data"]["contract"]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert!(number.starts_with("C-2026-"), "{number}");
+    assert_eq!(made["data"]["contract"]["status"], "draft");
+    assert_eq!(made["data"]["contract"]["client_id"], "cli_happylab");
+    assert!(
+        made["data"]["contract"]["renewal_date"]
+            .as_str()
+            .is_some_and(|d| d >= "2027-12-31"),
+        "the term covers the renewal date: {made}"
+    );
+    assert_eq!(
+        add(e, Some("ctr_mine"), "Own id")["ok"],
+        false,
+        "ContractCraft numbers contracts itself"
+    );
+    assert_eq!(e.ws.contracts, own, "nothing in SMBCraft's own contracts");
+    assert_eq!(
+        e.compute_summary().active_contract_value_cents,
+        0,
+        "a draft is not active value"
+    );
+    assert!(e.compute_summary().contract_count > before.contract_count);
+    assert_eq!(
+        dispatch(e, Command::CompleteContract { id: number.clone() })["ok"],
+        false,
+        "a draft cannot be completed from SMBCraft"
+    );
+
+    // Reviewed, sealed and executed in ContractCraft.
+    {
+        let store = Contracts::open(&dir.join("contractcraft.db")).map_err(|x| x.to_string())?;
+        let x = |err: contractcraft_store::ContractError| err.to_string();
+        store
+            .transition(&number, Status::UnderReview, "legal", "")
+            .map_err(x)?;
+        let c = store
+            .transition(&number, Status::PendingSignature, "legal", "")
+            .map_err(x)?;
+        store
+            .add_seal(
+                &c,
+                c.current_version,
+                "00",
+                "2026-12-01T10:00:00Z",
+                "sig",
+                "key",
+            )
+            .map_err(x)?;
+        store
+            .transition(&number, Status::Executed, "legal", "")
+            .map_err(x)?;
+    }
+    let active = e.compute_summary();
+    assert!(active.active_contract_value_cents > before.active_contract_value_cents);
+    let renewing = items(e, Source::RenewingContracts { within_days: 400 })?;
+    assert!(
+        renewing.iter().any(|r| r["id"] == number.as_str()),
+        "{renewing:?}"
+    );
+    let logged = dispatch(
+        e,
+        Command::LogTime {
+            id: None,
+            member_id: "mem_sandra".into(),
+            date: Some("2026-11-30".into()),
+            minutes: 60,
+            contract_id: Some(number.clone()),
+            client_id: None,
+            project: None,
+            note: None,
+            billable: Some(true),
+        },
+    );
+    assert_eq!(
+        logged["ok"], true,
+        "time logs against a ContractCraft contract: {logged}"
+    );
+    let found = dispatch(
+        e,
+        Command::SearchAll {
+            query: "robot lab".into(),
+        },
+    );
+    assert!(found["data"]["contracts"]
+        .as_array()
+        .is_some_and(|a| a.iter().any(|c| c["id"] == number.as_str())));
+
+    // Completing from SMBCraft expires it in ContractCraft.
+    let done = dispatch(e, Command::CompleteContract { id: number.clone() });
+    assert_eq!(done["ok"], true, "{done}");
+    assert_eq!(done["data"]["contract"]["status"], "completed");
+    assert_eq!(done["data"]["contractcraft_status"], "expired");
+    assert!(e.compute_summary().active_contract_value_cents < active.active_contract_value_cents);
+
+    // A contract cancelled in ContractCraft drops out of SMBCraft.
+    let other = add(e, None, "Never signed");
+    let other_no = other["data"]["contract"]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    {
+        let store = Contracts::open(&dir.join("contractcraft.db")).map_err(|x| x.to_string())?;
+        store
+            .transition(&other_no, Status::Cancelled, "legal", "client declined")
+            .map_err(|x| x.to_string())?;
+    }
+    let listed = dispatch(e, Command::ListContracts);
+    assert!(listed["data"]["contracts"]
+        .as_array()
+        .is_some_and(|a| a.iter().all(|c| c["id"] != other_no.as_str())));
     Ok(())
 }

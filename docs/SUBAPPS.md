@@ -94,6 +94,7 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 - **SMBCraft Pages:** `Sales & Operations > GainCraft + ContractCraft` (`Contracts`)
 - **Embedded Crate:** `contractcraft-app` (`%LOCALAPPDATA%\contractcraft\contractcraft.db`)
 - **What it does:** Full contract lifecycle management with pipeline board, automated clause risk scanning, version redline diff viewer, cryptographic Ed25519 document sealing and tamper verification, renewal deadlines, and templates.
+- **Linked from SMBCraft:** contracts added in SMBCraft (`smb_add_contract`) arrive here as drafts with placeholder text; review, seal and execute them here. SMBCraft's contract lists, totals and the renewing-contracts workflow read this database.
 
 ![ContractCraft](screenshots/07_contractcraft.png)
 

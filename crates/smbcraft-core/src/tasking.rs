@@ -188,6 +188,7 @@ impl SmbEngine {
         ws.tasks = self.tasks_view();
         ws.products = self.products_view();
         ws.expenses = self.expenses_view();
+        ws.contracts = self.contracts_view();
         ws
     }
 }

@@ -13,7 +13,7 @@
 //! every role with timesheet access.
 
 use crate::auth::Permission;
-use crate::model::{format_eur, TimeEntry};
+use crate::model::{format_eur, Contract, TimeEntry};
 use crate::{Command, SmbEngine, SmbError};
 use chrono::NaiveDate;
 use serde_json::{json, Value};
@@ -134,12 +134,12 @@ impl SmbEngine {
         )
     }
 
-    fn entry_view(&self, e: &TimeEntry) -> Value {
+    fn entry_view(&self, e: &TimeEntry, contracts: &[Contract]) -> Value {
         let mut v = json!({
             "id": e.id, "member_id": e.member_id, "member": self.member_name(&e.member_id),
             "date": e.date, "minutes": e.minutes, "hours": hours(e.minutes),
             "contract_id": e.contract_id,
-            "contract": self.ws.contracts.iter().find(|c| c.id == e.contract_id).map(|c| c.title.clone()).unwrap_or_default(),
+            "contract": contracts.iter().find(|c| c.id == e.contract_id).map(|c| c.title.clone()).unwrap_or_default(),
             "client_id": e.client_id,
             "client": if e.client_id.is_empty() { String::new() } else { self.client_label(&e.client_id) },
             "project": e.project, "note": e.note, "billable": e.billable, "invoice_id": e.invoice_id,
@@ -184,8 +184,7 @@ impl SmbEngine {
     /// Per contract with time logged: hours, time value and share of the
     /// contract value used.
     pub fn contract_budgets(&self) -> Vec<Value> {
-        self.ws
-            .contracts
+        self.contracts_view()
             .iter()
             .filter_map(|c| {
                 let entries: Vec<&TimeEntry> =
@@ -267,9 +266,8 @@ impl SmbEngine {
                 let contract_id = contract_id.unwrap_or_default().trim().to_string();
                 let mut client = client_id.unwrap_or_default().trim().to_string();
                 if !contract_id.is_empty() {
-                    let c = self
-                        .ws
-                        .contracts
+                    let contracts = self.contracts_view();
+                    let c = contracts
                         .iter()
                         .find(|c| c.id == contract_id)
                         .ok_or_else(|| SmbError::NotFound(format!("contract:{contract_id}")))?;
@@ -310,7 +308,7 @@ impl SmbEngine {
                     )));
                 }
                 self.snapshot_for_undo();
-                let view = self.entry_view(&entry);
+                let view = self.entry_view(&entry, &self.contracts_view());
                 self.ws.time_entries.push(entry);
                 Ok(json!({ "entry": view }))
             }
@@ -353,8 +351,9 @@ impl SmbEngine {
                     .collect();
                 list.sort_by(|a, b| b.date.cmp(&a.date).then(b.id.cmp(&a.id)));
                 let minutes: i64 = list.iter().map(|e| e.minutes).sum();
+                let contracts = self.contracts_view();
                 let mut out = json!({
-                    "entries": list.iter().map(|e| self.entry_view(e)).collect::<Vec<_>>(),
+                    "entries": list.iter().map(|e| self.entry_view(e, &contracts)).collect::<Vec<_>>(),
                     "minutes": minutes, "hours": hours(minutes),
                 });
                 if money {

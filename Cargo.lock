@@ -4867,6 +4867,8 @@ dependencies = [
  "billcraft-core",
  "buchcraft-store",
  "chrono",
+ "contractcraft-core",
+ "contractcraft-store",
  "craft-biz",
  "rusqlite",
  "serde",

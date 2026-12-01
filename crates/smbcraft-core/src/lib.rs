@@ -9,6 +9,7 @@ pub mod assistant;
 pub mod auth;
 pub mod billing;
 pub mod booking;
+pub mod contracting;
 pub mod db;
 pub mod error;
 pub mod fleet;
@@ -557,8 +558,7 @@ impl SmbEngine {
             .map(|e| e.amount_cents)
             .sum();
         let active_contract_value_cents: i64 = self
-            .ws
-            .contracts
+            .contracts_view()
             .iter()
             .filter(|c| c.status == ContractStatus::Active)
             .map(|c| c.value_cents)
@@ -580,7 +580,7 @@ impl SmbEngine {
             client_count: self.ws.clients.len(),
             invoice_count: invoices.len(),
             expense_count: expenses.len(),
-            contract_count: self.ws.contracts.len(),
+            contract_count: self.contracts_view().len(),
             open_task_count,
             active_member_count,
             wiki_page_count: self.ws.wiki_pages.len(),
@@ -774,7 +774,7 @@ impl SmbEngine {
                 "clients": if self.active_role.has(Permission::ViewClients) { self.ws.clients.len() } else { 0 },
                 "invoices": if self.active_role.has(Permission::ViewInvoices) { self.invoices_view().len() } else { 0 },
                 "expenses": if self.active_role.has(Permission::ViewExpenses) { self.expenses_view().len() } else { 0 },
-                "contracts": if self.active_role.has(Permission::ViewContracts) { self.ws.contracts.len() } else { 0 },
+                "contracts": if self.active_role.has(Permission::ViewContracts) { self.contracts_view().len() } else { 0 },
                 "tasks": if self.active_role.has(Permission::ViewTasks) { self.tasks_view().len() } else { 0 },
             })),
             Command::Summary => Ok(json!(self.compute_summary())),
@@ -813,7 +813,7 @@ impl SmbEngine {
                     return Err(SmbError::NotFound(format!("client:{id}")));
                 }
                 if self.invoices_view().iter().any(|i| i.client_id == id)
-                    || self.ws.contracts.iter().any(|c| c.client_id == id)
+                    || self.contracts_view().iter().any(|c| c.client_id == id)
                 {
                     return Err(SmbError::Validation(format!(
                         "Client '{id}' is referenced by existing invoices or contracts"
@@ -969,7 +969,7 @@ impl SmbEngine {
                 self.ws.expenses.retain(|e| e.id != id);
                 Ok(json!({ "deleted": id }))
             }
-            Command::ListContracts => Ok(json!({ "contracts": self.ws.contracts })),
+            Command::ListContracts => Ok(json!({ "contracts": self.contracts_view() })),
             Command::AddContract {
                 id,
                 client_id,
@@ -991,6 +991,15 @@ impl SmbEngine {
                 if !self.ws.clients.iter().any(|c| c.id == client_id) {
                     return Err(SmbError::NotFound(format!("client:{client_id}")));
                 }
+                if let Some(res) = self.ctc_add_contract(
+                    id.as_deref(),
+                    &client_id,
+                    &title,
+                    value_cents,
+                    renewal_date.as_deref(),
+                ) {
+                    return res;
+                }
                 let cid = id.unwrap_or_else(|| {
                     format!("ctr_{}", &Uuid::new_v4().simple().to_string()[..8])
                 });
@@ -1009,6 +1018,9 @@ impl SmbEngine {
                 Ok(val)
             }
             Command::CompleteContract { id } => {
+                if let Some(res) = self.ctc_complete_contract(&id) {
+                    return res;
+                }
                 if !self.ws.contracts.iter().any(|c| c.id == id) {
                     return Err(SmbError::NotFound(format!("contract:{id}")));
                 }
@@ -1485,9 +1497,9 @@ impl SmbEngine {
                 if q.is_empty() {
                     return Err(SmbError::Validation("Search query cannot be empty".into()));
                 }
+                let ws = self.workspace_view();
                 let clients: Vec<&Client> = if self.active_role.has(Permission::ViewClients) {
-                    self.ws
-                        .clients
+                    ws.clients
                         .iter()
                         .filter(|c| {
                             c.name.to_ascii_lowercase().contains(&q)
@@ -1499,8 +1511,7 @@ impl SmbEngine {
                     Vec::new()
                 };
                 let invoices: Vec<&Invoice> = if self.active_role.has(Permission::ViewInvoices) {
-                    self.ws
-                        .invoices
+                    ws.invoices
                         .iter()
                         .filter(|i| {
                             i.title.to_ascii_lowercase().contains(&q)
@@ -1511,8 +1522,7 @@ impl SmbEngine {
                     Vec::new()
                 };
                 let expenses: Vec<&Expense> = if self.active_role.has(Permission::ViewExpenses) {
-                    self.ws
-                        .expenses
+                    ws.expenses
                         .iter()
                         .filter(|e| {
                             e.vendor.to_ascii_lowercase().contains(&q)
@@ -1523,8 +1533,7 @@ impl SmbEngine {
                     Vec::new()
                 };
                 let contracts: Vec<&Contract> = if self.active_role.has(Permission::ViewContracts) {
-                    self.ws
-                        .contracts
+                    ws.contracts
                         .iter()
                         .filter(|c| c.title.to_ascii_lowercase().contains(&q))
                         .collect()
@@ -1532,8 +1541,7 @@ impl SmbEngine {
                     Vec::new()
                 };
                 let tasks: Vec<&TaskItem> = if self.active_role.has(Permission::ViewTasks) {
-                    self.ws
-                        .tasks
+                    ws.tasks
                         .iter()
                         .filter(|t| {
                             t.title.to_ascii_lowercase().contains(&q)

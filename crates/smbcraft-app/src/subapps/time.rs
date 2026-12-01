@@ -197,12 +197,11 @@ impl TimeCraft {
                 self.member.clone_from(id);
             }
         }
+        let all_contracts = ctx.engine.contracts_view();
         let mut contracts = vec![(String::new(), ctx.t("No contract (internal)").to_string())];
         if role.has(Permission::ViewContracts) {
             contracts.extend(
-                ctx.engine
-                    .ws
-                    .contracts
+                all_contracts
                     .iter()
                     .filter(|c| c.status == smbcraft_core::model::ContractStatus::Active)
                     .map(|c| (c.id.clone(), c.title.clone())),
@@ -245,9 +244,7 @@ impl TimeCraft {
                 .map_or_else(|| id.to_string(), |(_, n)| n.clone())
         };
         let contract_of = |id: &str| {
-            ctx.engine
-                .ws
-                .contracts
+            all_contracts
                 .iter()
                 .find(|c| c.id == id)
                 .map(|c| c.title.clone())
@@ -748,10 +745,9 @@ impl TimeCraft {
             .filter(|m| m.active)
             .map(|m| (m.id.clone(), m.name.clone()))
             .collect();
+        let all_contracts = ctx.engine.contracts_view();
         let contracts: Vec<(String, String)> = if role.has(Permission::ViewContracts) {
-            ctx.engine
-                .ws
-                .contracts
+            all_contracts
                 .iter()
                 .filter(|c| c.status == smbcraft_core::model::ContractStatus::Active)
                 .map(|c| (c.id.clone(), c.title.clone()))
@@ -788,9 +784,7 @@ impl TimeCraft {
             if id.is_empty() {
                 ctx.t("Internal").to_string()
             } else {
-                ctx.engine
-                    .ws
-                    .contracts
+                all_contracts
                     .iter()
                     .find(|c| c.id == id)
                     .map_or_else(|| id.to_string(), |c| c.title.clone())

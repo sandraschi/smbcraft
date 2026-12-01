@@ -974,8 +974,7 @@ impl SmbEngine {
                 })
                 .collect(),
             Source::RenewingContracts { within_days } => self
-                .ws
-                .contracts
+                .contracts_view()
                 .iter()
                 .filter(|c| c.status == ContractStatus::Active)
                 .filter_map(|c| {
