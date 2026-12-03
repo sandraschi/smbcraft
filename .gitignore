@@ -8,3 +8,5 @@
 *.bak.*
 *.db
 .env
+HANDOVER.md
+HANDOVER_*.md
