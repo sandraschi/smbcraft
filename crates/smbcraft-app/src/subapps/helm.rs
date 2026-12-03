@@ -110,6 +110,7 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
     if ctx.live.sources_online > 0 {
         let live = ctx.live.clone();
         let mut refresh_now = false;
+        let mut sync_bus_now = false;
         let mut jump: Option<(Page, usize)> = None;
         widgets::panel(
             ui,
@@ -227,10 +228,31 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
                     if ui.button("Refresh Live Fleet").clicked() {
                         refresh_now = true;
                     }
+                    if ui
+                        .button("Sync Craft Bus")
+                        .on_hover_text("Import waiting craft-biz / ShopCraft bus events and refresh live fleet telemetry")
+                        .clicked()
+                    {
+                        sync_bus_now = true;
+                    }
                 });
             },
         );
         ui.add_space(10.0);
+        if sync_bus_now {
+            let res = ctx.run_cmd(Command::WatchBus {
+                root: None,
+                dry_run: false,
+            });
+            ctx.refresh_live_metrics();
+            if res["ok"] == true {
+                let events = res["data"]["events"].as_array().map_or(0, Vec::len);
+                ctx.status(format!(
+                    "Craft Bus synced ({events} new events processed) & {} live craft DBs refreshed.",
+                    ctx.live.sources_online
+                ));
+            }
+        }
         if refresh_now {
             ctx.refresh_live_metrics();
         }

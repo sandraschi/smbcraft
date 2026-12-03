@@ -690,6 +690,164 @@ pub fn bootstrap_company(
     })
 }
 
+/// Austrian / UK / US employer on-cost & 14x salary estimate.
+/// Orientation only -- confirm exact rates with Steuerberater / payroll advisor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct EmployerCostEstimate {
+    pub monthly_gross_cents: i64,
+    pub payments_per_year: i64,
+    pub annual_gross_cents: i64,
+    pub employer_oncost_cents: i64,
+    pub annual_total_cents: i64,
+    pub monthly_true_burn_cents: i64,
+    pub hidden_uplift_pct: i64,
+}
+
+/// Compute true annual and monthlyized employer cost for one hire.
+/// - Austria (`AT`): 14x monthly gross (incl. Urlaubs- & Weihnachtsgeld) + ~30.1% Lohnnebenkosten
+///   (OEGK employer share, DB, DZ, Kommunalsteuer, BV-Kasse, UV).
+///   Geringfuegig (`geringfuegig == true`): 14x gross + ~20.9% (UV + pauschalierte DG-Abgabe + BV).
+/// - United Kingdom (`UK`): 12x gross + ~18.0% (Employer NIC 15% + 3% auto-enrolment pension).
+/// - United States (`US`): 12x gross + ~12.0% (FICA 7.65% + FUTA/SUTA + basic payroll overhead).
+pub fn estimate_employer_cost(
+    country: Jurisdiction,
+    monthly_gross_cents: i64,
+    geringfuegig: bool,
+) -> EmployerCostEstimate {
+    let gross = monthly_gross_cents.max(0);
+    let (payments, oncost_bps) = match country {
+        Jurisdiction::Austria if geringfuegig => (14_i64, 2090_i64),
+        Jurisdiction::Austria => (14_i64, 3010_i64),
+        Jurisdiction::UnitedKingdom => (12_i64, 1800_i64),
+        Jurisdiction::UnitedStates => (12_i64, 1200_i64),
+    };
+    let annual_gross = gross.saturating_mul(payments);
+    let employer_oncost = annual_gross.saturating_mul(oncost_bps) / 10_000;
+    let annual_total = annual_gross.saturating_add(employer_oncost);
+    let monthly_true_burn = annual_total / 12;
+    let naive_annual = gross.saturating_mul(12);
+    let hidden_uplift_pct = if naive_annual > 0 {
+        ((annual_total - naive_annual).saturating_mul(100)) / naive_annual
+    } else {
+        0
+    };
+    EmployerCostEstimate {
+        monthly_gross_cents: gross,
+        payments_per_year: payments,
+        annual_gross_cents: annual_gross,
+        employer_oncost_cents: employer_oncost,
+        annual_total_cents: annual_total,
+        monthly_true_burn_cents: monthly_true_burn,
+        hidden_uplift_pct,
+    }
+}
+
+/// Convertible Note (Wandeldarlehen) / SAFE dilution simulation.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct DilutionEstimate {
+    pub effective_valuation_cents: i64,
+    pub angel_ownership_pct: f64,
+    pub founders_retained_pct: f64,
+    pub conversion_mechanism: &'static str,
+}
+
+/// Simulate how a Wandeldarlehen / SAFE converts at a priced seed round.
+pub fn simulate_convertible_dilution(
+    principal_cents: i64,
+    valuation_cap_cents: i64,
+    discount_pct: f64,
+    priced_pre_money_cents: i64,
+) -> DilutionEstimate {
+    let principal = principal_cents.max(0) as f64;
+    let cap = valuation_cap_cents.max(1) as f64;
+    let pre = priced_pre_money_cents.max(1) as f64;
+    let disc = discount_pct.clamp(0.0, 50.0) / 100.0;
+    let discounted_pre = pre * (1.0 - disc);
+    let (eff, mech) = if cap <= discounted_pre {
+        (cap, "Valuation Cap applies")
+    } else {
+        (discounted_pre, "Discount applies")
+    };
+    let post = eff + principal;
+    let angel_pct = if post > 0.0 {
+        (principal / post) * 100.0
+    } else {
+        0.0
+    };
+    DilutionEstimate {
+        effective_valuation_cents: eff.round() as i64,
+        angel_ownership_pct: (angel_pct * 100.0).round() / 100.0,
+        founders_retained_pct: ((100.0 - angel_pct) * 100.0).round() / 100.0,
+        conversion_mechanism: mech,
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct GrantProgram {
+    pub id: &'static str,
+    pub country: Jurisdiction,
+    pub name: &'static str,
+    pub agency: &'static str,
+    pub funding_range: &'static str,
+    pub equity_free: bool,
+    pub focus: &'static str,
+}
+
+pub const GRANT_PROGRAMS: &[GrantProgram] = &[
+    GrantProgram {
+        id: "at_ffg_basis",
+        country: Jurisdiction::Austria,
+        name: "FFG Basisprogramm",
+        agency: "FFG (Austrian Research Promotion Agency)",
+        funding_range: "Up to 50-70% R&D project costs (grant + low-interest loan)",
+        equity_free: true,
+        focus: "Hardware, robotics, embedded systems, deep-tech R&D prototypes (rolling submission).",
+    },
+    GrantProgram {
+        id: "at_aws_preseed",
+        country: Jurisdiction::Austria,
+        name: "AWS Preseed / Seedfinancing Deep Tech",
+        agency: "Austria Wirtschaftsservice (aws)",
+        funding_range: "EUR 200k (Preseed) to EUR 800k (Seed) non-repayable grant",
+        equity_free: true,
+        focus: "High-tech Austrian startups pre-incorporation or early stage with strong IP/hardware moat.",
+    },
+    GrantProgram {
+        id: "at_waw_vienna",
+        country: Jurisdiction::Austria,
+        name: "Wirtschaftsagentur Wien (Innovation & Gruendung)",
+        agency: "Vienna Business Agency",
+        funding_range: "EUR 25k - EUR 200k grant (up to 50% quote)",
+        equity_free: true,
+        focus: "Vienna-based startups building physical products, workshops, or R&D collaborations.",
+    },
+    GrantProgram {
+        id: "uk_innovate_smart",
+        country: Jurisdiction::UnitedKingdom,
+        name: "Innovate UK Smart Grants & R&D Tax Relief",
+        agency: "Innovate UK / HMRC",
+        funding_range: "GBP 100k - GBP 2M + R&D tax credit",
+        equity_free: true,
+        focus: "Game-changing R&D, hardware, robotics, and engineering innovations by UK Ltds.",
+    },
+    GrantProgram {
+        id: "us_sbir_sttr",
+        country: Jurisdiction::UnitedStates,
+        name: "NSF / DoD SBIR & STTR Phase I/II",
+        agency: "US Federal Agencies (NSF, DoD, NIH)",
+        funding_range: "USD 275k (Phase I) -> USD 1M+ (Phase II)",
+        equity_free: true,
+        focus: "US-owned small businesses building deep-tech hardware, robotics, and scientific instruments.",
+    },
+];
+
+pub fn grants_for(country: Jurisdiction) -> Vec<&'static GrantProgram> {
+    GRANT_PROGRAMS
+        .iter()
+        .filter(|g| g.country == country)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -765,5 +923,29 @@ mod tests {
         assert_eq!(g.vested_shares(d_12m), 1_200_000);
         assert_eq!(g.vested_shares(d_24m), 2_400_000);
         assert_eq!(g.vested_shares(d_60m), 4_800_000);
+    }
+
+    #[test]
+    fn austrian_14x_employer_cost_and_convertible_dilution_math() {
+        // EUR 2,000/mo gross in Austria = 14 * 2,000 = 28,000 + 30.1% on-costs = 36,428/yr
+        let at = estimate_employer_cost(Jurisdiction::Austria, 200_000, false);
+        assert_eq!(at.payments_per_year, 14);
+        assert_eq!(at.annual_gross_cents, 2_800_000);
+        assert_eq!(at.annual_total_cents, 3_642_800);
+        assert!(at.hidden_uplift_pct >= 50);
+
+        let uk = estimate_employer_cost(Jurisdiction::UnitedKingdom, 300_000, false);
+        assert_eq!(uk.payments_per_year, 12);
+        assert_eq!(uk.hidden_uplift_pct, 18);
+
+        // EUR 100k Wandeldarlehen @ EUR 1M cap vs EUR 2M priced round (20% discount -> 1.6M) => Cap wins
+        let dil = simulate_convertible_dilution(10_000_000, 100_000_000, 20.0, 200_000_000);
+        assert_eq!(dil.effective_valuation_cents, 100_000_000);
+        assert!((dil.angel_ownership_pct - 9.09).abs() < 0.05);
+        assert_eq!(dil.conversion_mechanism, "Valuation Cap applies");
+
+        assert!(grants_for(Jurisdiction::Austria).len() >= 3);
+        assert!(!grants_for(Jurisdiction::UnitedKingdom).is_empty());
+        assert!(!grants_for(Jurisdiction::UnitedStates).is_empty());
     }
 }

@@ -6,14 +6,18 @@ use super::{sp, SubApp, SubPage};
 use crate::context::{AppLocale, Page, SmbContext};
 use crate::ui::widgets;
 use eframe::egui::{self, RichText, Ui};
-use smbcraft_core::founding::{find_form, forms_for, FounderMode, LEGAL_FORMS};
-use smbcraft_core::model::{format_money, CurrencyCode, Jurisdiction};
+use smbcraft_core::founding::{
+    estimate_employer_cost, find_form, forms_for, grants_for, simulate_convertible_dilution,
+    FounderMode, LEGAL_FORMS,
+};
+use smbcraft_core::model::{format_money, CurrencyCode, Jurisdiction, TaskPriority};
 use smbcraft_core::Command;
 
 const PAGES: &[SubPage] = &[
     sp(Page::Founding, 0, "Founding Wizard"),
     sp(Page::Founding, 1, "Country & App Matrix"),
     sp(Page::Founding, 2, "Cap Table & Vesting"),
+    sp(Page::Founding, 3, "Funding, 14x Cost & Grants"),
 ];
 
 pub struct SetupCraft {
@@ -30,6 +34,20 @@ pub struct SetupCraft {
     new_sh_vesting: String,
     new_sh_cliff: String,
     new_sh_paid_eur: String,
+    // Funding, 14x Employer Cost & Runway Simulator
+    sim_cash_eur: String,
+    sim_angel_eur: String,
+    sim_grant_eur: String,
+    sim_hire_gross_eur: String,
+    sim_hire_count: String,
+    sim_geringfuegig: bool,
+    sim_opex_eur: String,
+    sim_capex_eur: String,
+    // Wandeldarlehen / SAFE Dilution Simulator
+    note_principal_eur: String,
+    note_cap_eur: String,
+    note_discount_pct: String,
+    note_pre_money_eur: String,
 }
 
 impl Default for SetupCraft {
@@ -48,6 +66,18 @@ impl Default for SetupCraft {
             new_sh_vesting: "48".into(),
             new_sh_cliff: "12".into(),
             new_sh_paid_eur: "1250".into(),
+            sim_cash_eur: "15000".into(),
+            sim_angel_eur: "100000".into(),
+            sim_grant_eur: "50000".into(),
+            sim_hire_gross_eur: "2000".into(),
+            sim_hire_count: "1".into(),
+            sim_geringfuegig: false,
+            sim_opex_eur: "1800".into(),
+            sim_capex_eur: "25000".into(),
+            note_principal_eur: "100000".into(),
+            note_cap_eur: "1000000".into(),
+            note_discount_pct: "20".into(),
+            note_pre_money_eur: "2000000".into(),
         }
     }
 }
@@ -74,6 +104,7 @@ impl SubApp for SetupCraft {
         match sub {
             1 => self.country_app_matrix(ui, ctx),
             2 => self.cap_table_view(ui, ctx),
+            3 => self.funding_runway_view(ui, ctx),
             _ => self.founding_wizard(ui, ctx),
         }
     }
@@ -658,6 +689,206 @@ impl SetupCraft {
         }
         if let Some(id) = remove_id {
             let _ = ctx.run_cmd(Command::RemoveShareholder { id });
+        }
+    }
+
+    fn funding_runway_view(&mut self, ui: &mut Ui, ctx: &mut SmbContext) {
+        let pal = ctx.pal;
+        let cur = ctx.engine.ws.currency;
+        let jur = ctx.engine.ws.jurisdiction;
+        let parse_cents = |s: &str| -> i64 {
+            s.trim()
+                .replace(',', ".")
+                .parse::<f64>()
+                .ok()
+                .map(|v| (v.max(0.0) * 100.0).round() as i64)
+                .unwrap_or(0)
+        };
+
+        // 1. Austrian 14x Employer Cost & Startup Runway Shock Simulator
+        let cash_c = parse_cents(&self.sim_cash_eur);
+        let angel_c = parse_cents(&self.sim_angel_eur);
+        let grant_c = parse_cents(&self.sim_grant_eur);
+        let capex_c = parse_cents(&self.sim_capex_eur);
+        let opex_c = parse_cents(&self.sim_opex_eur);
+        let hire_gross_c = parse_cents(&self.sim_hire_gross_eur);
+        let hire_n = self.sim_hire_count.trim().parse::<i64>().unwrap_or(1).max(0);
+        let emp = estimate_employer_cost(jur, hire_gross_c, self.sim_geringfuegig);
+        let monthly_payroll_c = emp.monthly_true_burn_cents.saturating_mul(hire_n);
+        let monthly_burn_c = monthly_payroll_c.saturating_add(opex_c);
+        let net_start_cash_c = cash_c
+            .saturating_add(angel_c)
+            .saturating_add(grant_c)
+            .saturating_sub(capex_c);
+        let runway_months = if monthly_burn_c > 0 && net_start_cash_c > 0 {
+            net_start_cash_c as f64 / monthly_burn_c as f64
+        } else {
+            0.0
+        };
+
+        widgets::card(ui, &pal, |ui| {
+            ui.label(
+                RichText::new(format!(
+                    "True Employer Cost ({}x) & Runway Shock Simulator ({})",
+                    emp.payments_per_year,
+                    jur.label()
+                ))
+                .strong()
+                .size(16.0)
+                .color(pal.text),
+            );
+            ui.label(
+                RichText::new(
+                    "Models 14x Austrian salaries (Urlaubs-/Weihnachtsgeld) + ~30.1% Lohnnebenkosten (or UK NIC/Pension, US FICA) + hardware batch CapEx.",
+                )
+                .small()
+                .color(pal.muted),
+            );
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                let l1 = ui.label(format!("Founder Cash ({}):", cur.code()));
+                ui.add(egui::TextEdit::singleline(&mut self.sim_cash_eur).desired_width(80.0))
+                    .labelled_by(l1.id);
+                let l2 = ui.label("Angel:");
+                ui.add(egui::TextEdit::singleline(&mut self.sim_angel_eur).desired_width(80.0))
+                    .labelled_by(l2.id);
+                let l3 = ui.label("Grants:");
+                ui.add(egui::TextEdit::singleline(&mut self.sim_grant_eur).desired_width(80.0))
+                    .labelled_by(l3.id);
+                let l4 = ui.label("HW Batch CapEx:");
+                ui.add(egui::TextEdit::singleline(&mut self.sim_capex_eur).desired_width(80.0))
+                    .labelled_by(l4.id);
+            });
+            ui.horizontal_wrapped(|ui| {
+                let l5 = ui.label(format!("Hire Gross/mo ({}):", cur.code()));
+                ui.add(egui::TextEdit::singleline(&mut self.sim_hire_gross_eur).desired_width(72.0))
+                    .labelled_by(l5.id);
+                let l6 = ui.label("Headcount:");
+                ui.add(egui::TextEdit::singleline(&mut self.sim_hire_count).desired_width(36.0))
+                    .labelled_by(l6.id);
+                let l7 = ui.label("Fixed OpEx/mo:");
+                ui.add(egui::TextEdit::singleline(&mut self.sim_opex_eur).desired_width(72.0))
+                    .labelled_by(l7.id);
+                if jur == Jurisdiction::Austria {
+                    ui.checkbox(&mut self.sim_geringfuegig, "Geringfuegig (AT)");
+                }
+            });
+            ui.add_space(4.0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "True cost / hire: {} / yr ({} / mo | +{}% above naive 12x gross)",
+                        format_money(emp.annual_total_cents, cur),
+                        format_money(emp.monthly_true_burn_cents, cur),
+                        emp.hidden_uplift_pct
+                    ))
+                    .strong()
+                    .color(pal.warn),
+                );
+                ui.separator();
+                ui.label(
+                    RichText::new(format!(
+                        "Net Cash after CapEx: {} | Burn: {}/mo | Runway: {:.1} months",
+                        format_money(net_start_cash_c, cur),
+                        format_money(monthly_burn_c, cur),
+                        runway_months
+                    ))
+                    .strong()
+                    .color(if runway_months >= 12.0 {
+                        pal.good
+                    } else {
+                        pal.bad
+                    }),
+                );
+            });
+        });
+
+        ui.add_space(8.0);
+        // 2. Wandeldarlehen / SAFE Dilution Simulator ("Rich Guy #1")
+        let principal_c = parse_cents(&self.note_principal_eur);
+        let cap_c = parse_cents(&self.note_cap_eur);
+        let pre_c = parse_cents(&self.note_pre_money_eur);
+        let disc = self
+            .note_discount_pct
+            .trim()
+            .replace(',', ".")
+            .parse::<f64>()
+            .unwrap_or(20.0);
+        let dil = simulate_convertible_dilution(principal_c, cap_c, disc, pre_c);
+
+        widgets::card(ui, &pal, |ui| {
+            ui.label(
+                RichText::new("Wandeldarlehen / SAFE Dilution Simulator (Angel Investor)")
+                    .strong()
+                    .size(16.0)
+                    .color(pal.text),
+            );
+            ui.horizontal_wrapped(|ui| {
+                let l1 = ui.label(format!("Principal ({}):", cur.code()));
+                ui.add(egui::TextEdit::singleline(&mut self.note_principal_eur).desired_width(84.0))
+                    .labelled_by(l1.id);
+                let l2 = ui.label("Valuation Cap:");
+                ui.add(egui::TextEdit::singleline(&mut self.note_cap_eur).desired_width(92.0))
+                    .labelled_by(l2.id);
+                let l3 = ui.label("Discount %:");
+                ui.add(egui::TextEdit::singleline(&mut self.note_discount_pct).desired_width(44.0))
+                    .labelled_by(l3.id);
+                let l4 = ui.label("Priced Pre-Money:");
+                ui.add(egui::TextEdit::singleline(&mut self.note_pre_money_eur).desired_width(92.0))
+                    .labelled_by(l4.id);
+            });
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(format!(
+                    "{} -> Effective Val: {} | Angel Post-Money: {:.2}% | Founders Retain: {:.2}%",
+                    dil.conversion_mechanism,
+                    format_money(dil.effective_valuation_cents, cur),
+                    dil.angel_ownership_pct,
+                    dil.founders_retained_pct
+                ))
+                .strong()
+                .color(pal.accent),
+            );
+        });
+
+        ui.add_space(8.0);
+        // 3. Non-Dilutive Grant Directory (FFG, AWS, Wirtschaftsagentur Wien, Innovate UK, SBIR)
+        let mut add_grant_task: Option<(String, String)> = None;
+        widgets::card(ui, &pal, |ui| {
+            ui.label(
+                RichText::new(format!(
+                    "Non-Dilutive Grants & Public R&D Funding ({})",
+                    jur.label()
+                ))
+                .strong()
+                .size(16.0)
+                .color(pal.text),
+            );
+            ui.add_space(4.0);
+            for g in grants_for(jur) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(g.name).strong().color(pal.good));
+                    ui.label(RichText::new(format!("({})", g.agency)).small().color(pal.muted));
+                    ui.label(RichText::new(g.funding_range).small().color(pal.accent));
+                    if ui.button(format!("Queue {} ->", g.id)).clicked() {
+                        add_grant_task = Some((g.name.to_string(), g.agency.to_string()));
+                    }
+                });
+                ui.label(RichText::new(format!("  {}", g.focus)).small().color(pal.muted));
+                ui.add_space(3.0);
+            }
+        });
+
+        if let Some((name, agency)) = add_grant_task {
+            let _ = ctx.run_ok(
+                Command::AddTask {
+                    id: None,
+                    title: format!("Prepare non-dilutive grant application: {name} ({agency})"),
+                    project: Some("Grants & Funding".into()),
+                    priority: Some(TaskPriority::High),
+                },
+                &format!("Queued grant task for {name}"),
+            );
         }
     }
 }
