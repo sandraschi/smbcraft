@@ -712,7 +712,12 @@ impl SetupCraft {
         let capex_c = parse_cents(&self.sim_capex_eur);
         let opex_c = parse_cents(&self.sim_opex_eur);
         let hire_gross_c = parse_cents(&self.sim_hire_gross_eur);
-        let hire_n = self.sim_hire_count.trim().parse::<i64>().unwrap_or(1).max(0);
+        let hire_n = self
+            .sim_hire_count
+            .trim()
+            .parse::<i64>()
+            .unwrap_or(1)
+            .max(0);
         let emp = estimate_employer_cost(jur, hire_gross_c, self.sim_geringfuegig);
         let monthly_payroll_c = emp.monthly_true_burn_cents.saturating_mul(hire_n);
         let monthly_burn_c = monthly_payroll_c.saturating_add(opex_c);
@@ -761,8 +766,10 @@ impl SetupCraft {
             });
             ui.horizontal_wrapped(|ui| {
                 let l5 = ui.label(format!("Hire Gross/mo ({}):", cur.code()));
-                ui.add(egui::TextEdit::singleline(&mut self.sim_hire_gross_eur).desired_width(72.0))
-                    .labelled_by(l5.id);
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.sim_hire_gross_eur).desired_width(72.0),
+                )
+                .labelled_by(l5.id);
                 let l6 = ui.label("Headcount:");
                 ui.add(egui::TextEdit::singleline(&mut self.sim_hire_count).desired_width(36.0))
                     .labelled_by(l6.id);
@@ -825,8 +832,10 @@ impl SetupCraft {
             );
             ui.horizontal_wrapped(|ui| {
                 let l1 = ui.label(format!("Principal ({}):", cur.code()));
-                ui.add(egui::TextEdit::singleline(&mut self.note_principal_eur).desired_width(84.0))
-                    .labelled_by(l1.id);
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.note_principal_eur).desired_width(84.0),
+                )
+                .labelled_by(l1.id);
                 let l2 = ui.label("Valuation Cap:");
                 ui.add(egui::TextEdit::singleline(&mut self.note_cap_eur).desired_width(92.0))
                     .labelled_by(l2.id);
@@ -834,8 +843,10 @@ impl SetupCraft {
                 ui.add(egui::TextEdit::singleline(&mut self.note_discount_pct).desired_width(44.0))
                     .labelled_by(l3.id);
                 let l4 = ui.label("Priced Pre-Money:");
-                ui.add(egui::TextEdit::singleline(&mut self.note_pre_money_eur).desired_width(92.0))
-                    .labelled_by(l4.id);
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.note_pre_money_eur).desired_width(92.0),
+                )
+                .labelled_by(l4.id);
             });
             ui.add_space(4.0);
             ui.label(
@@ -868,13 +879,21 @@ impl SetupCraft {
             for g in grants_for(jur) {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(g.name).strong().color(pal.good));
-                    ui.label(RichText::new(format!("({})", g.agency)).small().color(pal.muted));
+                    ui.label(
+                        RichText::new(format!("({})", g.agency))
+                            .small()
+                            .color(pal.muted),
+                    );
                     ui.label(RichText::new(g.funding_range).small().color(pal.accent));
                     if ui.button(format!("Queue {} ->", g.id)).clicked() {
                         add_grant_task = Some((g.name.to_string(), g.agency.to_string()));
                     }
                 });
-                ui.label(RichText::new(format!("  {}", g.focus)).small().color(pal.muted));
+                ui.label(
+                    RichText::new(format!("  {}", g.focus))
+                        .small()
+                        .color(pal.muted),
+                );
                 ui.add_space(3.0);
             }
         });
