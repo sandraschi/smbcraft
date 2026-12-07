@@ -10,3 +10,7 @@
 .env
 HANDOVER.md
 HANDOVER_*.md
+
+# editor and agent backup files
+*.bak-*
+*.bak_*
