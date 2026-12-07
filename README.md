@@ -6,6 +6,8 @@ SMBCraft consolidates complete small-business operations into a single ~40 MB na
 
 ![SMBCraft Executive Overview](docs/screenshots/00_overview_midnight.png)
 
+> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/smbcraft/releases/download/v0.1.0/smbcraft-manual-v0.1.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/smbcraft/releases/download/v0.1.0/smbcraft-manual-v0.1.0.pdf) ([source files](docs/booklet/)).
+>
 > **Explore every sub-app with screenshots and detailed descriptions:** [Sub-Apps Visual Guide (`docs/SUBAPPS.md`)](docs/SUBAPPS.md) | **Full Operator Manual & MCP Reference:** [HELP.md](HELP.md)
 
 ## Feature Matrix
@@ -77,6 +79,16 @@ cargo test --workspace
 
 ## Documentation
 
+- **Owner's Manual Booklet**: [EPUB 3 e-book](docs/booklet/smbcraft-manual-v0.1.0.epub) · [Print-Ready A5 PDF](docs/booklet/smbcraft-manual-v0.1.0.pdf) · [`.designcraft` source](docs/booklet/smbcraft-manual-v0.1.0.designcraft)
+- **Domain Sub-README Stack**:
+  - [01. Executive Cockpit & Founding Desk (`HelmCraft` + `SetupCraft`)](docs/01_helmcraft_and_setupcraft.md)
+  - [02. Invoicing & Double-Entry Bookkeeping (`BillCraft` + `BuchCraft`)](docs/02_billcraft_and_buchcraft.md)
+  - [03. Expenses, Travel, SEPA & Wealth (`SpendCraft` + `MoneyCraft`)](docs/03_spendcraft_and_moneycraft.md)
+  - [04. Clients, Contracts & Timesheets (`GainCraft` + `ContractCraft` + `TimeCraft`)](docs/04_gaincraft_and_contractcraft.md)
+  - [05. Assets, Warehouse Stock & Omnichannel POS (`AssetCraft` + `StockCraft` + `ShopCraft`)](docs/05_stockcraft_assetcraft_shopcraft.md)
+  - [06. Operations, Issues & Support Helpdesk (`TaskCraft` + `DeskCraft`)](docs/06_taskcraft_and_deskcraft.md)
+  - [07. People, Recruiting, Knowledge & Surveys (`TeamCraft` + `HireCraft` + `WikiCraft` + `FormCraft`)](docs/07_teamcraft_hirecraft_wikicraft_formcraft.md)
+  - [08. Workflows, Grounded AI, Skins & 67-Tool MCP Bus](docs/08_workflows_ai_skins_and_mcp.md)
 - [Sub-Apps Visual Guide (`docs/SUBAPPS.md`)](docs/SUBAPPS.md) - Screenshots and detailed guides for all 15 embedded apps, Workflows, AI Assistant, and the 10-skin gallery.
 - [Operator Manual & MCP Reference (`HELP.md`)](HELP.md) - Roles (RBAC), CLI reference, Timesheets, Workflows, and all 67 MCP tools.
 - Crate sub-READMEs: [`smbcraft-core`](crates/smbcraft-core/README.md) · [`smbcraft-ai`](crates/smbcraft-ai/README.md) · [`smbcraft-mcp`](crates/smbcraft-mcp/README.md) · [`smbcraft-app`](crates/smbcraft-app/README.md)
