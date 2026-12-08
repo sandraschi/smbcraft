@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
+repository.workspace = true
 description = "L3 pure-Rust native egui/eframe desktop suite for SMBCraft."
 
 [lints]
@@ -17,6 +18,8 @@ assetcraft-app = { path = "../../../assetcraft/crates/assetcraft-app" }
 billcraft-app = { path = "../../../billcraft/crates/billcraft-app" }
 buchcraft-app = { path = "../../../buchcraft/crates/buchcraft-app" }
 contractcraft-app = { path = "../../../contractcraft/crates/contractcraft-app" }
+dealcraft-app = { path = "../../../dealcraft/crates/dealcraft-app" }
+dealcraft-core = { path = "../../../dealcraft/crates/dealcraft-core" }
 deskcraft-app = { path = "../../../deskcraft/crates/deskcraft-app" }
 formcraft-app = { path = "../../../formcraft/crates/formcraft-app" }
 gaincraft-app = { path = "../../../gaincraft/crates/gaincraft-app" }

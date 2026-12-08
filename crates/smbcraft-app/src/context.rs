@@ -21,6 +21,7 @@ pub enum Page {
     Invoices,
     Expenses,
     Contracts,
+    Deals,
     Clients,
     Tasks,
     Helpdesk,
@@ -56,6 +57,7 @@ impl Page {
             "buch" | "buchcraft" | "bookkeeping" | "ledger" => Some(Page::Bookkeeping),
             "spend" | "spendcraft" | "expenses" => Some(Page::Expenses),
             "money" | "moneycraft" | "accounts" | "wealth" => Some(Page::Accounts),
+            "deal" | "dealcraft" | "deals" | "pipeline" | "sales" | "leads" => Some(Page::Deals),
             "gain" | "gaincraft" | "clients" | "crm" => Some(Page::Clients),
             "contract" | "contractcraft" | "contracts" => Some(Page::Contracts),
             "asset" | "assetcraft" | "assets" => Some(Page::Assets),
@@ -78,13 +80,14 @@ impl Page {
 
 #[cfg(test)]
 impl Page {
-    pub const ALL: [Page; 22] = [
+    pub const ALL: [Page; 23] = [
         Page::Dashboard,
         Page::Founding,
         Page::Cockpit,
         Page::Invoices,
         Page::Expenses,
         Page::Contracts,
+        Page::Deals,
         Page::Clients,
         Page::Tasks,
         Page::Helpdesk,
@@ -234,7 +237,7 @@ impl SmbContext {
             Page::Invoices => r.has(Permission::ViewInvoices),
             Page::Expenses => r.has(Permission::ViewExpenses),
             Page::Contracts => r.has(Permission::ViewContracts),
-            Page::Clients => r.has(Permission::ViewClients),
+            Page::Deals | Page::Clients => r.has(Permission::ViewClients),
             Page::Tasks | Page::Helpdesk => r.has(Permission::ViewTasks),
             Page::Accounts | Page::Bookkeeping => r.has(Permission::ViewAccounts),
             Page::Assets => r.has(Permission::ViewAssets),

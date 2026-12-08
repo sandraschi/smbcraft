@@ -7,6 +7,7 @@ mod assets;
 mod assistant;
 mod bill;
 mod buch;
+mod deal;
 mod desk;
 pub mod flows;
 mod form;
@@ -74,6 +75,7 @@ pub struct Crafts {
     pub team: team::TeamCraft,
     pub hire: hire::HireCraft,
     pub gain: gain::GainCraft,
+    pub deal: deal::DealCraft,
     pub assets: assets::AssetCraft,
     pub shop: shop::ShopCraft,
     pub task: task::TaskCraft,
@@ -87,7 +89,7 @@ pub struct Crafts {
 
 impl Crafts {
     /// Sidebar order (grouped contiguously by domain).
-    pub fn list(&self) -> [&dyn SubApp; 18] {
+    pub fn list(&self) -> [&dyn SubApp; 19] {
         [
             // EXECUTIVE
             &self.helm,
@@ -98,6 +100,7 @@ impl Crafts {
             &self.spend,
             &self.money,
             // SALES & OPERATIONS
+            &self.deal,
             &self.gain,
             &self.assets,
             &self.shop,
@@ -126,6 +129,7 @@ impl Crafts {
             Page::Accounts => &mut self.money,
             Page::Team => &mut self.team,
             Page::Hiring => &mut self.hire,
+            Page::Deals => &mut self.deal,
             Page::Clients | Page::Contracts => &mut self.gain,
             Page::Assets | Page::Catalog => &mut self.assets,
             Page::Shop => &mut self.shop,

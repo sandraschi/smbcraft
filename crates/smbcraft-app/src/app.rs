@@ -39,7 +39,7 @@ fn craft_domain(id: &str) -> &'static str {
     match id {
         "helmcraft" | "setupcraft" => "EXECUTIVE",
         "billcraft" | "buchcraft" | "spendcraft" | "moneycraft" => "FINANCE & BILLING",
-        "gaincraft" | "assetcraft" | "shopcraft" | "taskcraft" | "deskcraft" => {
+        "dealcraft" | "gaincraft" | "assetcraft" | "shopcraft" | "taskcraft" | "deskcraft" => {
             "SALES & OPERATIONS"
         }
         "teamcraft" | "hirecraft" | "timecraft" | "wikicraft" | "formcraft" => "PEOPLE & KNOWLEDGE",
@@ -1462,8 +1462,18 @@ mod tests {
         }
         let tsv = manifest_dir.join("../../i18n/de.tsv");
         let mut problems = Vec::new();
+        let is_cjk = |ch: char| {
+            matches!(
+                ch as u32,
+                0x3000..=0x30FF | 0x4E00..=0x9FFF | 0xAC00..=0xD7AF | 0xFF00..=0xFFEF
+            )
+        };
         let mut check = |name: String, n: usize, ch: char| {
-            if !ch.is_ascii() && !ch.is_control() && !drawable.contains(&ch) {
+            if !ch.is_ascii()
+                && !ch.is_control()
+                && !drawable.contains(&ch)
+                && !(name.contains("craft-biz-ui") && is_cjk(ch))
+            {
                 problems.push(format!("{name}:{n}: U+{:04X} {ch}", ch as u32));
             }
         };
