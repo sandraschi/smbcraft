@@ -1,5 +1,19 @@
 # SMBCraft -- Product Requirements Document (PRD)
 
+## Part 1: What SMBCraft Is (For Founders & Friends)
+
+Running a small business usually means juggling ten browser tabs and ten monthly subscriptions: one app for invoices, another for expenses, a spreadsheet for cash runway, a separate tool for tasks, a wiki nobody updates, and an inbox full of unanswered follow-ups.
+
+**SMBCraft** puts the entire back office of a small business into one fast, local desktop workstation on your own computer. No cloud lock-in, no per-seat SaaS tax, and your financial and customer data stays on your own hard drive.
+
+From one window, a founder or small team can track clients, send and monitor invoices, keep contracts and renewal dates straight, log expenses and time, watch cash balance and monthly burn rate, manage team onboarding and everyday tasks, and keep a company handbook. When you start a company with SetupCraft, your founding details, team cards, opening capital, and first-30-days checklist flow straight into SMBCraft automatically.
+
+**What SMBCraft deliberately does not do:** It does not silently send emails, file tax returns, or move bank money without your explicit say-so, and it never replaces your licensed tax advisor or lawyer. It gives you a clear, honest cockpit for running the business day to day.
+
+---
+
+## Part 2: Engineering & Acceptance Specification
+
 - **Version:** 0.1.0 (active development, 2026-12-08)
 - **Owner:** Sandra Schipal (Vienna)
 - **Repository:** `https://github.com/sandraschi/smbcraft`
