@@ -273,7 +273,7 @@ impl TeamCraft {
                 let l = ui.label(ctx.t("Cost (EUR/h)"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.cost_edit)
-                        .hint_text("not set")
+                        .hint_text(ctx.t("not set"))
                         .desired_width(80.0),
                 )
                 .labelled_by(l.id);
@@ -467,7 +467,7 @@ impl TeamCraft {
                         ui.add(egui::TextEdit::singleline(&mut self.dept).desired_width(280.0))
                             .labelled_by(l.id);
                         ui.end_row();
-                        let l = ui.label("Email");
+                        let l = ui.label(ctx.t("Email"));
                         ui.add(egui::TextEdit::singleline(&mut self.email).desired_width(280.0))
                             .labelled_by(l.id);
                         ui.end_row();
@@ -498,7 +498,7 @@ impl TeamCraft {
                         egui::ComboBox::from_id_salt("onboard_hw")
                             .selected_text(label)
                             .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.asset_idx, 0, "No hardware");
+                                ui.selectable_value(&mut self.asset_idx, 0, ctx.t("No hardware"));
                                 for (idx, a) in assets.iter().enumerate() {
                                     ui.selectable_value(&mut self.asset_idx, idx + 1, &a.name);
                                 }

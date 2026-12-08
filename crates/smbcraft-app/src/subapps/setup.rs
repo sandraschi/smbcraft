@@ -126,7 +126,7 @@ impl SetupCraft {
         widgets::card(ui, &pal, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new("Start Here: Legal Form & Launch Wizard (AT / UK / US)")
+                    RichText::new(ctx.t("Start Here: Legal Form & Launch Wizard (AT / UK / US)"))
                         .strong()
                         .size(16.0)
                         .color(ctx.pal.text),
@@ -144,7 +144,7 @@ impl SetupCraft {
             });
             ui.label(
                 RichText::new(
-                    "Orientation only -- not legal or tax advice. Verify filings with a local Notar, Steuerberater, Solicitor, or CPA.",
+                    ctx.t("Orientation only -- not legal or tax advice. Verify filings with a local Notar, Steuerberater, Solicitor, or CPA."),
                 )
                 .small()
                 .color(ctx.pal.muted),
@@ -152,7 +152,11 @@ impl SetupCraft {
             ui.add_space(6.0);
 
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("Country:").strong().color(ctx.pal.text));
+                ui.label(
+                    RichText::new(ctx.t("Country:"))
+                        .strong()
+                        .color(ctx.pal.text),
+                );
                 for c in Jurisdiction::ALL {
                     if ui.selectable_label(self.country == c, c.label()).clicked() {
                         self.country = c;
@@ -160,7 +164,7 @@ impl SetupCraft {
                     }
                 }
                 ui.separator();
-                ui.label(RichText::new("Team:").strong().color(ctx.pal.text));
+                ui.label(RichText::new(ctx.t("Team:")).strong().color(ctx.pal.text));
                 for m in FounderMode::ALL {
                     if ui.selectable_label(self.mode == m, m.label()).clicked() {
                         self.mode = m;
@@ -241,15 +245,15 @@ impl SetupCraft {
                     .color(ctx.pal.text),
             );
             ui.horizontal_wrapped(|ui| {
-                ui.label("Company / Trade Name:");
+                ui.label(ctx.t("Company / Trade Name:"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.company_name)
                         .desired_width(220.0)
                         .hint_text("Joe Shmoe Labs"),
                 );
-                ui.checkbox(&mut self.reset_demo, "Clear demo records first");
+                ui.checkbox(&mut self.reset_demo, ctx.t("Clear demo records first"));
                 if ui
-                    .button(RichText::new("Initialize Checklist, Wiki & Currency").strong())
+                    .button(RichText::new(ctx.t("Initialize Checklist, Wiki & Currency")).strong())
                     .clicked()
                 {
                     let res = ctx.run_cmd(Command::BootstrapCompany {
@@ -274,10 +278,10 @@ impl SetupCraft {
                         ));
                     }
                 }
-                if ui.button("Open Task Board ->").clicked() {
+                if ui.button(ctx.t("Open Task Board ->")).clicked() {
                     ctx.navigate(Page::Tasks, 0);
                 }
-                if ui.button("Open Wiki Playbook ->").clicked() {
+                if ui.button(ctx.t("Open Wiki Playbook ->")).clicked() {
                     ctx.navigate(Page::Wiki, 0);
                 }
             });
@@ -392,7 +396,7 @@ impl SetupCraft {
         let pal = ctx.pal;
         widgets::card(ui, &pal, |ui| {
             ui.label(
-                RichText::new("Which SMBCraft Apps Do You Need by Stage & Country?")
+                RichText::new(ctx.t("Which SMBCraft Apps Do You Need by Stage & Country?"))
                     .strong()
                     .size(16.0)
                     .color(ctx.pal.text),
@@ -409,7 +413,7 @@ impl SetupCraft {
             );
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
-                ui.label("Quick switch jurisdiction:");
+                ui.label(ctx.t("Quick switch jurisdiction:"));
                 for c in Jurisdiction::ALL {
                     if ui
                         .selectable_label(ctx.engine.ws.jurisdiction == c, c.label())
@@ -424,7 +428,7 @@ impl SetupCraft {
                     }
                 }
                 ui.separator();
-                ui.label("Currency:");
+                ui.label(ctx.t("Currency:"));
                 for cur in CurrencyCode::ALL {
                     if ui
                         .selectable_label(ctx.engine.ws.currency == cur, cur.code())
@@ -496,16 +500,16 @@ impl SetupCraft {
                 .striped(true)
                 .min_col_width(140.0)
                 .show(ui, |ui| {
-                    ui.strong("Stage");
-                    ui.strong("Craft App");
-                    ui.strong("AT / UK / US Role");
-                    ui.strong("Launch");
+                    ui.strong(ctx.t("Stage"));
+                    ui.strong(ctx.t("Craft App"));
+                    ui.strong(ctx.t("AT / UK / US Role"));
+                    ui.strong(ctx.t("Launch"));
                     ui.end_row();
                     for &(stage, app, desc, page) in rows {
                         ui.label(stage);
                         ui.label(RichText::new(app).strong().color(ctx.pal.accent));
                         ui.label(RichText::new(desc).small());
-                        if ui.button("Open ->").clicked() {
+                        if ui.button(ctx.t("Open ->")).clicked() {
                             ctx.navigate(page, 0);
                         }
                         ui.end_row();
@@ -537,7 +541,7 @@ impl SetupCraft {
         widgets::card(ui, &pal, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new("Co-Founder Cap Table & 4-Year Vesting")
+                    RichText::new(ctx.t("Co-Founder Cap Table & 4-Year Vesting"))
                         .strong()
                         .size(16.0)
                         .color(pal.text),
@@ -556,7 +560,7 @@ impl SetupCraft {
             });
             ui.label(
                 RichText::new(
-                    "Standard startup split: 48-month vesting with a 12-month cliff (nothing vests if a co-founder leaves before Month 12). US C-Corp founders must mail IRS Section 83(b) within 30 days of grant.",
+                    ctx.t("Standard startup split: 48-month vesting with a 12-month cliff (nothing vests if a co-founder leaves before Month 12). US C-Corp founders must mail IRS Section 83(b) within 30 days of grant."),
                 )
                 .small()
                 .color(pal.muted),
@@ -566,34 +570,34 @@ impl SetupCraft {
         ui.add_space(8.0);
         widgets::card(ui, &pal, |ui| {
             ui.label(
-                RichText::new("Add Founder / Shareholder Grant")
+                RichText::new(ctx.t("Add Founder / Shareholder Grant"))
                     .strong()
                     .color(pal.text),
             );
             ui.horizontal_wrapped(|ui| {
-                let l_name = ui.label("Name:");
+                let l_name = ui.label(ctx.t("Name:"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.new_sh_name)
                         .desired_width(140.0)
                         .hint_text("Joe Shmoe"),
                 )
                 .labelled_by(l_name.id);
-                let l_role = ui.label("Role:");
+                let l_role = ui.label(ctx.t("Role:"));
                 ui.add(egui::TextEdit::singleline(&mut self.new_sh_role).desired_width(110.0))
                     .labelled_by(l_role.id);
-                let l_shares = ui.label("Shares:");
+                let l_shares = ui.label(ctx.t("Shares:"));
                 ui.add(egui::TextEdit::singleline(&mut self.new_sh_shares).desired_width(90.0))
                     .labelled_by(l_shares.id);
-                let l_vest = ui.label("Vesting (mo):");
+                let l_vest = ui.label(ctx.t("Vesting (mo):"));
                 ui.add(egui::TextEdit::singleline(&mut self.new_sh_vesting).desired_width(40.0))
                     .labelled_by(l_vest.id);
-                let l_cliff = ui.label("Cliff (mo):");
+                let l_cliff = ui.label(ctx.t("Cliff (mo):"));
                 ui.add(egui::TextEdit::singleline(&mut self.new_sh_cliff).desired_width(40.0))
                     .labelled_by(l_cliff.id);
                 let l_paid = ui.label(format!("Paid ({}):", cur.code()));
                 ui.add(egui::TextEdit::singleline(&mut self.new_sh_paid_eur).desired_width(70.0))
                     .labelled_by(l_paid.id);
-                if ui.button("Add Grant").clicked() {
+                if ui.button(ctx.t("Add Grant")).clicked() {
                     let shares = self.new_sh_shares.trim().parse::<u64>().unwrap_or(0);
                     let vesting = self.new_sh_vesting.trim().parse::<u32>().unwrap_or(48);
                     let cliff = self.new_sh_cliff.trim().parse::<u32>().unwrap_or(12);
@@ -631,7 +635,7 @@ impl SetupCraft {
             if ctx.engine.ws.shareholders.is_empty() {
                 ui.label(
                     RichText::new(
-                        "No equity grants yet. Add founders above or bootstrap a 'Startup with Mates' workspace in the Founding Wizard tab.",
+                        ctx.t("No equity grants yet. Add founders above or bootstrap a 'Startup with Mates' workspace in the Founding Wizard tab."),
                     )
                     .color(pal.muted),
                 );
@@ -640,15 +644,15 @@ impl SetupCraft {
                     .striped(true)
                     .min_col_width(80.0)
                     .show(ui, |ui| {
-                        ui.strong("Shareholder");
-                        ui.strong("Role");
-                        ui.strong("Shares");
-                        ui.strong("Split %");
-                        ui.strong("Vested Today");
-                        ui.strong("Schedule");
-                        ui.strong("Paid-In");
+                        ui.strong(ctx.t("Shareholder"));
+                        ui.strong(ctx.t("Role"));
+                        ui.strong(ctx.t("Shares"));
+                        ui.strong(ctx.t("Split %"));
+                        ui.strong(ctx.t("Vested Today"));
+                        ui.strong(ctx.t("Schedule"));
+                        ui.strong(ctx.t("Paid-In"));
                         ui.strong("83(b)");
-                        ui.strong("Action");
+                        ui.strong(ctx.t("Action"));
                         ui.end_row();
 
                         for sh in &ctx.engine.ws.shareholders {
@@ -745,7 +749,7 @@ impl SetupCraft {
             );
             ui.label(
                 RichText::new(
-                    "Models 14x Austrian salaries (Urlaubs-/Weihnachtsgeld) + ~30.1% Lohnnebenkosten (or UK NIC/Pension, US FICA) + hardware batch CapEx.",
+                    ctx.t("Models 14x Austrian salaries (Urlaubs-/Weihnachtsgeld) + ~30.1% Lohnnebenkosten (or UK NIC/Pension, US FICA) + hardware batch CapEx."),
                 )
                 .small()
                 .color(pal.muted),
@@ -755,19 +759,21 @@ impl SetupCraft {
                 let l1 = ui.label(format!("Founder Cash ({}):", cur.code()));
                 ui.add(egui::TextEdit::singleline(&mut self.sim_cash_eur).desired_width(80.0))
                     .labelled_by(l1.id);
-                let l2 = ui.label("Angel:");
+                let l2 = ui.label(ctx.t("Angel:"));
                 ui.add(egui::TextEdit::singleline(&mut self.sim_angel_eur).desired_width(80.0))
                     .labelled_by(l2.id);
-                let l3 = ui.label("Grants:");
+                let l3 = ui.label(ctx.t("Grants:"));
                 ui.add(egui::TextEdit::singleline(&mut self.sim_grant_eur).desired_width(80.0))
                     .labelled_by(l3.id);
-                let l4 = ui.label("HW Batch CapEx:");
+                let l4 = ui.label(ctx.t("HW Batch CapEx:"));
                 ui.add(egui::TextEdit::singleline(&mut self.sim_capex_eur).desired_width(80.0))
                     .labelled_by(l4.id);
                 if ui
-                    .button("Load StockCraft BOM")
+                    .button(ctx.t("Load StockCraft BOM"))
                     .on_hover_text(
-                        "Sum current StockCraft inventory/BOM batch value into HW Batch CapEx",
+                        ctx.t(
+                            "Sum current StockCraft inventory/BOM batch value into HW Batch CapEx",
+                        ),
                     )
                     .clicked()
                 {
@@ -791,14 +797,14 @@ impl SetupCraft {
                     egui::TextEdit::singleline(&mut self.sim_hire_gross_eur).desired_width(72.0),
                 )
                 .labelled_by(l5.id);
-                let l6 = ui.label("Headcount:");
+                let l6 = ui.label(ctx.t("Headcount:"));
                 ui.add(egui::TextEdit::singleline(&mut self.sim_hire_count).desired_width(36.0))
                     .labelled_by(l6.id);
-                let l7 = ui.label("Fixed OpEx/mo:");
+                let l7 = ui.label(ctx.t("Fixed OpEx/mo:"));
                 ui.add(egui::TextEdit::singleline(&mut self.sim_opex_eur).desired_width(72.0))
                     .labelled_by(l7.id);
                 if jur == Jurisdiction::Austria {
-                    ui.checkbox(&mut self.sim_geringfuegig, "Geringfuegig (AT)");
+                    ui.checkbox(&mut self.sim_geringfuegig, ctx.t("Geringfuegig (AT)"));
                 }
             });
             ui.add_space(4.0);
@@ -846,7 +852,7 @@ impl SetupCraft {
 
         widgets::card(ui, &pal, |ui| {
             ui.label(
-                RichText::new("Wandeldarlehen / SAFE Dilution Simulator (Angel Investor)")
+                RichText::new(ctx.t("Wandeldarlehen / SAFE Dilution Simulator (Angel Investor)"))
                     .strong()
                     .size(16.0)
                     .color(pal.text),
@@ -857,13 +863,13 @@ impl SetupCraft {
                     egui::TextEdit::singleline(&mut self.note_principal_eur).desired_width(84.0),
                 )
                 .labelled_by(l1.id);
-                let l2 = ui.label("Valuation Cap:");
+                let l2 = ui.label(ctx.t("Valuation Cap:"));
                 ui.add(egui::TextEdit::singleline(&mut self.note_cap_eur).desired_width(92.0))
                     .labelled_by(l2.id);
-                let l3 = ui.label("Discount %:");
+                let l3 = ui.label(ctx.t("Discount %:"));
                 ui.add(egui::TextEdit::singleline(&mut self.note_discount_pct).desired_width(44.0))
                     .labelled_by(l3.id);
-                let l4 = ui.label("Priced Pre-Money:");
+                let l4 = ui.label(ctx.t("Priced Pre-Money:"));
                 ui.add(
                     egui::TextEdit::singleline(&mut self.note_pre_money_eur).desired_width(92.0),
                 )
@@ -923,14 +929,14 @@ impl SetupCraft {
         // 4. Steuerberater, Investor & e-Invoicing Export Pack
         widgets::card(ui, &pal, |ui| {
             ui.label(
-                RichText::new("Exports for Steuerberater, Grants & Angels (AT/EU)")
+                RichText::new(ctx.t("Exports for Steuerberater, Grants & Angels (AT/EU)"))
                     .strong()
                     .size(16.0)
                     .color(pal.text),
             );
             ui.label(
                 RichText::new(
-                    "Writes self-contained files to %LOCALAPPDATA%\\smbcraft\\exports (or sibling exports/ under --db).",
+                    ctx.t("Writes self-contained files to %LOCALAPPDATA%\\smbcraft\\exports (or sibling exports/ under --db)."),
                 )
                 .small()
                 .color(pal.muted),
@@ -942,7 +948,7 @@ impl SetupCraft {
                 .and_then(|p| p.parent().map(|d| d.join("exports")))
                 .unwrap_or_else(|| std::env::temp_dir().join("smbcraft_exports"));
             ui.horizontal_wrapped(|ui| {
-                if ui.button("Export Startup Pack (HTML)").clicked() {
+                if ui.button(ctx.t("Export Startup Pack (HTML)")).clicked() {
                     let view = ctx.engine.workspace_view();
                     let inp = StartupPackInput {
                         founder_cash_cents: cash_c,
@@ -969,7 +975,7 @@ impl SetupCraft {
                         Err(e) => ctx.status(format!("Export failed: {e}")),
                     }
                 }
-                if ui.button("Export Cap Table (CSV)").clicked() {
+                if ui.button(ctx.t("Export Cap Table (CSV)")).clicked() {
                     let view = ctx.engine.workspace_view();
                     let csv = render_cap_table_csv(&view);
                     let path = export_dir.join("cap_table.csv");
@@ -982,7 +988,7 @@ impl SetupCraft {
                         Err(e) => ctx.status(format!("Export failed: {e}")),
                     }
                 }
-                if ui.button("Export AT UVA / BMD (CSV)").clicked() {
+                if ui.button(ctx.t("Export AT UVA / BMD (CSV)")).clicked() {
                     let view = ctx.engine.workspace_view();
                     let csv = render_at_uva_bmd_csv(&view);
                     let path = export_dir.join("uva_bmd_journal.csv");
@@ -995,7 +1001,10 @@ impl SetupCraft {
                         Err(e) => ctx.status(format!("Export failed: {e}")),
                     }
                 }
-                if ui.button("Export Invoice (ebInterface 6.1 XML)").clicked() {
+                if ui
+                    .button(ctx.t("Export Invoice (ebInterface 6.1 XML)"))
+                    .clicked()
+                {
                     let view = ctx.engine.workspace_view();
                     if let Some(inv) = view.invoices.first() {
                         match render_ebinterface_xml(&view, &inv.id) {

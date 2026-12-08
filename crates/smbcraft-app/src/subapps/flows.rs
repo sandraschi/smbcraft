@@ -844,10 +844,16 @@ impl FlowCraft {
                                 }
                                 ui.horizontal(|ui| {
                                     let ok = can_edit && mine;
-                                    if ui.add_enabled(ok, egui::Button::new("Run")).clicked() {
+                                    if ui
+                                        .add_enabled(ok, egui::Button::new(ctx.t("Run")))
+                                        .clicked()
+                                    {
                                         left.push(Act::Run(w.id.clone(), false));
                                     }
-                                    if ui.add_enabled(ok, egui::Button::new("Dry run")).clicked() {
+                                    if ui
+                                        .add_enabled(ok, egui::Button::new(ctx.t("Dry run")))
+                                        .clicked()
+                                    {
                                         left.push(Act::Run(w.id.clone(), true));
                                     }
                                     let toggle = if w.enabled {
@@ -1134,7 +1140,7 @@ fn run_detail(
                             .id_salt(("out", &run.id, k))
                             .default_open(text.len() < 4000)
                             .show(ui, |ui| {
-                                if ui.small_button("Copy").clicked() {
+                                if ui.small_button(ctx.t("Copy")).clicked() {
                                     ui.ctx().copy_text(text.clone());
                                 }
                                 ui.add(
@@ -1344,18 +1350,21 @@ fn edit_workflow(
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             if ui
-                                .add_enabled(i > 0, egui::Button::new("Move up").small())
+                                .add_enabled(i > 0, egui::Button::new(ctx.t("Move up")).small())
                                 .clicked()
                             {
                                 op = Some((i, -1));
                             }
                             if ui
-                                .add_enabled(i + 1 < n, egui::Button::new("Move down").small())
+                                .add_enabled(
+                                    i + 1 < n,
+                                    egui::Button::new(ctx.t("Move down")).small(),
+                                )
                                 .clicked()
                             {
                                 op = Some((i, 1));
                             }
-                            if ui.small_button("Remove").clicked() {
+                            if ui.small_button(ctx.t("Remove")).clicked() {
                                 op = Some((i, 0));
                             }
                         });
@@ -1447,7 +1456,7 @@ fn edit_workflow(
         });
         if *show_json {
             let text = serde_json::to_string_pretty(d).unwrap_or_default();
-            if ui.small_button("Copy JSON").clicked() {
+            if ui.small_button(ctx.t("Copy JSON")).clicked() {
                 ui.ctx().copy_text(text.clone());
             }
             ui.add(egui::Label::new(RichText::new(text).size(11.5).monospace()).selectable(true));

@@ -373,7 +373,7 @@ impl TimeCraft {
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
-                                            if ui.small_button("Delete").clicked() {
+                                            if ui.small_button(ctx.t("Delete")).clicked() {
                                                 right.push(Act::Delete(e.id.clone()));
                                             }
                                         },

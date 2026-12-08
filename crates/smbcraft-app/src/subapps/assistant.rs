@@ -258,7 +258,7 @@ impl AssistantCraft {
                     ctx.engine.role().label()
                 );
                 ui.checkbox(&mut self.settings.ground, label)
-                    .on_hover_text("Only sections your role may view are sent.");
+                    .on_hover_text(ctx.t("Only sections your role may view are sent."));
                 if ui.button(ctx.t("AI settings")).clicked() {
                     ctx.navigate(Page::Chat, 1);
                 }
@@ -272,7 +272,7 @@ impl AssistantCraft {
                     self.log.clear();
                 }
                 if ui
-                    .add_enabled(!self.log.is_empty(), egui::Button::new("Copy MD"))
+                    .add_enabled(!self.log.is_empty(), egui::Button::new(ctx.t("Copy MD")))
                     .clicked()
                 {
                     let mut md = format!(
@@ -294,7 +294,7 @@ impl AssistantCraft {
                     });
                 }
                 if ui
-                    .add_enabled(!self.log.is_empty(), egui::Button::new("Export .md"))
+                    .add_enabled(!self.log.is_empty(), egui::Button::new(ctx.t("Export .md")))
                     .clicked()
                 {
                     let mut md = format!(
@@ -548,7 +548,7 @@ impl AssistantCraft {
                             ui.add(
                                 egui::TextEdit::singleline(&mut self.settings.key_env)
                                     .desired_width(220.0)
-                                    .hint_text("e.g. DEEPSEEK_API_KEY"),
+                                    .hint_text(ctx.t("e.g. DEEPSEEK_API_KEY")),
                             )
                             .labelled_by(l.id);
                             match self.settings.key_status(&env) {
@@ -603,14 +603,16 @@ impl AssistantCraft {
                 ui.add(
                     egui::TextEdit::singleline(&mut self.settings.model)
                         .desired_width(300.0)
-                        .hint_text("e.g. gemma4:12b"),
+                        .hint_text(ctx.t("e.g. gemma4:12b")),
                 )
                 .labelled_by(l.id);
                 let busy = self.models_rx.is_some();
                 if ui
                     .add_enabled(!busy, egui::Button::new(ctx.t("Load models")))
                     .on_hover_text(
-                        "Asks the endpoint which models it offers. No business data is sent.",
+                        ctx.t(
+                            "Asks the endpoint which models it offers. No business data is sent.",
+                        ),
                     )
                     .clicked()
                 {
@@ -736,69 +738,79 @@ impl AssistantCraft {
         ui.add_space(6.0);
         widgets::card(ui, &pal, |ui| match self.help_tab {
             0 => {
-                ui.strong("What is SMBCraft?");
-                ui.label("SMBCraft is a pure-Rust, local-first small business and freelancer backoffice suite.");
-                ui.label("It embeds all 15 standalone back-office craft applications in-process (rusqlite 0.43), sharing live SQLite databases with each standalone exe.");
+                ui.strong(ctx.t("What is SMBCraft?"));
+                ui.label(ctx.t("SMBCraft is a pure-Rust, local-first small business and freelancer backoffice suite."));
+                ui.label(ctx.t("It embeds all 15 standalone back-office craft applications in-process (rusqlite 0.43), sharing live SQLite databases with each standalone exe."));
                 ui.add_space(6.0);
-                ui.strong("Quick start");
-                ui.label("- Open File > Seed All Craft DBs (Demo Company) to populate SMBCraft and the embedded SuiteApp DBs in one click.");
-                ui.label("- Sidebar crafts are grouped into 5 domains (Executive, Finance & Billing, Sales & Operations, People & Knowledge, Automation & AI) with live warning badges.");
-                ui.label("- Press Ctrl+K to run commands OR search live records across WikiCraft, GainCraft, BillCraft, TaskCraft, DeskCraft, and StockCraft.");
-                ui.label("- Click any KPI chip in the Live Craft Fleet Pulse on Overview to jump straight to that craft.");
-                ui.label("- See docs/SUBAPPS.md for screenshots and full guides to every sub-app.");
+                ui.strong(ctx.t("Quick start"));
+                ui.label(ctx.t("- Open File > Seed All Craft DBs (Demo Company) to populate SMBCraft and the embedded SuiteApp DBs in one click."));
+                ui.label(ctx.t("- Sidebar crafts are grouped into 5 domains (Executive, Finance & Billing, Sales & Operations, People & Knowledge, Automation & AI) with live warning badges."));
+                ui.label(ctx.t("- Press Ctrl+K to run commands OR search live records across WikiCraft, GainCraft, BillCraft, TaskCraft, DeskCraft, and StockCraft."));
+                ui.label(ctx.t("- Click any KPI chip in the Live Craft Fleet Pulse on Overview to jump straight to that craft."));
+                ui.label(
+                    ctx.t(
+                        "- See docs/SUBAPPS.md for screenshots and full guides to every sub-app.",
+                    ),
+                );
             }
             1 => {
-                ui.strong("15 Embedded Back-Office Crafts + Workflows & AI");
-                ui.label("EXECUTIVE:");
-                ui.label("  - HelmCraft (CEO): Executive Overview + Live Craft Fleet Pulse, Treasury, Risk Radar, Briefing & full 10-view HelmCraft Studio.");
-                ui.label("FINANCE & BILLING:");
-                ui.label("  - BillCraft: Invoices, recurring subscriptions, ebInterface/XRechnung/Peppol, SEPA, live overdue badge.");
-                ui.label("  - BuchCraft: Double-entry EKR bookkeeping, Austrian U30 VAT prefill, bank CSV inbox, storno, drafts.");
-                ui.label("  - SpendCraft: Claims Inbox, Fahrtenbuch mileage, Austrian EStG per diem, UK/US mileage, SEPA pain.001 XML.");
-                ui.label("  - MoneyCraft: 11-workspace terminal (Personal Wealth, Sovereign Portfolio Ledger with KESt, Market Terminal, Backtester).");
-                ui.label("SALES & OPERATIONS:");
-                ui.label("  - GainCraft + ContractCraft: Customer 360 CRM, health/ARR, CTA board + Contract pipeline, risk scan, redline, Ed25519 seals.");
-                ui.label("  - AssetCraft + StockCraft: Hardware/licenses/AfA depreciation/QR labels + Warehouse stock, lots/MHD, pick lists, Inventur.");
-                ui.label("  - TaskCraft: Kanban board, issues table, milestones, Git sync, audit log. DeskCraft: Support tickets, SLA radar, macros.");
-                ui.label("PEOPLE & KNOWLEDGE:");
-                ui.label("  - TeamCraft: Time Clock, AZG timesheet, absence calendar, Leave Kanban, balances, KV wage check + RBAC Onboarding/Card.");
-                ui.label("  - HireCraft: Job requisitions, candidate pipeline, scorecards, offers. TimeCraft: Contract week grid & billing.");
-                ui.label("  - WikiCraft: Seeded Company Handbook & SOPs, Markdown editor, FTS5 search, ADR Matrix, Graph. FormCraft: Forms & NPS.");
-                ui.label("AUTOMATION & AI:");
-                ui.label("  - FlowCraft: Approval-gated workflows (9 templates). Assistant: Live-grounded AI chat & Help.");
+                ui.strong(ctx.t("15 Embedded Back-Office Crafts + Workflows & AI"));
+                ui.label(ctx.t("EXECUTIVE:"));
+                ui.label(ctx.t("  - HelmCraft (CEO): Executive Overview + Live Craft Fleet Pulse, Treasury, Risk Radar, Briefing & full 10-view HelmCraft Studio."));
+                ui.label(ctx.t("FINANCE & BILLING:"));
+                ui.label(ctx.t("  - BillCraft: Invoices, recurring subscriptions, ebInterface/XRechnung/Peppol, SEPA, live overdue badge."));
+                ui.label(ctx.t("  - BuchCraft: Double-entry EKR bookkeeping, Austrian U30 VAT prefill, bank CSV inbox, storno, drafts."));
+                ui.label(ctx.t("  - SpendCraft: Claims Inbox, Fahrtenbuch mileage, Austrian EStG per diem, UK/US mileage, SEPA pain.001 XML."));
+                ui.label(ctx.t("  - MoneyCraft: 11-workspace terminal (Personal Wealth, Sovereign Portfolio Ledger with KESt, Market Terminal, Backtester)."));
+                ui.label(ctx.t("SALES & OPERATIONS:"));
+                ui.label(ctx.t("  - GainCraft + ContractCraft: Customer 360 CRM, health/ARR, CTA board + Contract pipeline, risk scan, redline, Ed25519 seals."));
+                ui.label(ctx.t("  - AssetCraft + StockCraft: Hardware/licenses/AfA depreciation/QR labels + Warehouse stock, lots/MHD, pick lists, Inventur."));
+                ui.label(ctx.t("  - TaskCraft: Kanban board, issues table, milestones, Git sync, audit log. DeskCraft: Support tickets, SLA radar, macros."));
+                ui.label(ctx.t("PEOPLE & KNOWLEDGE:"));
+                ui.label(ctx.t("  - TeamCraft: Time Clock, AZG timesheet, absence calendar, Leave Kanban, balances, KV wage check + RBAC Onboarding/Card."));
+                ui.label(ctx.t("  - HireCraft: Job requisitions, candidate pipeline, scorecards, offers. TimeCraft: Contract week grid & billing."));
+                ui.label(ctx.t("  - WikiCraft: Seeded Company Handbook & SOPs, Markdown editor, FTS5 search, ADR Matrix, Graph. FormCraft: Forms & NPS."));
+                ui.label(ctx.t("AUTOMATION & AI:"));
+                ui.label(ctx.t("  - FlowCraft: Approval-gated workflows (9 templates). Assistant: Live-grounded AI chat & Help."));
             }
             2 => {
-                ui.strong("Providers");
-                ui.label("Ollama and LM Studio run on this PC. DeepSeek, OpenAI, OpenRouter and Anthropic are cloud services; any other OpenAI-compatible endpoint works as Custom.");
-                ui.label("Ollama models named ...:cloud are run by Ollama's servers, so they count as cloud.");
+                ui.strong(ctx.t("Providers"));
+                ui.label(ctx.t("Ollama and LM Studio run on this PC. DeepSeek, OpenAI, OpenRouter and Anthropic are cloud services; any other OpenAI-compatible endpoint works as Custom."));
+                ui.label(ctx.t("Ollama models named ...:cloud are run by Ollama's servers, so they count as cloud."));
                 ui.add_space(6.0);
-                ui.strong("Keys");
-                ui.label("SMBCraft never stores API keys. Name the environment variable that holds the key (for example DEEPSEEK_API_KEY) and restart the app after setting it.");
+                ui.strong(ctx.t("Keys"));
+                ui.label(ctx.t("SMBCraft never stores API keys. Name the environment variable that holds the key (for example DEEPSEEK_API_KEY) and restart the app after setting it."));
                 ui.add_space(6.0);
-                ui.strong("Live cross-DB grounding");
-                ui.label("With 'Include business data' on, each question carries both SMBCraft's role-filtered summary AND live read-only KPIs from all online embedded craft DBs (BillCraft receivables/overdue, GainCraft ARR, SpendCraft claims, TaskCraft issues, DeskCraft tickets, StockCraft low SKUs, TeamCraft leave/AZG, HireCraft reqs).");
-                ui.label("Settings are saved next to the database as <name>.ai.json and shared with the CLI.");
+                ui.strong(ctx.t("Live cross-DB grounding"));
+                ui.label(ctx.t("With 'Include business data' on, each question carries both SMBCraft's role-filtered summary AND live read-only KPIs from all online embedded craft DBs (BillCraft receivables/overdue, GainCraft ARR, SpendCraft claims, TaskCraft issues, DeskCraft tickets, StockCraft low SKUs, TeamCraft leave/AZG, HireCraft reqs)."));
+                ui.label(ctx.t("Settings are saved next to the database as <name>.ai.json and shared with the CLI."));
             }
             3 => {
-                ui.strong("Layouts (View > Layout, Ctrl+Shift+L)");
-                ui.label("- Sidebar: 5-domain accordion craft tree with live badges on the left.");
-                ui.label("- Tabs: crafts across the top, pages as a second row.");
-                ui.label("- Rail: compact icon rail, pages as tabs above the content.");
+                ui.strong(ctx.t("Layouts (View > Layout, Ctrl+Shift+L)"));
                 ui.label(
-                    "- Split: two pages side by side; pick the right-hand page from its menu.",
+                    ctx.t("- Sidebar: 5-domain accordion craft tree with live badges on the left."),
+                );
+                ui.label(ctx.t("- Tabs: crafts across the top, pages as a second row."));
+                ui.label(ctx.t("- Rail: compact icon rail, pages as tabs above the content."));
+                ui.label(
+                    ctx.t(
+                        "- Split: two pages side by side; pick the right-hand page from its menu.",
+                    ),
                 );
                 ui.add_space(6.0);
-                ui.strong("Skins (Top-bar Skin picker, Sun/Moon toggle, Ctrl+Shift+T)");
-                ui.label("10 WCAG-verified skins modeled on DJCraft's Pro Skin Engine:");
-                ui.label("- Midnight, Daylight, Fjord, Sakura, Ember, Carbon Studio (DropShadow + Carbon Weave),");
-                ui.label("- Star Trek LCARS (LcarsBracket + Starfield Grid), Baroque Velvet & Gold (Ornate Double Frame + Damask),");
-                ui.label(
+                ui.strong(ctx.t("Skins (Top-bar Skin picker, Sun/Moon toggle, Ctrl+Shift+T)"));
+                ui.label(ctx.t("10 WCAG-verified skins modeled on DJCraft's Pro Skin Engine:"));
+                ui.label(ctx.t("- Midnight, Daylight, Fjord, Sakura, Ember, Carbon Studio (DropShadow + Carbon Weave),"));
+                ui.label(ctx.t("- Star Trek LCARS (LcarsBracket + Starfield Grid), Baroque Velvet & Gold (Ornate Double Frame + Damask),"));
+                ui.label(ctx.t(
                     "- Synthwave Outrun (Neon Outer Glow + Horizon), and High Contrast (WCAG AAA).",
+                ));
+                ui.label(
+                    ctx.t("Skin, layout, language and zoom are remembered next to the database."),
                 );
-                ui.label("Skin, layout, language and zoom are remembered next to the database.");
             }
             4 => {
-                ui.strong("CLI read & export (smbcraft-mcp)");
+                ui.strong(ctx.t("CLI read & export (smbcraft-mcp)"));
                 for l in [
                     ".\\start.ps1 -Smoke",
                     ".\\start.ps1 -Cli status | summary | cockpit | snapshots | insights",
@@ -810,7 +822,7 @@ impl AssistantCraft {
                     ui.monospace(l);
                 }
                 ui.add_space(6.0);
-                ui.strong("AI from the command line");
+                ui.strong(ctx.t("AI from the command line"));
                 for l in [
                     ".\\start.ps1 -Cli ai-settings --preset ollama --model gemma4:12b",
                     ".\\start.ps1 -Cli ai-models",
@@ -820,41 +832,43 @@ impl AssistantCraft {
                     ui.monospace(l);
                 }
                 ui.add_space(6.0);
-                ui.strong("Tool reference and MCP server");
+                ui.strong(ctx.t("Tool reference and MCP server"));
                 ui.monospace(".\\start.ps1 -Cli tools");
                 ui.monospace(".\\start.ps1 -Mcp");
-                ui.label(
+                ui.label(ctx.t(
                     "The MCP Server tab documents every tool, its arguments, roles and an example.",
-                );
+                ));
             }
-            5 => self.mcp_help(ui, &pal, role),
+            5 => self.mcp_help(ui, &pal, role, ctx.locale),
             6 => {
-                ui.strong("What a workflow is");
-                ui.label("A stored automation under FlowCraft > Workflows: a trigger, a role it runs as, and steps. It uses the same tools as the MCP server, so it sees only what its role may see.");
+                ui.strong(ctx.t("What a workflow is"));
+                ui.label(ctx.t("A stored automation under FlowCraft > Workflows: a trigger, a role it runs as, and steps. It uses the same tools as the MCP server, so it sees only what its role may see."));
                 ui.add_space(6.0);
-                ui.strong("Triggers");
-                ui.label("- Manual: only when someone presses Run.");
-                ui.label("- Schedule: due every N days after the last real run.");
-                ui.label("- Condition: due when a number crosses a line (runway, cash, outstanding, overdue invoices, low stock, top client share), at most once a day.");
-                ui.label(
+                ui.strong(ctx.t("Triggers"));
+                ui.label(ctx.t("- Manual: only when someone presses Run."));
+                ui.label(ctx.t("- Schedule: due every N days after the last real run."));
+                ui.label(ctx.t("- Condition: due when a number crosses a line (runway, cash, outstanding, overdue invoices, low stock, top client share), at most once a day."));
+                ui.label(ctx.t(
                     "- Event: started by another craft's event, e.g. order.paid from ShopCraft.",
+                ));
+                ui.label(ctx.t("Nothing runs in the background: due workflows start with Run due now, smbcraft-mcp flows due, or a scheduled task that calls it."));
+                ui.add_space(6.0);
+                ui.strong(ctx.t("Steps"));
+                ui.label(ctx.t("- Query: load records into a list (overdue invoices, drafts, low stock, renewals, open tasks, wiki lines, onboarding)."));
+                ui.label(
+                    ctx.t("- Condition: stop unless a value holds, e.g. {{overdue.count}} > 0."),
                 );
-                ui.label("Nothing runs in the background: due workflows start with Run due now, smbcraft-mcp flows due, or a scheduled task that calls it.");
+                ui.label(ctx.t("- AI: ask the configured model, once or per item; the answer is stored under a name."));
+                ui.label(ctx.t("- Compose: fill a text template, or join one line per item."));
+                ui.label(ctx.t("- Approval: wait for a person. Every step that changes data must come after one."));
+                ui.label(ctx.t("- Tool: call any SMBCraft tool, once or per item."));
+                ui.label(ctx.t("Values in {{...}}: today, company, context (the role's business summary), metrics.runway_months and the other metrics, a list's count, and item.field inside a per-item step."));
                 ui.add_space(6.0);
-                ui.strong("Steps");
-                ui.label("- Query: load records into a list (overdue invoices, drafts, low stock, renewals, open tasks, wiki lines, onboarding).");
-                ui.label("- Condition: stop unless a value holds, e.g. {{overdue.count}} > 0.");
-                ui.label("- AI: ask the configured model, once or per item; the answer is stored under a name.");
-                ui.label("- Compose: fill a text template, or join one line per item.");
-                ui.label("- Approval: wait for a person. Every step that changes data must come after one.");
-                ui.label("- Tool: call any SMBCraft tool, once or per item.");
-                ui.label("Values in {{...}}: today, company, context (the role's business summary), metrics.runway_months and the other metrics, a list's count, and item.field inside a per-item step.");
+                ui.strong(ctx.t("Approval and roles"));
+                ui.label(ctx.t("A run stops at each approval step and writes nothing until someone approves it under FlowCraft > Runs (or smbcraft-mcp flows approve). Agents over MCP can start, answer and reject runs, but never approve."));
+                ui.label(ctx.t("Only a role that can do everything the workflow's role can do may save, run or approve it."));
                 ui.add_space(6.0);
-                ui.strong("Approval and roles");
-                ui.label("A run stops at each approval step and writes nothing until someone approves it under FlowCraft > Runs (or smbcraft-mcp flows approve). Agents over MCP can start, answer and reject runs, but never approve.");
-                ui.label("Only a role that can do everything the workflow's role can do may save, run or approve it.");
-                ui.add_space(6.0);
-                ui.strong("Command line");
+                ui.strong(ctx.t("Command line"));
                 for l in [
                     ".\\start.ps1 -Cli flows list | templates | runs",
                     ".\\start.ps1 -Cli flows add payment_reminders",
@@ -866,7 +880,7 @@ impl AssistantCraft {
                 }
             }
             7 => {
-                ui.strong("Keyboard shortcuts");
+                ui.strong(ctx.t("Keyboard shortcuts"));
                 for l in [
                     "Ctrl + K: command palette (Enter runs the first match)",
                     "F1: help",
@@ -881,26 +895,28 @@ impl AssistantCraft {
                 }
             }
             _ => {
-                ui.strong("Architecture & persistence");
-                ui.label("- L1 smbcraft-core: domain model, insights, assistant context, SQLite store, Command::dispatch.");
-                ui.label("- smbcraft-ai: provider settings and grounded prompts over craft-ai (storytold/craft-libs).");
-                ui.label("- L2 smbcraft-mcp: clap CLI and MCP stdio server.");
-                ui.label("- L3 smbcraft-app: eframe/egui 0.37 shell; each craft is a SubApp module with its own state.");
-                ui.label("- Charts are drawn with the egui painter; no plotting dependency.");
+                ui.strong(ctx.t("Architecture & persistence"));
+                ui.label(ctx.t("- L1 smbcraft-core: domain model, insights, assistant context, SQLite store, Command::dispatch."));
+                ui.label(ctx.t("- smbcraft-ai: provider settings and grounded prompts over craft-ai (storytold/craft-libs)."));
+                ui.label(ctx.t("- L2 smbcraft-mcp: clap CLI and MCP stdio server."));
+                ui.label(ctx.t("- L3 smbcraft-app: eframe/egui 0.37 shell; each craft is a SubApp module with its own state."));
+                ui.label(
+                    ctx.t("- Charts are drawn with the egui painter; no plotting dependency."),
+                );
             }
         });
     }
 
-    fn mcp_help(&mut self, ui: &mut Ui, pal: &Palette, role: Role) {
+    fn mcp_help(&mut self, ui: &mut Ui, pal: &Palette, role: Role, locale: AppLocale) {
         use smbcraft_core::tools::{role_arg, roles_text, Group, TOOLS};
-        ui.strong("What it is");
+        ui.strong(locale.t("What it is"));
         ui.label(format!(
             "smbcraft-mcp runs a Model Context Protocol server over stdio (protocol 2026-07-28) with {} tools. It uses the same command bus and database as this app, so an agent sees the same records and obeys the same role rules, and its changes appear here.",
             TOOLS.len()
         ));
         ui.add_space(6.0);
-        ui.strong("Connect Claude Desktop or another client");
-        ui.label("Install the .mcpb bundle, or add this entry to claude_desktop_config.json (the path points next to this app):");
+        ui.strong(locale.t("Connect Claude Desktop or another client"));
+        ui.label(locale.t("Install the .mcpb bundle, or add this entry to claude_desktop_config.json (the path points next to this app):"));
         let exe = std::env::current_exe()
             .ok()
             .and_then(|p| p.parent().map(|d| d.join("smbcraft-mcp.exe")))
@@ -911,33 +927,38 @@ impl AssistantCraft {
             role_arg(role)
         );
         ui.monospace(&snippet);
-        if ui.button("Copy config").clicked() {
+        if ui.button(locale.t("Copy config")).clicked() {
             ui.ctx().copy_text(snippet.clone());
         }
-        ui.label("Any other client: smbcraft-mcp [--db PATH] [--role ROLE] mcp. From the repo: .\\start.ps1 -Mcp.");
+        ui.label(locale.t("Any other client: smbcraft-mcp [--db PATH] [--role ROLE] mcp. From the repo: .\\start.ps1 -Mcp."));
         ui.add_space(6.0);
-        ui.strong("Database, roles, money");
-        ui.label("- Without --db the server opens %LOCALAPPDATA%\\smbcraft\\smbcraft.db, the database this app uses.");
-        ui.label("- --role or SMBCRAFT_ROLE: ceo, finance, ops, stockroom or viewer. Calls outside the role return isError. Give an agent the narrowest role that does the job.");
-        ui.label("- Amounts are integer euro cents: 150000 is EUR 1,500.00. Ids come from the list tools.");
+        ui.strong(locale.t("Database, roles, money"));
+        ui.label(locale.t("- Without --db the server opens %LOCALAPPDATA%\\smbcraft\\smbcraft.db, the database this app uses."));
+        ui.label(locale.t("- --role or SMBCRAFT_ROLE: ceo, finance, ops, stockroom or viewer. Calls outside the role return isError. Give an agent the narrowest role that does the job."));
+        ui.label(locale.t("- Amounts are integer euro cents: 150000 is EUR 1,500.00. Ids come from the list tools."));
         ui.label(format!(
             "- Badges below are for your current role ({}).",
             role_arg(role)
         ));
         ui.add_space(6.0);
-        ui.strong("Typical sequences");
-        ui.label("- Bill a client: smb_list_clients, smb_add_invoice, smb_send_invoice, later smb_mark_invoice_paid.");
-        ui.label("- Month-end: smb_insights and smb_executive_cockpit, then smb_save_snapshot.");
+        ui.strong(locale.t("Typical sequences"));
+        ui.label(locale.t("- Bill a client: smb_list_clients, smb_add_invoice, smb_send_invoice, later smb_mark_invoice_paid."));
         ui.label(
-            "- Ground a model: smb_assistant_context returns what the in-app assistant sends.",
+            locale
+                .t("- Month-end: smb_insights and smb_executive_cockpit, then smb_save_snapshot."),
+        );
+        ui.label(
+            locale.t(
+                "- Ground a model: smb_assistant_context returns what the in-app assistant sends.",
+            ),
         );
         ui.add_space(8.0);
         let filtering = !self.mcp_filter.trim().is_empty();
         ui.horizontal(|ui| {
-            let l = ui.label("Filter tools");
+            let l = ui.label(locale.t("Filter tools"));
             ui.add(
                 egui::TextEdit::singleline(&mut self.mcp_filter)
-                    .hint_text("name, argument or text")
+                    .hint_text(locale.t("name, argument or text"))
                     .desired_width(260.0),
             )
             .labelled_by(l.id);
@@ -996,14 +1017,14 @@ impl AssistantCraft {
                         ui.label(line);
                     }
                     if t.args.is_empty() {
-                        ui.label("  No arguments.");
+                        ui.label(locale.t("  No arguments."));
                     }
                     ui.horizontal_wrapped(|ui| {
                         ui.small(format!("Roles: {}. Example:", roles_text(t)));
                         ui.monospace(t.example);
                         if ui
-                            .small_button("Copy")
-                            .on_hover_text("Copy a tools/call request with this example")
+                            .small_button(locale.t("Copy"))
+                            .on_hover_text(locale.t("Copy a tools/call request with this example"))
                             .clicked()
                         {
                             ui.ctx().copy_text(format!(

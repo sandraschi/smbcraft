@@ -421,17 +421,20 @@ impl SmbCraftApp {
     }
 
     fn render_menu_bar(&mut self, ectx: &egui::Context, ui: &mut egui::Ui) {
+        let loc = self.ctx.locale;
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("File", |ui| {
+            ui.menu_button(loc.t("File"), |ui| {
                 if self.ctx.engine.role().has(Permission::AdminReset)
-                    && ui.button("Reset Demo Seed").clicked()
+                    && ui.button(loc.t("Reset Demo Seed")).clicked()
                 {
                     let _ = self.ctx.run_cmd(Command::ResetDemoSeed);
                     self.ctx.status("Restored Vienna Studio demo dataset.");
                     ui.close();
                 }
                 if self.ctx.engine.role().has(Permission::AdminReset)
-                    && ui.button("Seed All Craft DBs (Demo Company)").clicked()
+                    && ui
+                        .button(loc.t("Seed All Craft DBs (Demo Company)"))
+                        .clicked()
                 {
                     let _ = self.ctx.run_cmd(Command::ResetDemoSeed);
                     let (seeded, errs) =
@@ -450,28 +453,28 @@ impl SmbCraftApp {
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Exit").clicked() {
+                if ui.button(loc.t("Exit")).clicked() {
                     ectx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
             });
-            ui.menu_button("Edit", |ui| {
+            ui.menu_button(loc.t("Edit"), |ui| {
                 if ui
-                    .add_enabled(self.ctx.engine.can_undo(), egui::Button::new("Undo"))
+                    .add_enabled(self.ctx.engine.can_undo(), egui::Button::new(loc.t("Undo")))
                     .clicked()
                 {
                     let _ = self.ctx.run_cmd(Command::Undo);
                     ui.close();
                 }
                 if ui
-                    .add_enabled(self.ctx.engine.can_redo(), egui::Button::new("Redo"))
+                    .add_enabled(self.ctx.engine.can_redo(), egui::Button::new(loc.t("Redo")))
                     .clicked()
                 {
                     let _ = self.ctx.run_cmd(Command::Redo);
                     ui.close();
                 }
             });
-            ui.menu_button("View", |ui| {
-                ui.menu_button("Skin", |ui| {
+            ui.menu_button(loc.t("View"), |ui| {
+                ui.menu_button(loc.t("Skin"), |ui| {
                     for s in Skin::ALL {
                         if ui.radio(self.ctx.skin == s, s.label()).clicked() {
                             self.set_skin(s);
@@ -479,7 +482,7 @@ impl SmbCraftApp {
                         }
                     }
                 });
-                ui.menu_button("Layout", |ui| {
+                ui.menu_button(loc.t("Layout"), |ui| {
                     for l in Layout::ALL {
                         if ui.radio(self.layout == l, l.label()).clicked() {
                             self.set_layout(l);
@@ -505,13 +508,13 @@ impl SmbCraftApp {
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Reset zoom").clicked() {
+                if ui.button(loc.t("Reset zoom")).clicked() {
                     self.zoom = 1.0;
                     ectx.set_zoom_factor(1.0);
                     ui.close();
                 }
             });
-            ui.menu_button("Insert", |ui| {
+            ui.menu_button(loc.t("Insert"), |ui| {
                 for (lbl, p, s) in [
                     ("New Invoice...", Page::Invoices, 0),
                     ("New Expense...", Page::Expenses, 0),
@@ -526,8 +529,8 @@ impl SmbCraftApp {
                     }
                 }
             });
-            ui.menu_button("Modify", |ui| {
-                if ui.button("Mark First Unpaid Invoice Paid").clicked() {
+            ui.menu_button(loc.t("Modify"), |ui| {
+                if ui.button(loc.t("Mark First Unpaid Invoice Paid")).clicked() {
                     if let Some(inv) = self
                         .ctx
                         .engine
@@ -541,7 +544,7 @@ impl SmbCraftApp {
                     }
                     ui.close();
                 }
-                if ui.button("Toggle First Open Task").clicked() {
+                if ui.button(loc.t("Toggle First Open Task")).clicked() {
                     if let Some(t) = self.ctx.engine.tasks_view().into_iter().find(|t| !t.done) {
                         let id = t.id;
                         let _ = self.ctx.run_cmd(Command::ToggleTask { id });
@@ -549,20 +552,20 @@ impl SmbCraftApp {
                     ui.close();
                 }
             });
-            ui.menu_button("Commands", |ui| {
-                if ui.button("Command Palette (Ctrl+K)").clicked() {
+            ui.menu_button(loc.t("Commands"), |ui| {
+                if ui.button(loc.t("Command Palette (Ctrl+K)")).clicked() {
                     self.show_command_palette = true;
                     self.palette_focus = true;
                     ui.close();
                 }
-                if ui.button("Refresh P&L Summary").clicked() {
+                if ui.button(loc.t("Refresh P&L Summary")).clicked() {
                     let _ = self.ctx.run_cmd(Command::Summary);
                     let net = format_eur(self.ctx.summary.net_cashflow_cents);
                     self.ctx.status(format!("Net Cashflow: {net}"));
                     ui.close();
                 }
             });
-            ui.menu_button("Window", |ui| {
+            ui.menu_button(loc.t("Window"), |ui| {
                 for e in self.entries() {
                     ui.menu_button(e.title, |ui| {
                         for s in &e.pages {
@@ -574,26 +577,26 @@ impl SmbCraftApp {
                     });
                 }
             });
-            ui.menu_button("Help", |ui| {
-                if ui.button("Command Palette (Ctrl+K)").clicked() {
+            ui.menu_button(loc.t("Help"), |ui| {
+                if ui.button(loc.t("Command Palette (Ctrl+K)")).clicked() {
                     self.show_command_palette = true;
                     self.palette_focus = true;
                     ui.close();
                 }
-                if ui.button("Keyboard Shortcuts").clicked() {
+                if ui.button(loc.t("Keyboard Shortcuts")).clicked() {
                     self.show_shortcuts = true;
                     ui.close();
                 }
-                if ui.button("Documentation (F1)").clicked() {
+                if ui.button(loc.t("Documentation (F1)")).clicked() {
                     self.goto(Page::Help, 0);
                     ui.close();
                 }
                 ui.separator();
-                if ui.button("Licenses").clicked() {
+                if ui.button(loc.t("Licenses")).clicked() {
                     self.show_licenses = true;
                     ui.close();
                 }
-                if ui.button("About SMBCraft").clicked() {
+                if ui.button(loc.t("About SMBCraft")).clicked() {
                     self.show_about = true;
                     ui.close();
                 }
@@ -625,7 +628,7 @@ impl SmbCraftApp {
                 }
                 if ui
                     .button(self.layout.label())
-                    .on_hover_text("Next layout (Ctrl+Shift+L)")
+                    .on_hover_text(loc.t("Next layout (Ctrl+Shift+L)"))
                     .clicked()
                 {
                     self.set_layout(self.layout.next());
@@ -667,7 +670,9 @@ impl SmbCraftApp {
                     let jur = self.ctx.engine.ws.jurisdiction;
                     if ui
                         .button(RichText::new(format!("{} | {}", jur.code(), cur.code())).small())
-                        .on_hover_text("Open SetupCraft (Jurisdiction, Currency & Founding Wizard)")
+                        .on_hover_text(
+                            loc.t("Open SetupCraft (Jurisdiction, Currency & Founding Wizard)"),
+                        )
                         .clicked()
                     {
                         self.goto(Page::Founding, 1);
@@ -729,6 +734,7 @@ impl SmbCraftApp {
     }
 
     fn search_box(&mut self, ui: &mut egui::Ui, width: f32) {
+        let loc = self.ctx.locale;
         let hint = self.ctx.t("Filter this page...");
         ui.horizontal(|ui| {
             ui.add(
@@ -736,7 +742,7 @@ impl SmbCraftApp {
                     .desired_width(width)
                     .hint_text(hint),
             );
-            if !self.ctx.search_query.is_empty() && ui.small_button("Clear").clicked() {
+            if !self.ctx.search_query.is_empty() && ui.small_button(loc.t("Clear")).clicked() {
                 self.ctx.search_query.clear();
             }
         });
@@ -1088,19 +1094,20 @@ impl SmbCraftApp {
     }
 
     fn render_modals(&mut self, ectx: &egui::Context) {
+        let loc = self.ctx.locale;
         if self.show_about {
-            egui::Window::new("About SMBCraft")
+            egui::Window::new(loc.t("About SMBCraft"))
                 .collapsible(false)
                 .resizable(false)
                 .open(&mut self.show_about)
                 .show(ectx, |ui| {
                     ui.heading(format!("SMBCraft v{}", env!("CARGO_PKG_VERSION")));
-                    ui.label("Pure-Rust Small Business & Freelancer Backoffice Suite");
-                    ui.label("Dual-licensed MIT OR Apache-2.0");
+                    ui.label(loc.t("Pure-Rust Small Business & Freelancer Backoffice Suite"));
+                    ui.label(loc.t("Dual-licensed MIT OR Apache-2.0"));
                 });
         }
         if self.show_licenses {
-            egui::Window::new("Licenses")
+            egui::Window::new(loc.t("Licenses"))
                 .collapsible(false)
                 .resizable(true)
                 .default_width(500.0)
@@ -1114,7 +1121,7 @@ impl SmbCraftApp {
                 });
         }
         if self.show_shortcuts {
-            egui::Window::new("Keyboard Shortcuts")
+            egui::Window::new(loc.t("Keyboard Shortcuts"))
                 .collapsible(false)
                 .resizable(false)
                 .open(&mut self.show_shortcuts)
@@ -1135,7 +1142,7 @@ impl SmbCraftApp {
             let mut open = true;
             let mut chosen: Option<PaletteAction> = None;
             let actions = self.palette_actions();
-            egui::Window::new("Command Palette")
+            egui::Window::new(loc.t("Command Palette"))
                 .collapsible(false)
                 .resizable(false)
                 .default_width(420.0)
@@ -1145,7 +1152,7 @@ impl SmbCraftApp {
                     let resp = ui.add(
                         egui::TextEdit::singleline(&mut self.palette_filter)
                             .desired_width(f32::INFINITY)
-                            .hint_text("Type to filter, Enter runs the first match"),
+                            .hint_text(loc.t("Type to filter, Enter runs the first match")),
                     );
                     if std::mem::take(&mut self.palette_focus) {
                         resp.request_focus();
@@ -1181,7 +1188,7 @@ impl SmbCraftApp {
                                 ui.add_space(6.0);
                                 ui.separator();
                                 ui.label(
-                                    RichText::new("LIVE CRAFT RECORDS")
+                                    RichText::new(loc.t("LIVE CRAFT RECORDS"))
                                         .size(10.5)
                                         .strong()
                                         .color(self.ctx.pal.muted),
@@ -1195,7 +1202,7 @@ impl SmbCraftApp {
                                 }
                             }
                             if matches.is_empty() && fleet_hits.is_empty() {
-                                ui.label("No matching command or record.");
+                                ui.label(loc.t("No matching command or record."));
                             }
                         });
                 });

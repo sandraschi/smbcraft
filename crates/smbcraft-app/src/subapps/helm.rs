@@ -225,12 +225,12 @@ fn overview(ui: &mut Ui, ctx: &mut SmbContext) {
                             jump = Some((*page, *sub));
                         }
                     }
-                    if ui.button("Refresh Live Fleet").clicked() {
+                    if ui.button(ctx.t("Refresh Live Fleet")).clicked() {
                         refresh_now = true;
                     }
                     if ui
-                        .button("Sync Craft Bus")
-                        .on_hover_text("Import waiting craft-biz / ShopCraft bus events and refresh live fleet telemetry")
+                        .button(ctx.t("Sync Craft Bus"))
+                        .on_hover_text(ctx.t("Import waiting craft-biz / ShopCraft bus events and refresh live fleet telemetry"))
                         .clicked()
                     {
                         sync_bus_now = true;
