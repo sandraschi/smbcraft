@@ -16,6 +16,7 @@ pub mod fleet;
 pub mod founding;
 pub mod insights;
 pub mod model;
+pub mod onboarding;
 pub mod shopbus;
 pub mod stocking;
 pub mod tasking;
