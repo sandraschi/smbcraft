@@ -7,8 +7,9 @@ use crate::context::{AppLocale, Page, SmbContext};
 use crate::ui::widgets;
 use eframe::egui::{self, RichText, Ui};
 use smbcraft_core::founding::{
-    estimate_employer_cost, find_form, forms_for, grants_for, simulate_convertible_dilution,
-    FounderMode, LEGAL_FORMS,
+    estimate_employer_cost, find_form, forms_for, grants_for, render_at_uva_bmd_csv,
+    render_cap_table_csv, render_ebinterface_xml, render_startup_pack_html,
+    simulate_convertible_dilution, FounderMode, StartupPackInput, LEGAL_FORMS,
 };
 use smbcraft_core::model::{format_money, CurrencyCode, Jurisdiction, TaskPriority};
 use smbcraft_core::Command;
@@ -763,6 +764,26 @@ impl SetupCraft {
                 let l4 = ui.label("HW Batch CapEx:");
                 ui.add(egui::TextEdit::singleline(&mut self.sim_capex_eur).desired_width(80.0))
                     .labelled_by(l4.id);
+                if ui
+                    .button("Load StockCraft BOM")
+                    .on_hover_text(
+                        "Sum current StockCraft inventory/BOM batch value into HW Batch CapEx",
+                    )
+                    .clicked()
+                {
+                    let view = ctx.engine.workspace_view();
+                    let bom_cents: i64 = view
+                        .products
+                        .iter()
+                        .map(|p| p.unit_price_cents.saturating_mul(p.stock_qty.max(1)))
+                        .sum();
+                    self.sim_capex_eur = format!("{:.0}", bom_cents as f64 / 100.0);
+                    ctx.status(format!(
+                        "Loaded {} StockCraft BOM/catalog items ({}) into HW Batch CapEx.",
+                        view.products.len(),
+                        format_money(bom_cents, cur)
+                    ));
+                }
             });
             ui.horizontal_wrapped(|ui| {
                 let l5 = ui.label(format!("Hire Gross/mo ({}):", cur.code()));
@@ -896,6 +917,108 @@ impl SetupCraft {
                 );
                 ui.add_space(3.0);
             }
+        });
+
+        ui.add_space(8.0);
+        // 4. Steuerberater, Investor & e-Invoicing Export Pack
+        widgets::card(ui, &pal, |ui| {
+            ui.label(
+                RichText::new("Exports for Steuerberater, Grants & Angels (AT/EU)")
+                    .strong()
+                    .size(16.0)
+                    .color(pal.text),
+            );
+            ui.label(
+                RichText::new(
+                    "Writes self-contained files to %LOCALAPPDATA%\\smbcraft\\exports (or sibling exports/ under --db).",
+                )
+                .small()
+                .color(pal.muted),
+            );
+            ui.add_space(4.0);
+            let export_dir = ctx
+                .db_path
+                .as_ref()
+                .and_then(|p| p.parent().map(|d| d.join("exports")))
+                .unwrap_or_else(|| std::env::temp_dir().join("smbcraft_exports"));
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Export Startup Pack (HTML)").clicked() {
+                    let view = ctx.engine.workspace_view();
+                    let inp = StartupPackInput {
+                        founder_cash_cents: cash_c,
+                        angel_cents: angel_c,
+                        grant_cents: grant_c,
+                        hw_capex_cents: capex_c,
+                        opex_monthly_cents: opex_c,
+                        hire_gross_monthly_cents: hire_gross_c,
+                        hire_count: hire_n,
+                        geringfuegig: self.sim_geringfuegig,
+                        note_principal_cents: principal_c,
+                        note_cap_cents: cap_c,
+                        note_discount_pct: disc,
+                        note_pre_money_cents: pre_c,
+                    };
+                    let html = render_startup_pack_html(&view, &inp);
+                    let path = export_dir.join(format!("startup_pack_{}.html", jur.code()));
+                    match std::fs::create_dir_all(&export_dir)
+                        .and_then(|()| std::fs::write(&path, html))
+                    {
+                        Ok(()) => {
+                            ctx.status(format!("Exported startup pack -> {}", path.display()))
+                        }
+                        Err(e) => ctx.status(format!("Export failed: {e}")),
+                    }
+                }
+                if ui.button("Export Cap Table (CSV)").clicked() {
+                    let view = ctx.engine.workspace_view();
+                    let csv = render_cap_table_csv(&view);
+                    let path = export_dir.join("cap_table.csv");
+                    match std::fs::create_dir_all(&export_dir)
+                        .and_then(|()| std::fs::write(&path, csv))
+                    {
+                        Ok(()) => {
+                            ctx.status(format!("Exported Cap Table CSV -> {}", path.display()))
+                        }
+                        Err(e) => ctx.status(format!("Export failed: {e}")),
+                    }
+                }
+                if ui.button("Export AT UVA / BMD (CSV)").clicked() {
+                    let view = ctx.engine.workspace_view();
+                    let csv = render_at_uva_bmd_csv(&view);
+                    let path = export_dir.join("uva_bmd_journal.csv");
+                    match std::fs::create_dir_all(&export_dir)
+                        .and_then(|()| std::fs::write(&path, csv))
+                    {
+                        Ok(()) => {
+                            ctx.status(format!("Exported AT UVA/BMD CSV -> {}", path.display()))
+                        }
+                        Err(e) => ctx.status(format!("Export failed: {e}")),
+                    }
+                }
+                if ui.button("Export Invoice (ebInterface 6.1 XML)").clicked() {
+                    let view = ctx.engine.workspace_view();
+                    if let Some(inv) = view.invoices.first() {
+                        match render_ebinterface_xml(&view, &inv.id) {
+                            Ok(xml) => {
+                                let path =
+                                    export_dir.join(format!("invoice_{}_ebinterface.xml", inv.id));
+                                match std::fs::create_dir_all(&export_dir)
+                                    .and_then(|()| std::fs::write(&path, xml))
+                                {
+                                    Ok(()) => ctx.status(format!(
+                                        "Exported ebInterface 6.1 XML -> {}",
+                                        path.display()
+                                    )),
+                                    Err(e) => ctx.status(format!("Export failed: {e}")),
+                                }
+                            }
+                            Err(e) => ctx.status(format!("ebInterface export failed: {e}")),
+                        }
+                    } else {
+                        ctx.status("No invoices available to export.");
+                    }
+                }
+            });
         });
 
         if let Some((name, agency)) = add_grant_task {

@@ -42,6 +42,8 @@ pub const WATCHED: &[(&str, Permission)] = &[
     ("billcraft", Permission::ViewInvoices),
     ("stockcraft", Permission::ViewCatalog),
     ("taskcraft", Permission::ViewTasks),
+    ("dealcraft", Permission::ViewClients),
+    ("contractcraft", Permission::ViewContracts),
 ];
 /// The source name SMBCraft's own events carry.
 pub const SOURCE: &str = "smbcraft";
@@ -516,7 +518,10 @@ mod tests {
 
         e.set_role(Role::Stockroom);
         let res = watch(&mut e, &b.0, false);
-        assert_eq!(res["data"]["skipped_crafts"], json!(["billcraft"]));
+        assert_eq!(
+            res["data"]["skipped_crafts"],
+            json!(["billcraft", "dealcraft", "contractcraft"])
+        );
         assert_eq!(e.ws.shop_imports.len(), 1);
         assert_eq!(
             e.bus_status(&b.0)["crafts"][0]["recent_rejections"],

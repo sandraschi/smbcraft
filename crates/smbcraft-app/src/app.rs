@@ -1888,6 +1888,22 @@ mod tests {
     }
 
     #[test]
+    fn headless_egui_kittest_setup_funding_dealcraft_and_helm_bus_render() {
+        let mut app = SmbCraftApp::new_headless();
+        app.goto(Page::Founding, 3);
+        assert_eq!((app.page, app.subpage), (Page::Founding, 3));
+        render_page_once(&mut app);
+
+        app.goto(Page::Deals, 0);
+        assert_eq!((app.page, app.subpage), (Page::Deals, 0));
+        render_page_once(&mut app);
+
+        app.goto(Page::Dashboard, 0);
+        assert_eq!((app.page, app.subpage), (Page::Dashboard, 0));
+        render_page_once(&mut app);
+    }
+
+    #[test]
     fn cockpit_and_team_sections_are_distinct_subpages() {
         let flat = app_flat();
         for (page, expected) in [(Page::Cockpit, 3), (Page::Team, 3), (Page::Invoices, 2)] {

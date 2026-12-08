@@ -6,8 +6,8 @@
 //! Steuerberater / Solicitor / CPA.
 
 use crate::model::{
-    Account, CurrencyCode, ExecutiveSnapshot, Jurisdiction, ShareholderGrant, TaskItem,
-    TaskPriority, WikiPage,
+    format_money, Account, CurrencyCode, ExecutiveSnapshot, InvoiceStatus, Jurisdiction,
+    ShareholderGrant, SmbWorkspace, TaskItem, TaskPriority, WikiPage,
 };
 use crate::{today_iso, SmbEngine};
 use serde::{Deserialize, Serialize};
@@ -848,6 +848,278 @@ pub fn grants_for(country: Jurisdiction) -> Vec<&'static GrantProgram> {
         .collect()
 }
 
+/// Inputs from the SetupCraft Runway & Convertible Dilution simulators for
+/// generating a printable Investor / Grant / Steuerberater briefing pack.
+#[derive(Debug, Clone)]
+pub struct StartupPackInput {
+    pub founder_cash_cents: i64,
+    pub angel_cents: i64,
+    pub grant_cents: i64,
+    pub hw_capex_cents: i64,
+    pub opex_monthly_cents: i64,
+    pub hire_gross_monthly_cents: i64,
+    pub hire_count: i64,
+    pub geringfuegig: bool,
+    pub note_principal_cents: i64,
+    pub note_cap_cents: i64,
+    pub note_discount_pct: f64,
+    pub note_pre_money_cents: i64,
+}
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// Render a self-contained printable HTML briefing pack (Cap Table, 14x Employer Cost,
+/// Runway Shock, Convertible Dilution, and Jurisdiction Grant Checklist).
+pub fn render_startup_pack_html(ws: &SmbWorkspace, inp: &StartupPackInput) -> String {
+    use std::fmt::Write as _;
+    let cur = ws.currency;
+    let jur = ws.jurisdiction;
+    let emp = estimate_employer_cost(jur, inp.hire_gross_monthly_cents, inp.geringfuegig);
+    let monthly_payroll = emp
+        .monthly_true_burn_cents
+        .saturating_mul(inp.hire_count.max(0));
+    let monthly_burn = monthly_payroll.saturating_add(inp.opex_monthly_cents);
+    let net_cash = inp
+        .founder_cash_cents
+        .saturating_add(inp.angel_cents)
+        .saturating_add(inp.grant_cents)
+        .saturating_sub(inp.hw_capex_cents);
+    let runway = if monthly_burn > 0 && net_cash > 0 {
+        net_cash as f64 / monthly_burn as f64
+    } else {
+        0.0
+    };
+    let dil = simulate_convertible_dilution(
+        inp.note_principal_cents,
+        inp.note_cap_cents,
+        inp.note_discount_pct,
+        inp.note_pre_money_cents,
+    );
+    let total_shares: u64 = ws.shareholders.iter().map(|s| s.shares).sum();
+    let mut out = String::with_capacity(4096);
+    let _ = writeln!(
+        out,
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+         <title>{} -- Startup Briefing Pack</title>\
+         <style>body{{font-family:system-ui,sans-serif;max-width:900px;margin:24px auto;color:#111;line-height:1.45}}\
+         h1,h2{{border-bottom:1px solid #ddd;padding-bottom:4px}}table{{width:100%;border-collapse:collapse;margin:10px 0 20px}}\
+         th,td{{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:14px}}th{{background:#f5f5f5}}\
+         .kpi{{display:inline-block;padding:8px 12px;margin:4px 8px 4px 0;border:1px solid #ccc;border-radius:6px}}</style></head><body>",
+        html_escape(&ws.title)
+    );
+    let _ = writeln!(
+        out,
+        "<h1>{} -- Investor, Grant &amp; Steuerberater Pack</h1><p>Jurisdiction: <strong>{}</strong> | Currency: <strong>{}</strong></p>",
+        html_escape(&ws.title),
+        jur.label(),
+        cur.code()
+    );
+    let _ = writeln!(
+        out,
+        "<h2>1. Runway &amp; True Employer Cost ({}x)</h2>\
+         <div class=\"kpi\">Net Cash after HW CapEx: <strong>{}</strong></div>\
+         <div class=\"kpi\">True Burn / mo: <strong>{}</strong></div>\
+         <div class=\"kpi\">Runway: <strong>{:.1} months</strong></div>\
+         <div class=\"kpi\">True Cost / Hire: <strong>{} / yr</strong> (+{}% vs 12x)</div>",
+        emp.payments_per_year,
+        format_money(net_cash, cur),
+        format_money(monthly_burn, cur),
+        runway,
+        format_money(emp.annual_total_cents, cur),
+        emp.hidden_uplift_pct
+    );
+    let _ = writeln!(
+        out,
+        "<h2>2. Wandeldarlehen / SAFE Dilution</h2>\
+         <p>{} | Effective Val: <strong>{}</strong> | Angel Post-Money: <strong>{:.2}%</strong> | Founders Retain: <strong>{:.2}%</strong></p>",
+        dil.conversion_mechanism,
+        format_money(dil.effective_valuation_cents, cur),
+        dil.angel_ownership_pct,
+        dil.founders_retained_pct
+    );
+    let _ = writeln!(
+        out,
+        "<h2>3. Cap Table ({} shareholders, {} total shares)</h2>\
+         <table><tr><th>Name</th><th>Role</th><th>Shares</th><th>Ownership</th><th>Vesting / Cliff</th><th>Paid-in</th></tr>",
+        ws.shareholders.len(),
+        total_shares
+    );
+    for sh in &ws.shareholders {
+        let pct = if total_shares == 0 {
+            0.0
+        } else {
+            (sh.shares as f64 / total_shares as f64) * 100.0
+        };
+        let _ = writeln!(
+            out,
+            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{:.2}%</td><td>{}m / {}m</td><td>{}</td></tr>",
+            html_escape(&sh.name),
+            html_escape(&sh.role),
+            sh.shares,
+            pct,
+            sh.vesting_months,
+            sh.cliff_months,
+            format_money(sh.paid_in_cents, cur)
+        );
+    }
+    let _ = writeln!(
+        out,
+        "</table><h2>4. Non-Dilutive Grants ({})</h2><ul>",
+        jur.label()
+    );
+    for g in grants_for(jur) {
+        let _ = writeln!(
+            out,
+            "<li><strong>{}</strong> ({}) -- {}: {}</li>",
+            html_escape(g.name),
+            html_escape(g.agency),
+            html_escape(g.funding_range),
+            html_escape(g.focus)
+        );
+    }
+    let _ = writeln!(out, "</ul></body></html>");
+    out
+}
+
+/// Export Cap Table as RFC-4180 CSV.
+pub fn render_cap_table_csv(ws: &SmbWorkspace) -> String {
+    use std::fmt::Write as _;
+    let total_shares: u64 = ws.shareholders.iter().map(|s| s.shares).sum();
+    let mut out = String::from(
+        "id,name,role,shares,ownership_pct,vesting_months,cliff_months,start_date,paid_in_cents,eighty_three_b_filed\n",
+    );
+    for sh in &ws.shareholders {
+        let pct = if total_shares == 0 {
+            0.0
+        } else {
+            (sh.shares as f64 / total_shares as f64) * 100.0
+        };
+        let _ = writeln!(
+            out,
+            "{},\"{}\",\"{}\",{},{:.4},{},{},{},{},{}",
+            sh.id,
+            sh.name.replace('"', "\"\""),
+            sh.role.replace('"', "\"\""),
+            sh.shares,
+            pct,
+            sh.vesting_months,
+            sh.cliff_months,
+            sh.start_date,
+            sh.paid_in_cents,
+            sh.eighty_three_b_filed
+        );
+    }
+    out
+}
+
+/// Export Austrian BMD/DATEV-compatible journal CSV with UVA (20% USt / Vorsteuer) summary rows.
+pub fn render_at_uva_bmd_csv(ws: &SmbWorkspace) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::from(
+        "satzart;belegdatum;belegnr;konto;gegenkonto;buchungstext;betrag_eur;ust_pct;ust_eur\n",
+    );
+    let mut output_vat_cents: i64 = 0;
+    let mut input_vat_cents: i64 = 0;
+    for inv in &ws.invoices {
+        if matches!(inv.status, InvoiceStatus::Paid | InvoiceStatus::Sent) {
+            let vat = (inv.amount_cents * 20) / 120;
+            output_vat_cents = output_vat_cents.saturating_add(vat);
+            let _ = writeln!(
+                out,
+                "0;{};{};2000;4000;\"{}\";{:.2};20;{:.2}",
+                inv.due_date,
+                inv.id,
+                inv.title.replace('"', "\"\""),
+                inv.amount_cents as f64 / 100.0,
+                vat as f64 / 100.0
+            );
+        }
+    }
+    for exp in &ws.expenses {
+        let (vat_pct, vat) = if exp.deductible {
+            (20, (exp.amount_cents * 20) / 120)
+        } else {
+            (0, 0)
+        };
+        input_vat_cents = input_vat_cents.saturating_add(vat);
+        let _ = writeln!(
+            out,
+            "0;{};{};7000;3300;\"{} ({})\";{:.2};{};{:.2}",
+            exp.date,
+            exp.id,
+            exp.vendor.replace('"', "\"\""),
+            exp.category.replace('"', "\"\""),
+            -(exp.amount_cents as f64 / 100.0),
+            vat_pct,
+            -(vat as f64 / 100.0)
+        );
+    }
+    let zahllast = output_vat_cents.saturating_sub(input_vat_cents);
+    let _ = writeln!(
+        out,
+        "UVA_SUMMARY;;;3500;2500;\"USt Zahllast (Output {:.2} - Vorsteuer {:.2})\";{:.2};20;{:.2}",
+        output_vat_cents as f64 / 100.0,
+        input_vat_cents as f64 / 100.0,
+        zahllast as f64 / 100.0,
+        zahllast as f64 / 100.0
+    );
+    out
+}
+
+/// Export an invoice as Austrian ebInterface 6.1 XML (B2G / B2B e-Rechnung).
+pub fn render_ebinterface_xml(ws: &SmbWorkspace, invoice_id: &str) -> Result<String, String> {
+    let inv = ws
+        .invoices
+        .iter()
+        .find(|i| i.id == invoice_id)
+        .ok_or_else(|| format!("invoice '{invoice_id}' not found"))?;
+    let client_name = ws
+        .clients
+        .iter()
+        .find(|c| c.id == inv.client_id)
+        .map(|c| c.company.as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Customer");
+    let gross = inv.amount_cents as f64 / 100.0;
+    let net = gross / 1.20;
+    let vat = gross - net;
+    Ok(format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <Invoice xmlns=\"http://www.ebinterface.at/schema/6p1/\" GeneratingSystem=\"SMBCraft 0.1.0\" DocumentType=\"Invoice\" InvoiceCurrency=\"{cur}\">\n\
+           <InvoiceNumber>{id}</InvoiceNumber>\n\
+           <InvoiceDate>{date}</InvoiceDate>\n\
+           <Biller><Address><Name>{biller}</Name><Country CountryCode=\"{cc}\">{country}</Country></Address></Biller>\n\
+           <InvoiceRecipient><Address><Name>{client}</Name></Address></InvoiceRecipient>\n\
+           <Details><ItemList><ListLineItem>\n\
+             <Description>{title}</Description>\n\
+             <Quantity Unit=\"STK\">1</Quantity>\n\
+             <UnitPrice>{net:.2}</UnitPrice>\n\
+             <TaxItem><TaxableAmount>{net:.2}</TaxableAmount><TaxPercent TaxCategoryCode=\"S\">20</TaxPercent><TaxAmount>{vat:.2}</TaxAmount></TaxItem>\n\
+             <LineItemAmount>{net:.2}</LineItemAmount>\n\
+           </ListLineItem></ItemList></Details>\n\
+           <Tax><TaxItem><TaxableAmount>{net:.2}</TaxableAmount><TaxPercent TaxCategoryCode=\"S\">20</TaxPercent><TaxAmount>{vat:.2}</TaxAmount></TaxItem></Tax>\n\
+           <TotalGrossAmount>{gross:.2}</TotalGrossAmount>\n\
+           <PayableAmount>{gross:.2}</PayableAmount>\n\
+         </Invoice>\n",
+        cur = ws.currency.code(),
+        id = html_escape(&inv.id),
+        date = html_escape(&inv.due_date),
+        biller = html_escape(&ws.title),
+        cc = ws.jurisdiction.code(),
+        country = ws.jurisdiction.label(),
+        client = html_escape(client_name),
+        title = html_escape(&inv.title),
+        net = net,
+        vat = vat,
+        gross = gross,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -947,5 +1219,42 @@ mod tests {
         assert!(grants_for(Jurisdiction::Austria).len() >= 3);
         assert!(!grants_for(Jurisdiction::UnitedKingdom).is_empty());
         assert!(!grants_for(Jurisdiction::UnitedStates).is_empty());
+    }
+
+    #[test]
+    fn tier2_exports_html_cap_table_uva_bmd_and_ebinterface_xml() {
+        let eng = SmbEngine::new_with_demo();
+        let inp = StartupPackInput {
+            founder_cash_cents: 1_500_000,
+            angel_cents: 10_000_000,
+            grant_cents: 5_000_000,
+            hw_capex_cents: 2_500_000,
+            opex_monthly_cents: 180_000,
+            hire_gross_monthly_cents: 200_000,
+            hire_count: 1,
+            geringfuegig: false,
+            note_principal_cents: 10_000_000,
+            note_cap_cents: 100_000_000,
+            note_discount_pct: 20.0,
+            note_pre_money_cents: 200_000_000,
+        };
+        let html = render_startup_pack_html(&eng.ws, &inp);
+        assert!(html.contains("Investor, Grant &amp; Steuerberater Pack"));
+        assert!(html.contains("FFG Basisprogramm"));
+
+        let cap = render_cap_table_csv(&eng.ws);
+        assert!(cap.starts_with("id,name,role,shares,ownership_pct"));
+
+        let uva = render_at_uva_bmd_csv(&eng.ws);
+        assert!(uva.contains("UVA_SUMMARY"));
+        assert!(uva.contains("USt Zahllast"));
+
+        if let Some(first_inv) = eng.ws.invoices.first() {
+            let xml = render_ebinterface_xml(&eng.ws, &first_inv.id);
+            assert!(xml.is_ok());
+            let xml = xml.unwrap_or_default();
+            assert!(xml.contains("http://www.ebinterface.at/schema/6p1/"));
+            assert!(xml.contains(&first_inv.id));
+        }
     }
 }

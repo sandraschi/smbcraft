@@ -77,6 +77,18 @@ pub fn context(engine: &SmbEngine) -> String {
                 );
             }
         }
+        let sample_emp = crate::founding::estimate_employer_cost(ws.jurisdiction, 300_000, false);
+        let grants = crate::founding::grants_for(ws.jurisdiction);
+        let grant_names: Vec<&str> = grants.iter().map(|g| g.name).collect();
+        let _ = writeln!(
+            out,
+            "\n## Startup Hiring & Grants ({})\nEmployer cost rule: {}x payments/yr (+{}% above naive 12x gross). Available non-dilutive grants: {}. Craft Bus recorded events: {}.",
+            ws.jurisdiction.label(),
+            sample_emp.payments_per_year,
+            sample_emp.hidden_uplift_pct,
+            grant_names.join(", "),
+            ws.shop_imports.len(),
+        );
     }
     if role.has(Permission::ViewCockpit) {
         let c = engine.compute_cockpit();

@@ -1771,6 +1771,26 @@ pub fn templates() -> Vec<(&'static str, &'static str, Workflow)> {
                 tool("smb_request_task", json!({ "title": "US Compliance ({{today}}): Verify IRS 1040-ES / DE Franchise Tax & contractor W-9s", "project": "Compliance (US)", "priority": "high" })),
             ],
         )),
+        ("deal_won_handover", "Sales Ops", wf(
+            "DealCraft Won -> Onboarding & Contract Task",
+            "When DealCraft emits a deal.won bus event, ask approval and file a high-priority onboarding task in TaskCraft.",
+            Role::Ops,
+            Trigger::Event { event: "deal.won".into() },
+            vec![
+                approval("Deal won on Craft Bus ({{today}}). File onboarding & invoice hand-off task in TaskCraft?"),
+                tool("smb_request_task", json!({ "title": "Onboard won DealCraft customer & verify BillCraft/ContractCraft hand-off ({{today}})", "project": "Sales Handover", "priority": "high" })),
+            ],
+        )),
+        ("shop_order_fulfillment", "Operations", wf(
+            "ShopCraft Order -> Fulfillment & Stock Check",
+            "When ShopCraft emits a shop.order bus event, ask approval and file a fulfillment task in TaskCraft.",
+            Role::Ops,
+            Trigger::Event { event: "shop.order".into() },
+            vec![
+                approval("New ShopCraft order on Craft Bus ({{today}}). File fulfillment & stock check task in TaskCraft?"),
+                tool("smb_request_task", json!({ "title": "Fulfill ShopCraft order & confirm StockCraft batch inventory ({{today}})", "project": "Fulfillment", "priority": "normal" })),
+            ],
+        )),
     ]
 }
 
@@ -1796,6 +1816,8 @@ pub const TEMPLATE_KEYS: &[&str] = &[
     "at_compliance_calendar",
     "uk_compliance_calendar",
     "us_compliance_calendar",
+    "deal_won_handover",
+    "shop_order_fulfillment",
 ];
 
 /// The workflows the demo workspace starts with.
