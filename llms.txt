@@ -1,0 +1,26 @@
+# SMBCraft
+
+> Native Rust backoffice workstation and MCP server for small businesses (19 embedded craft domains, SQLite storage, file-based `craft-biz` event bus, and multi-jurisdiction founding/compliance support).
+
+## Summary
+SMBCraft unifies clients, invoicing, contracts, expenses, accounts, time tracking, tasks, assets, stock, team onboarding, wiki, workflows, and executive briefings in a single native egui desktop app + MCP stdio server (`smb_*` tools). Receives company onboarding seeds from `setupcraft` via `company.onboarded` on the `craft-biz` file bus (`%LOCALAPPDATA%\craft-biz\bus` or `CRAFT_BIZ_BUS`).
+
+## Docs
+- [README.md](README.md): Overview, features, embedded crafts, and install.
+- [docs/PRD.md](docs/PRD.md): Product requirements and scope.
+- [HANDOVER.md](HANDOVER.md): Current branch/commit state (local-only if gitignored).
+
+## Key Code
+- `crates/smbcraft-core/src/lib.rs`: `SmbEngine` state, commands, and workspace persistence (`save_db`, `open_or_seed`).
+- `crates/smbcraft-core/src/model.rs`: `Jurisdiction`, `CurrencyCode`, `SmbWorkspace`, `TeamMember`, `Account`, `TaskItem`, `Asset`, `WikiPage`, `Invoice`, `Contract`, `Expense`.
+- `crates/smbcraft-core/src/db.rs`: SQLite persistence (`save_to_db`, `load_from_db`, `default_db_path`).
+- `crates/smbcraft-core/src/onboarding.rs`: Idempotent `setupcraft` package importer (`import_setupcraft_payload`, `import_setupcraft_dir`) and SMB bus inbox drain (`drain_setupcraft_inbox`).
+- `crates/smbcraft-core/src/shopbus.rs`: `craft-biz` file-bus watcher and emitter (`smb_bus_status`, `smb_bus_watch`).
+- `crates/smbcraft-core/src/founding.rs`: Multi-jurisdiction founding guides and bootstrap logic.
+- `crates/smbcraft-core/src/tools.rs`: MCP tool surface (`smb_*`).
+- `crates/smbcraft-app/src/app.rs`: Native egui desktop UI.
+
+## Verify
+```powershell
+cargo test --manifest-path D:\Dev\repos\smbcraft\Cargo.toml -p smbcraft-core
+```
