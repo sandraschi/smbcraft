@@ -51,9 +51,10 @@ impl SmbEngine {
         }
 
         // 1. Team members (teamcraft/employees.json)
-        let emp_rows = payload
-            .get("employees")
-            .and_then(|v| v.as_array().or_else(|| v.get("employees").and_then(Value::as_array)));
+        let emp_rows = payload.get("employees").and_then(|v| {
+            v.as_array()
+                .or_else(|| v.get("employees").and_then(Value::as_array))
+        });
         if let Some(rows) = emp_rows {
             for (idx, row) in rows.iter().enumerate() {
                 let code = row
@@ -304,8 +305,7 @@ impl SmbEngine {
                 continue;
             }
             let report = self.import_setupcraft_payload(&ev.payload)?;
-            fs::create_dir_all(&done)
-                .map_err(|e| SmbError::Io(format!("create done dir: {e}")))?;
+            fs::create_dir_all(&done).map_err(|e| SmbError::Io(format!("create done dir: {e}")))?;
             let src = inbox.join(format!("{}.json", ev.id));
             let dst = done.join(format!("{}.json", ev.id));
             if src.exists() {
@@ -423,7 +423,11 @@ mod tests {
         if let Ok(list) = remaining {
             assert!(list.is_empty());
         }
-        assert!(bus_root.join("smbcraft").join("done").join(format!("{ev_id}.json")).exists());
+        assert!(bus_root
+            .join("smbcraft")
+            .join("done")
+            .join(format!("{ev_id}.json"))
+            .exists());
         let _ = fs::remove_dir_all(&bus_root);
     }
 }
