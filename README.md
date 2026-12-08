@@ -6,7 +6,7 @@ SMBCraft consolidates complete small-business operations into a single ~40 MB na
 
 ![SMBCraft Executive Overview](docs/screenshots/00_overview_midnight.png)
 
-> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/smbcraft/releases/download/v0.1.0/smbcraft-manual-v0.1.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/smbcraft/releases/download/v0.1.0/smbcraft-manual-v0.1.0.pdf) ([source files](docs/booklet/)).
+> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/smbcraft/releases/download/v0.2.0/smbcraft-manual-v0.2.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/smbcraft/releases/download/v0.2.0/smbcraft-manual-v0.2.0.pdf) ([source files](docs/booklet/)).
 >
 > **Explore every sub-app with screenshots and detailed descriptions:** [Sub-Apps Visual Guide (`docs/SUBAPPS.md`)](docs/SUBAPPS.md) | **Full Operator Manual & MCP Reference:** [HELP.md](HELP.md)
 
