@@ -6654,7 +6654,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "smbcraft-ai"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "craft-ai",
  "serde",
@@ -6663,7 +6663,7 @@ dependencies = [
 
 [[package]]
 name = "smbcraft-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "assetcraft-app",
  "billcraft-app",
@@ -6699,7 +6699,7 @@ dependencies = [
 
 [[package]]
 name = "smbcraft-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "billcraft-core",
  "buchcraft-store",
@@ -6718,7 +6718,7 @@ dependencies = [
 
 [[package]]
 name = "smbcraft-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "serde",

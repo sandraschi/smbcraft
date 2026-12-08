@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.2.0 - 2026-12-08
+
+Changes since v0.1.0 (commit subjects, newest first):
+
+- docs(readme): link Product Requirements Document (docs/PRD.md)
+- docs(prd): add human-readable Part 1 per Two-Part PRD Standard
+- docs: add llms.txt index for LLM agents
+- feat(onboarding): import setupcraft package to SQLite DB and drain company.onboarded from SMB bus
+- feat(tier2,tier3): add startup/UVA/BMD/ebInterface exports, BOM-to-runway link, bus flows, AI grounding, and UI tests
+- feat(tier1,dealcraft): embed DealCraft (19th craft), add PRD, manifest hygiene, and NSIS build log
+- docs(booklet): add DesignCraft A5 PDF + EPUB 3 Owner's Manual and vendored builder
+- docs: add 8 domain sub-READMEs covering all 18 embedded SMBCraft apps and link manuals
+- style(smbcraft-app): cargo fmt setup.rs (CI red on fmt --check since 3 Dec)
+- feat(setup,helm): add 14x employer cost, convertible dilution, grant directory, and 1-click bus sync
+- feat(smbcraft-core): contracts are ContractCraft drafts when linked
+- fix(start): make PowerShell 5.1 find its own modules again
+- feat(smbcraft-core): expenses become BuchCraft draft bookings when linked
+- feat(smbcraft-core): products and stock live in StockCraft when linked; docs
+- feat(smbcraft-core): tasks are TaskCraft issues when linked
+- feat(smbcraft-core): invoices live in BillCraft when linked
+- feat(smbcraft): watch the craft bus instead of draining it; link to the embedded crafts
+- fix(smbcraft-app): check every embedded craft's UI text against the bundled fonts
+- docs: add 1970s promo poster (assets/poster_70s.svg); HELP.md Functions heading for craft-floor gate
+- ci: check out the sibling craft repos SMBCraft embeds
+
 ## [Unreleased]
 
 ### Added
