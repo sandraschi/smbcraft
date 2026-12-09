@@ -99,6 +99,7 @@ impl SubApp for TaskCraft {
                 app.set_view(Self::sub_to_view(sub));
                 self.last_sub = Some(sub);
             }
+            app.set_lang_de(ctx.locale == AppLocale::Deutsch);
             app.render_embedded(ui);
         }
     }
