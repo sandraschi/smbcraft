@@ -35,15 +35,17 @@ struct CraftEntry {
     badge: usize,
 }
 
-fn craft_domain(id: &str) -> &'static str {
+fn craft_domain(id: &str, loc: AppLocale) -> &'static str {
     match id {
-        "helmcraft" | "setupcraft" => "EXECUTIVE",
-        "billcraft" | "buchcraft" | "spendcraft" | "moneycraft" => "FINANCE & BILLING",
+        "helmcraft" | "setupcraft" => loc.t("EXECUTIVE"),
+        "billcraft" | "buchcraft" | "spendcraft" | "moneycraft" => loc.t("FINANCE & BILLING"),
         "dealcraft" | "gaincraft" | "assetcraft" | "shopcraft" | "taskcraft" | "deskcraft" => {
-            "SALES & OPERATIONS"
+            loc.t("SALES & OPERATIONS")
         }
-        "teamcraft" | "hirecraft" | "timecraft" | "wikicraft" | "formcraft" => "PEOPLE & KNOWLEDGE",
-        _ => "AUTOMATION & AI",
+        "teamcraft" | "hirecraft" | "timecraft" | "wikicraft" | "formcraft" => {
+            loc.t("PEOPLE & KNOWLEDGE")
+        }
+        _ => loc.t("AUTOMATION & AI"),
     }
 }
 
@@ -277,7 +279,7 @@ impl SmbCraftApp {
                     .collect();
                 (!pages.is_empty()).then(|| CraftEntry {
                     id: c.id(),
-                    domain: craft_domain(c.id()),
+                    domain: craft_domain(c.id(), self.ctx.locale),
                     title: c.title(self.ctx.locale),
                     monogram: c.monogram(),
                     accent: self.ctx.pal.series(i),
@@ -516,12 +518,12 @@ impl SmbCraftApp {
             });
             ui.menu_button(loc.t("Insert"), |ui| {
                 for (lbl, p, s) in [
-                    ("New Invoice...", Page::Invoices, 0),
-                    ("New Expense...", Page::Expenses, 0),
-                    ("New Contract...", Page::Contracts, 0),
-                    ("New Client...", Page::Clients, 0),
-                    ("New Task...", Page::Tasks, 0),
-                    ("Onboard Employee...", Page::Team, 1),
+                    (loc.t("New Invoice..."), Page::Invoices, 0),
+                    (loc.t("New Expense..."), Page::Expenses, 0),
+                    (loc.t("New Contract..."), Page::Contracts, 0),
+                    (loc.t("New Client..."), Page::Clients, 0),
+                    (loc.t("New Task..."), Page::Tasks, 0),
+                    (loc.t("Onboard Employee..."), Page::Team, 1),
                 ] {
                     if self.ctx.can_view(p) && ui.button(lbl).clicked() {
                         self.goto(p, s);
