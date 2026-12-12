@@ -8,7 +8,7 @@ Complete HR compliance, applicant tracking, internal documentation, and NPS feed
 
 - **Pages**: `People & Knowledge > TeamCraft` (`TeamCraft (Time, Leave & KV)`, `Onboard Employee`, `Employee Card`)
 - **Embedded Crate**: `teamcraft-app` (`%LOCALAPPDATA%\teamcraft\teamcraft.db`)
-- **Capabilities**: Live Time Clock, Austrian **AZG §26** monthly timesheet, absence calendar with Austrian public holidays, Leave Approval Kanban, vacation balances, weekly capacity planning, working-time violation radar, and **Kollektivvertrag (KV)** minimum wage check — paired with SMBCraft's RBAC Onboarding & Employee Card.
+- **Capabilities**: Live Time Clock, Austrian **AZG §26** monthly timesheet, absence calendar with Austrian public holidays, Leave Approval Kanban, vacation balances, weekly capacity planning, working-time violation radar, and **Kollektivvertrag (KV)** minimum wage check - paired with SMBCraft's RBAC Onboarding & Employee Card.
 
 ## HireCraft (Recruiting Pipeline, Scorecards & Offers)
 

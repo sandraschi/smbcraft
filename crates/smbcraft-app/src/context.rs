@@ -127,6 +127,11 @@ impl AppLocale {
     pub fn t(self, en: &'static str) -> &'static str {
         crate::i18n::t(self.code(), en)
     }
+
+    /// Translate a stable id, falling back to the English label.
+    pub fn tid(self, id: &str, label: &'static str) -> &'static str {
+        crate::i18n::tid(self.code(), id, label)
+    }
 }
 
 pub struct SmbContext {

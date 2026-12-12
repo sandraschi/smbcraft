@@ -22,6 +22,7 @@ with the Storytold `craft-contrib` SPDX allowlist (`MIT`, `Apache-2.0`, `BSD-2-C
 |---|---|---|---|---|
 | `assets/smb.svg` | SMBCraft contributors | Original procedural vector emblem | MIT OR Apache-2.0 | App emblem / domain asset |
 | `assets/poster_70s.svg` | SMBCraft contributors | Original vector artwork, written in this repo | MIT OR Apache-2.0 | 1970s-style promo poster |
+| `assets/MANIFEST.txt` | SMBCraft contributors | Generated manifest in this repo: the size floor each shipping asset must meet | MIT OR Apache-2.0 | Not an image; read by the asset check, not shipped to users |
 | `docs/screenshots/00_overview_baroque.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
 | `docs/screenshots/00_overview_carbon.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
 | `docs/screenshots/00_overview_daylight.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
