@@ -30,6 +30,17 @@ pub fn t(code: &str, source: &'static str) -> &'static str {
     }
 }
 
+/// Translate a stable id into `code`, falling back to the English label.
+///
+/// The label is the same text `en.tsv` holds for the id; it is the fallback for a
+/// locale whose catalog has no row yet, which is every locale during the migration.
+pub fn tid(code: &str, id: &str, label: &'static str) -> &'static str {
+    match I18N.from_code(code) {
+        Some(lang) => I18N.tid(lang, id, label),
+        None => label,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,0 +1,6 @@
+[app]
+name = "smbcraft"
+crate_ui = "smbcraft-app"
+locales_offered = ["en", "de"]
+key_model = "english"
+coverage_floor = 80

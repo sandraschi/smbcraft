@@ -240,6 +240,19 @@ enum FlowAction {
 
 #[derive(Subcommand, Debug)]
 enum CliCommand {
+    /// List every command id and its parameters (the registry)
+    Commands {
+        /// Print the generated Markdown instead of JSON
+        #[arg(long, default_value_t = false)]
+        markdown: bool,
+    },
+    /// Run any command by id with JSON params, for example --params '{"title":"One"}'
+    Execute {
+        /// Command id, as printed by `commands`
+        id: String,
+        #[arg(long)]
+        params: Option<String>,
+    },
     /// Timesheets: log, list, summary, bill, delete
     Time {
         #[command(subcommand)]
@@ -723,13 +736,52 @@ fn mcp_tools_list() -> Value {
     let mut list = smbcraft_core::tools::tools_list_json();
     if let Some(arr) = list.get_mut("tools").and_then(Value::as_array_mut) {
         arr.push(mcp_app::tool_spec());
+        arr.push(json!({
+            "name": "smb_commands",
+            "description": "Every SMBCraft command id with its label, parameter names and whether it destroys data. Run one with smb_execute.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }));
+        arr.push(json!({
+            "name": "smb_execute",
+            "description": "Run any SMBCraft command by id, including the commands the typed tools do not cover.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "Command id, for example add_invoice" },
+                    "params": { "type": "object", "description": "The command's parameters, as smb_commands lists them" }
+                },
+                "required": ["id"]
+            }
+        }));
     }
     list
+}
+
+fn tool_result(result: Value) -> Value {
+    let is_err = !result["ok"].as_bool().unwrap_or(false);
+    let text = serde_json::to_string_pretty(&result).unwrap_or_else(|_| result.to_string());
+    json!({
+        "isError": is_err,
+        "content": [{ "type": "text", "text": text }]
+    })
 }
 
 fn call_mcp_tool(engine: &mut SmbEngine, name: &str, args: &Value) -> Value {
     if name == mcp_app::TOOL_NAME {
         return mcp_app::call_dashboard(engine);
+    }
+    if name == "smb_commands" {
+        let text = serde_json::to_string_pretty(&json!({ "commands": smbcraft_core::registry::COMMANDS }))
+            .unwrap_or_else(|_| "{}".to_string());
+        return json!({ "isError": false, "content": [{ "type": "text", "text": text }] });
+    }
+    if name == "smb_execute" {
+        let id = args["id"].as_str().unwrap_or("");
+        let params = args.get("params").cloned().unwrap_or(Value::Null);
+        return match smbcraft_core::registry::parse(id, &params) {
+            Ok(command) => tool_result(dispatch(engine, command)),
+            Err(message) => json!({ "isError": true, "content": [{ "type": "text", "text": message }] }),
+        };
     }
     let cmd = match smbcraft_core::tools::command_for(name, args) {
         Ok(cmd) => cmd,
@@ -741,13 +793,7 @@ fn call_mcp_tool(engine: &mut SmbEngine, name: &str, args: &Value) -> Value {
         }
     };
 
-    let result = dispatch(engine, cmd);
-    let is_err = !result["ok"].as_bool().unwrap_or(false);
-    let text = serde_json::to_string_pretty(&result).unwrap_or_else(|_| result.to_string());
-    json!({
-        "isError": is_err,
-        "content": [{ "type": "text", "text": text }]
-    })
+    tool_result(dispatch(engine, cmd))
 }
 
 pub fn process_jsonrpc_line(engine: &mut SmbEngine, line: &str) -> Option<Value> {
@@ -878,6 +924,51 @@ fn main() {
                 std::process::exit(2);
             }
         }
+    }
+
+    if let CliCommand::Commands { markdown } = &cli.command {
+        if *markdown {
+            print!("{}", smbcraft_core::registry::markdown());
+        } else {
+            let payload = json!({ "commands": smbcraft_core::registry::COMMANDS });
+            match serde_json::to_string_pretty(&payload) {
+                Ok(text) => println!("{text}"),
+                Err(err) => eprintln!("could not print the registry: {err}"),
+            }
+        }
+        return;
+    }
+
+    if let CliCommand::Execute { id, params } = &cli.command {
+        let value = match params.as_deref() {
+            None => Value::Null,
+            Some(text) => match serde_json::from_str::<Value>(text) {
+                Ok(value) => value,
+                Err(err) => {
+                    eprintln!("params is not JSON: {err}");
+                    std::process::exit(2);
+                }
+            },
+        };
+        let command = match smbcraft_core::registry::parse(id, &value) {
+            Ok(command) => command,
+            Err(err) => {
+                eprintln!("{err}");
+                std::process::exit(2);
+            }
+        };
+        let result = dispatch(&mut engine, command);
+        if result["ok"].as_bool() == Some(true) {
+            if let Err(err) = engine.save_db(&db_path) {
+                eprintln!("Failed to persist db {}: {err}", db_path.display());
+                std::process::exit(1);
+            }
+        }
+        match serde_json::to_string_pretty(&result) {
+            Ok(text) => println!("{text}"),
+            Err(err) => eprintln!("could not print the result: {err}"),
+        }
+        return;
     }
 
     if matches!(
@@ -1291,7 +1382,9 @@ fn main() {
         | CliCommand::Fleet { .. }
         | CliCommand::Setup { .. }
         | CliCommand::CapTable { .. }
-        | CliCommand::Time { .. } => return,
+        | CliCommand::Time { .. }
+        | CliCommand::Commands { .. }
+        | CliCommand::Execute { .. } => return,
     };
 
     let res = dispatch(&mut engine, core_cmd);
@@ -1329,8 +1422,14 @@ mod tests {
         let list_resp = process_jsonrpc_line(&mut engine, list_req);
         assert!(list_resp.is_some());
         if let Some(v) = list_resp {
-            let count = v["result"]["tools"].as_array().map(Vec::len).unwrap_or(0);
-            assert_eq!(count, smbcraft_core::tools::TOOLS.len() + 1);
+            let tools = v["result"]["tools"].as_array().cloned().unwrap_or_default();
+            assert_eq!(tools.len(), smbcraft_core::tools::TOOLS.len() + 3);
+            for name in ["smb_commands", "smb_execute"] {
+                assert!(
+                    tools.iter().any(|tool| tool["name"] == name),
+                    "{name} is missing from tools/list"
+                );
+            }
         }
     }
 

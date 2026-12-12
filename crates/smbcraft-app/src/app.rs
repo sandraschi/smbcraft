@@ -598,7 +598,7 @@ impl SmbCraftApp {
                     self.show_licenses = true;
                     ui.close();
                 }
-                if ui.button(loc.t("About SMBCraft")).clicked() {
+                if ui.button(loc.tid("ui.menu.about", "About SMBCraft")).clicked() {
                     self.show_about = true;
                     ui.close();
                 }
@@ -1098,7 +1098,7 @@ impl SmbCraftApp {
     fn render_modals(&mut self, ectx: &egui::Context) {
         let loc = self.ctx.locale;
         if self.show_about {
-            egui::Window::new(loc.t("About SMBCraft"))
+            egui::Window::new(loc.tid("ui.menu.about", "About SMBCraft"))
                 .collapsible(false)
                 .resizable(false)
                 .open(&mut self.show_about)
