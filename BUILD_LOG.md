@@ -1,5 +1,12 @@
 # SMBCraft Build Log
 
+## 2026-12-12 -- v0.3.1 (top-bar fix, security updates, deny clean)
+
+- **Gates**: `cargo run -p xtask -- ci` green (fmt, clippy, 226 tests passed and 1 ignored, assets, layers, wasm, deny); `craft-gates.py all` 6 of 6. CI run 49019777648 green on Linux, Windows and macOS before publishing.
+- **Blocked binary, different way round it**: `target\release\smbcraft-mcp.exe` was again held open by the Antigravity host (PID 76720). Not stopped this time: the release was built with `CARGO_TARGET_DIR` pointed at a temporary directory (3.3 GB, removed afterwards). `scripts/release.ps1` respects that variable.
+- **Screenshots**: `capture_doc_screenshots` needs `WGPU_BACKEND=vulkan` when started from a tool shell on Goliath; the default and dx12 fail with `Device(Lost)`.
+- **Result**: smoke app/cli/MCP initialize ok; app 66.3 MB, mcp 8.8 MB, setup 22.1 MB, portable zip, mcpb 3.6 MB, SHA256SUMS; tag `v0.3.1` pushed; GitHub release with all 6 assets.
+
 ## 2026-12-12 -- v0.3.0 (i18n catalogs + command registry + German UI)
 
 - **Gates, scoped**: `cargo fmt --all --check` (as run by `scripts/release.ps1`) also formats local path-dependencies and fails on rustfmt drift in the `databasecraft` checkout (`skills.rs`, `main.rs` - style-only, newer stable rustfmt). Not smbcraft code, other repo, left alone. smbcraft's own 5 crates pass `cargo fmt -p ... -- --check` (exit 0); `cargo clippy --workspace --all-targets --all-features -- -D warnings` exit 0; `cargo test --workspace` exit 0. Published with `-SkipGates` after these manual runs.
