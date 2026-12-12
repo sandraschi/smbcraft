@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 - 2026-12-12
+
+Changes since v0.2.0 (commit subjects, newest first):
+
+- i18n(smbcraft): wire catalogs and command registry into app, core and MCP server
+- i18n(smbcraft): add TSV catalogs, command registry source and gate docs
+- i18n(smbcraft-app): category headers and Insert menu labels through loc.t
+- i18n(smbcraft-app): pass the language to embedded TaskCraft
+- i18n(smbcraft-app): German for the menus, dialogs, Help, setup and funding pages
+- ci: clone dealcraft next to smbcraft
+- style: cargo fmt for onboarding.rs
+
 ## 0.2.0 - 2026-12-08
 
 Changes since v0.1.0 (commit subjects, newest first):
