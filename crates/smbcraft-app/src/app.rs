@@ -682,36 +682,43 @@ impl SmbCraftApp {
                     {
                         self.goto(Page::Founding, 1);
                     }
+                    // The readouts are the last things laid out from the right, so they are
+                    // the first to go when the window is narrow: each is drawn only if it fits
+                    // in what is left of the bar. Otherwise it would run left over the menus.
+                    // The same figures are always on the Overview page.
                     if self.ctx.live.sources_online > 0 {
-                        if self.ctx.live.bill_overdue_cents > 0 {
-                            ui.label(
-                                RichText::new(format!(
-                                    "Overdue: {}",
-                                    smbcraft_core::model::format_money(
-                                        self.ctx.live.bill_overdue_cents,
-                                        cur
-                                    )
-                                ))
-                                .color(self.ctx.pal.bad)
-                                .strong(),
-                            );
+                        let overdue = format!(
+                            "Overdue: {}",
+                            smbcraft_core::model::format_money(
+                                self.ctx.live.bill_overdue_cents,
+                                cur
+                            )
+                        );
+                        if self.ctx.live.bill_overdue_cents > 0 && fits_in_bar(ui, &overdue) {
+                            ui.label(RichText::new(overdue).color(self.ctx.pal.bad).strong());
                         }
-                        ui.label(format!(
+                        let readout = format!(
                             "ARR: {} | Recv: {}",
                             smbcraft_core::model::format_money(self.ctx.live.gain_arr_cents, cur),
                             smbcraft_core::model::format_money(
                                 self.ctx.live.bill_receivables_cents,
                                 cur
                             ),
-                        ));
+                        );
+                        if fits_in_bar(ui, &readout) {
+                            ui.label(readout);
+                        }
                     } else {
-                        ui.label(format!(
+                        let net = format!(
                             "Net: {}",
                             smbcraft_core::model::format_money(
                                 self.ctx.summary.net_cashflow_cents,
                                 cur
                             )
-                        ));
+                        );
+                        if fits_in_bar(ui, &net) {
+                            ui.label(net);
+                        }
                     }
                 }
             });
@@ -1231,6 +1238,19 @@ impl eframe::App for SmbCraftApp {
         self.ctx.maybe_refresh_live_metrics();
         self.draw(ui);
     }
+}
+
+/// Whether `text` as a body label still fits in the width left in this row. Used by the menu
+/// bar, where optional readouts must give way instead of overlapping the menus.
+fn fits_in_bar(ui: &egui::Ui, text: &str) -> bool {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    // Strong text is a little wider than plain; the margin covers that and the item spacing.
+    let width = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER)
+        .size()
+        .x;
+    ui.available_width() >= width * 1.08 + 2.0 * ui.spacing().item_spacing.x
 }
 
 #[cfg(test)]
@@ -1996,6 +2016,74 @@ mod tests {
         app.step_page(-1);
         app.step_page(1);
         assert_eq!((app.page, app.subpage), start);
+    }
+
+    /// The ARR / receivables / overdue readout sits right-aligned in the menu bar. At 1280 px
+    /// it used to run left over the Help menu ("HeARR: EUR ..." in the v0.3.0 screenshots).
+    /// It must stay right of the menus at every width, and still be there when there is room.
+    #[test]
+    fn top_bar_readout_never_runs_into_the_menus() {
+        use egui_kittest::kittest::Queryable as _;
+
+        let tmp_dir =
+            std::env::temp_dir().join(format!("smbcraft_topbar_{}", uuid::Uuid::new_v4()));
+        let _ = std::fs::create_dir_all(&tmp_dir);
+        let smb_db = tmp_dir.join("smbcraft.db");
+        let _ = crate::live_metrics::seed_all_suite_apps(Some(&smb_db));
+
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.db_path = Some(smb_db);
+        app.ctx.refresh_live_metrics();
+        assert!(
+            app.ctx.live.sources_online > 0,
+            "the seeded craft databases must be online, or the readout is never drawn"
+        );
+
+        const BAR_BOTTOM: f32 = 48.0;
+        let mut readout_seen_at_widest = false;
+        for width in [900.0_f32, 1280.0, 1920.0] {
+            let mut harness = Harness::builder()
+                .with_size(vec2(width, 760.0))
+                .with_context_setup(craft_biz_ui::theme::install_fonts)
+                .build_ui(|ui| app.draw(ui));
+            harness.run_steps(2);
+
+            let menus_right = harness
+                .query_all_by_label("Help")
+                .map(|n| n.rect())
+                .filter(|r| r.top() < BAR_BOTTOM)
+                .map(|r| r.right())
+                .fold(f32::NEG_INFINITY, f32::max);
+            assert!(
+                menus_right.is_finite(),
+                "no Help menu found in the top bar at {width} px"
+            );
+
+            let mut readouts = 0;
+            for needle in ["ARR:", "Overdue:", "Net:"] {
+                for rect in harness
+                    .query_all_by_label_contains(needle)
+                    .map(|n| n.rect())
+                    .filter(|r| r.top() < BAR_BOTTOM)
+                {
+                    readouts += 1;
+                    assert!(
+                        rect.left() >= menus_right - 0.5,
+                        "{needle} readout starts at x={} but the menus end at x={menus_right} \
+                         ({width} px wide)",
+                        rect.left()
+                    );
+                }
+            }
+            if width >= 1900.0 {
+                readout_seen_at_widest = readouts > 0;
+            }
+        }
+        assert!(
+            readout_seen_at_widest,
+            "at 1920 px there is room: the readout must be shown, not just hidden everywhere"
+        );
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 
     #[test]
