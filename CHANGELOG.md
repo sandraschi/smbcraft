@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.1 - 2026-12-12
+
+- Fix: the ARR / receivables / overdue readout in the menu bar no longer runs over the Help
+  menu at 1280 px and below (`fits_in_bar`; test `top_bar_readout_never_runs_into_the_menus`).
+  All 24 screenshots retaken with `capture_doc_screenshots`.
+- Security: `rsa` 0.10 through BillCraft (RUSTSEC-2023-0071), `curve25519-dalek` 5.1 through
+  ContractCraft (RUSTSEC-2026-0620), `p521` 0.14.1 (RUSTSEC-2026-0662), `serde_json` 1.0.157
+  (RUSTSEC-2026-0649, RUSTSEC-2026-0650). `deny.toml` allows the fleet's own craft-biz and
+  egui_gantt git sources. `cargo deny check` is clean.
+- Build: transitional `[patch]` that sends craft-biz git references to the sibling checkout,
+  so the suite keeps one copy of craft-biz while embedded crafts move to a pinned tag.
+
 ## 0.3.0 - 2026-12-12
 
 Changes since v0.2.0 (commit subjects, newest first):
