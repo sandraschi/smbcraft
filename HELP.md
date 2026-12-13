@@ -394,3 +394,27 @@ Settings are saved next to the database as `<name>.ai.json` and shared with the 
 .\start.ps1 -Cli context
 .\start.ps1 -Cli insights --months 6
 ```
+
+## Common Pitfalls & Safety
+
+- **Linked writes are final.** Linked to the embedded crafts, invoices, stock changes and tasks
+  are written into BillCraft, StockCraft and TaskCraft and cannot be undone from SMBCraft. Billed
+  time is locked to its invoice. Try a workflow with `--dry-run` first.
+- **Money is in cents.** `amount_cents 150000` is EUR 1,500.00, not EUR 150,000.
+- **Give agents the narrowest role.** MCP calls act with the `--role` they were started with; a
+  `ceo` agent can change everything. Agents cannot approve workflow runs over MCP.
+- **Nothing is emailed.** Payment-reminder workflows draft the text; you copy and send it.
+- **The assistant with a cloud provider** sends the role's business context to that provider.
+  Use a local model for confidential figures.
+- **One database for app, CLI and MCP** (`%LOCALAPPDATA%\smbcraft\smbcraft.db` unless `--db`), and
+  the embedded crafts keep their own databases. Back up both.
+- **Expenses are drafts** until the bookkeeper approves them in BuchCraft; check drafts whose
+  category did not match (`category_matched: false`).
+
+## Planned Extensions
+
+No feature roadmap in this repo (as of 2026-12-13). Open items in `docs/STORYTOLD_BETA_TODO.md`:
+
+- Dark and light desktop screenshots in `docs/screenshots/`.
+- Push to GitHub and cut a release tag.
+- Submit the ArtCraft community beta application.
