@@ -369,6 +369,8 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 - All changes (new clients, invoices, expenses, contracts, tasks) persist automatically to SQLite. Linked to the embedded crafts, invoices, tasks, stock, expenses and contracts are written to BillCraft's, TaskCraft's, StockCraft's, BuchCraft's and ContractCraft's own databases; undo does not reach those.
 - Use `File -> Reset Demo Seed` if you want to restore the sample Vienna studio dataset.
 - Connect AI agents via `smbcraft-mcp mcp` to draft invoices, log expenses, or query cashflow over MCP.
+- Dry-run a workflow (`.\start.ps1 -Cli flows run <id> --dry-run`) before its first real run.
+- Give each MCP agent the narrowest role (`--role`) that does the job.
 
 ## Other Crafts
 
