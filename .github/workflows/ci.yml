@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # SMBCraft embeds the back-office crafts through path dependencies on sibling repos
-      # (../<repo>/crates/...), exactly as they sit side by side in D:\Dev\repos. Check each
+      # (../<repo>/crates/...), exactly as they sit side by side in one folder. Check each
       # out next to this repo so those paths resolve. Includes the siblings' own path deps
       # (databasecraft, egui_gantt). Keep this list in sync with crates/smbcraft-app/Cargo.toml.
       - name: Check out sibling craft repos
