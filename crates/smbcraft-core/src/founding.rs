@@ -160,10 +160,10 @@ const AT_FLEXCO_STEPS: &[FoundingStep] = &[
 const AT_GMBH_STEPS: &[FoundingStep] = &[
     FoundingStep {
         id: "at_gmbh_plan",
-        title: "Choose Standard GmbH (EUR 35k / 17.5k paid) vs Gruendungsprivilegiert (EUR 10k / 5k, 10 yrs)",
+        title: "Choose GmbH (EUR 10k / 5k paid since 2024) vs FlexCo (same floor)",
         authority: "Notar + Steuerberater",
         timing: "Week 1",
-        detail: "Note: Gruendungsprivilegierung (GmbHG Sec. 10b) caps dividend payouts and requires topping up to EUR 35k within 10 years. Compare against FlexCo (EUR 10k permanent).",
+        detail: "Since 1 Jan 2024 (GesRAEG 2023) the GmbH minimum is EUR 10,000 with EUR 5,000 paid in cash, and no new gruendungsprivilegierte GmbH can be founded. FlexCo has the same floor and suits later employee value shares.",
         critical: true,
     },
     FoundingStep {
@@ -171,7 +171,7 @@ const AT_GMBH_STEPS: &[FoundingStep] = &[
         title: "Open GmbH i.G. bank account & obtain Einzahlungsbestaetigung",
         authority: "Austrian Bank",
         timing: "Before Notary signing",
-        detail: "Deposit at least EUR 17,500 (or EUR 5,000 if gruendungsprivilegiert) and get the stamped bank deposit certificate.",
+        detail: "Deposit at least EUR 5,000 (and at least half the Stammkapital) and get the stamped bank deposit certificate.",
         critical: true,
     },
     FoundingStep {
@@ -365,7 +365,7 @@ pub const LEGAL_FORMS: &[LegalFormGuide] = &[
         liability: "Limited to company assets (after Firmenbuch entry)",
         tax_and_social: "23% Corporate Tax (KoeSt) + 27.5% KESt on dividends; directors SVS (GSVG) or OEGK (ASVG)",
         accounting: "Double-entry bookkeeping (UGB Bilanzierung) + U30 monthly/quarterly VAT",
-        best_for: "Austrian startups with co-founders & early hires (supports Unternehmenswert-Anteile employee shares without the EUR 35k GmbH lockup).",
+        best_for: "Austrian startups with co-founders & early hires (supports Unternehmenswert-Anteile employee shares; same EUR 10k / 5k floor as a GmbH since 2024).",
         watch_outs: "Requires Notariatsakt + annual UGB financial statements (higher ongoing Steuerberater cost than EPU).",
         steps: AT_FLEXCO_STEPS,
     },
@@ -373,14 +373,14 @@ pub const LEGAL_FORMS: &[LegalFormGuide] = &[
         id: "at_gmbh",
         country: Jurisdiction::Austria,
         mode: FounderMode::StartupWithMates,
-        name: "Gesellschaft mit beschraenkter Haftung (GmbH / Gruendungsprivilegiert)",
+        name: "Gesellschaft mit beschraenkter Haftung (GmbH)",
         short_name: "GmbH",
-        min_capital: "EUR 35,000 (EUR 17,500 paid) or Gruendungsprivilegiert EUR 10,000 (EUR 5,000 paid, 10-yr rule)",
+        min_capital: "EUR 10,000 (EUR 5,000 paid in cash), since 1 Jan 2024",
         liability: "Limited to company assets (after Firmenbuch entry)",
         tax_and_social: "23% Corporate Tax (KoeSt) + 27.5% KESt on dividends; minimum KoeSt EUR 500/yr",
         accounting: "Double-entry bookkeeping (UGB Bilanzierung) + U30 VAT",
         best_for: "Established B2B / industrial teams or conservative investors preferring classic Austrian GmbH optics.",
-        watch_outs: "Standard GmbH ties up EUR 17.5k cash; Gruendungsprivilegierung restricts profit distribution until topped up to EUR 35k within 10 years.",
+        watch_outs: "Founding needs a notary act; EUR 5k cash is tied up at founding. Older guides still quote the pre-2024 EUR 35k floor and the abolished Gruendungsprivilegierung.",
         steps: AT_GMBH_STEPS,
     },
     LegalFormGuide {
