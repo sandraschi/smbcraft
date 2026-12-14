@@ -367,7 +367,7 @@ fn invoices_go_through_billcraft_and_every_read_sees_them() -> Result<(), String
         .is_some_and(|m| m.contains("customer's address")));
     {
         use billcraft_core::{BillStore, CompanyProfile, XrParty};
-        let store = BillStore::open(&l.dir.join("billcraft.db")).map_err(|e| e.to_string())?;
+        let store = BillStore::open(l.dir.join("billcraft.db")).map_err(|e| e.to_string())?;
         store
             .save_xrechnung_party(
                 "seller",
