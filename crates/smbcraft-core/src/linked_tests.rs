@@ -358,6 +358,42 @@ fn invoices_go_through_billcraft_and_every_read_sees_them() -> Result<(), String
     assert!(listed["data"]["invoices"]
         .as_array()
         .is_some_and(|a| a.iter().any(|i| i["id"] == id.as_str())));
+    // BillCraft refuses to issue without the § 11 UStG data: SMBCraft
+    // clients have no postal address, so it is entered in BillCraft.
+    let refused = dispatch(e, Command::SendInvoice { id: id.clone() });
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert!(refused["error"]
+        .as_str()
+        .is_some_and(|m| m.contains("customer's address")));
+    {
+        use billcraft_core::{BillStore, CompanyProfile, XrParty};
+        let store = BillStore::open(&l.dir.join("billcraft.db")).map_err(|e| e.to_string())?;
+        store
+            .save_xrechnung_party(
+                "seller",
+                &XrParty {
+                    name: "Joe Mocky Consulting e.U.".into(),
+                    street: "Mockgasse 1".into(),
+                    city: "Wien".into(),
+                    postcode: "1090".into(),
+                    country: "AT".into(),
+                    email: "office@mocky.invalid".into(),
+                    vat_id: Some("ATU12345678".into()),
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        store
+            .set_company_profile(&CompanyProfile {
+                legal_form: "Einzelunternehmen".into(),
+                ..Default::default()
+            })
+            .map_err(|e| e.to_string())?;
+        store
+            .set_customer_address(&id, "Karlsplatz 13", "1040", "Wien", "AT")
+            .map_err(|e| e.to_string())?;
+    }
+    let e = &mut l.engine;
     let sent = dispatch(e, Command::SendInvoice { id: id.clone() });
     assert_eq!(sent["data"]["invoice"]["status"], "Sent", "{sent}");
     let paid = dispatch(e, Command::MarkInvoicePaid { id: id.clone() });

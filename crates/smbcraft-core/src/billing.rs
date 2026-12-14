@@ -187,8 +187,21 @@ impl SmbEngine {
                     Some(title),
                 )
                 .map_err(bill_err)?;
+            // SMBCraft amounts include VAT: BillCraft's gross mode keeps the
+            // invoiced total exactly the amount entered here. The supply date
+            // defaults to today and can be changed in BillCraft before issuing.
             store
-                .add_item(&iid, title, 1.0, net_of(gross_cents), VAT_RATE)
+                .set_draft_details(
+                    &iid,
+                    &billcraft_core::DraftDetails {
+                        supply_date: Some(today),
+                        prices_gross: Some(true),
+                        ..Default::default()
+                    },
+                )
+                .map_err(bill_err)?;
+            store
+                .add_item(&iid, title, 1.0, gross_cents, VAT_RATE)
                 .map_err(bill_err)?;
             let inv = store.get_invoice(&iid).map_err(bill_err)?;
             Ok(json!({ "invoice": self.bill_view_of(&inv) }))
