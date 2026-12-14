@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.2 - 2026-12-14
+
+- BillCraft 0.2.0 inside: invoices get a running number only when issued and are locked
+  afterwards; issuing checks the § 11 UStG fields; corrections go through a Storno.
+- Billing: SMBCraft drafts in BillCraft set the supply date (today, editable) and use
+  BillCraft's gross prices, so the invoiced total is exactly the amount entered instead of a
+  rounded net times 1.2. SMBCraft clients have no postal address: above EUR 400 gross, enter
+  the customer address in BillCraft before sending (the linked test checks the refusal and
+  the send afterwards).
+- Founding guide: the Austrian GmbH entry states the EUR 10,000 / 5,000 minimum capital in
+  force since 1 January 2024 (GesRAEG 2023) and no longer offers the abolished
+  gruendungsprivilegierte GmbH.
+- Build: craft-biz, craft-biz-ui, craft-host and craft-fonts come from the craft-biz
+  repository at tag v0.3.0, so a fresh clone builds without a craft-biz checkout next to it.
+
 ## 0.3.1 - 2026-12-12
 
 - Fix: the ARR / receivables / overdue readout in the menu bar no longer runs over the Help

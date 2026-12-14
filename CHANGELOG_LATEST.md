@@ -1,22 +1,22 @@
-# SmbCraft v0.3.1
+# SmbCraft v0.3.2
 
-Changes since v0.3.0:
+Changes since v0.3.1:
 
-- Fix: the ARR / receivables / overdue readout in the menu bar no longer runs over the Help
-  menu at 1280 px and below. A readout that does not fit is left out; the same figures are on
-  the Overview page. All 24 screenshots were retaken.
-- Security: `rsa` 0.10 through BillCraft (RUSTSEC-2023-0071), `curve25519-dalek` 5.1 through
-  ContractCraft (RUSTSEC-2026-0620), `p521` 0.14.1 (RUSTSEC-2026-0662), `serde_json` 1.0.157
-  (RUSTSEC-2026-0649, RUSTSEC-2026-0650). `cargo deny check` is clean: advisories, bans,
-  licences and sources.
-- Shared kit: the Help dialogs come from the current craft-biz-ui (rendered Markdown, side
-  tabs).
-- Build: a transitional patch keeps one copy of craft-biz while the embedded crafts move to a
-  pinned craft-biz tag (DealCraft is the first).
+- Invoices: BillCraft 0.2.0 inside. Invoices get a running number (`RE-2026-00001`) only when
+  issued and are locked afterwards; issuing checks the § 11 UStG fields; corrections go
+  through a Storno. Fill in your company in BillCraft before the first send.
+- Billing: the invoiced total is exactly the amount entered in SMBCraft (BillCraft gross
+  prices) and the supply date is set. SMBCraft clients have no postal address yet, so above
+  EUR 400 gross enter the customer address in BillCraft before sending; SMBCraft shows what
+  is missing.
+- Founding guide: Austrian GmbH minimum capital EUR 10,000 (5,000 paid in) since 2024; the
+  abolished gruendungsprivilegierte GmbH is no longer offered.
+- Build: craft-biz comes from its repository at tag v0.3.0, so a fresh clone builds on its
+  own.
 
 ## Install
 
-Download the per-user `smbcraft-0.3.1-setup.exe` (no admin rights, adds a
+Download the per-user `smbcraft-0.3.2-setup.exe` (no admin rights, adds a
 Start Menu entry and an uninstaller) or the plain `.exe` files below.
 `SHA256SUMS.txt` lists the checksums. The owner's manual (print, A5 PDF and
 EPUB 3 e-book) is attached to the v0.2.0 release page. The exes are unsigned:
