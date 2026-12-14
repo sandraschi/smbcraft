@@ -89,6 +89,7 @@ cargo test --workspace
   - [06. Operations, Issues & Support Helpdesk (`TaskCraft` + `DeskCraft`)](docs/06_taskcraft_and_deskcraft.md)
   - [07. People, Recruiting, Knowledge & Surveys (`TeamCraft` + `HireCraft` + `WikiCraft` + `FormCraft`)](docs/07_teamcraft_hirecraft_wikicraft_formcraft.md)
   - [08. Workflows, Grounded AI, Skins & 67-Tool MCP Bus](docs/08_workflows_ai_skins_and_mcp.md)
+  - [09. Gesellschafter-Verrechnungskonto Watch (planned, § 8 Abs. 2a KStG)](docs/09_verrechnungskonto.md)
 - [Sub-Apps Visual Guide (`docs/SUBAPPS.md`)](docs/SUBAPPS.md) - Screenshots and detailed guides for all 15 embedded apps, Workflows, AI Assistant, and the 10-skin gallery.
 - [Operator Manual & MCP Reference (`HELP.md`)](HELP.md) - Roles (RBAC), CLI reference, Timesheets, Workflows, and all 67 MCP tools.
 - Crate sub-READMEs: [`smbcraft-core`](crates/smbcraft-core/README.md) · [`smbcraft-ai`](crates/smbcraft-ai/README.md) · [`smbcraft-mcp`](crates/smbcraft-mcp/README.md) · [`smbcraft-app`](crates/smbcraft-app/README.md)

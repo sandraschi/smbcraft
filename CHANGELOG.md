@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Docs: planned Gesellschafter-Verrechnungskonto watch for Austrian § 8 Abs. 2a KStG (deemed distribution above EUR 50,000 at the Bilanzstichtag, fiscal years ending from 2027). New `docs/09_verrechnungskonto.md`, PRD section 5a, README doc stack entry, cross-link in `docs/02_billcraft_and_buchcraft.md`. Design only; no code changed.
+
 ## 0.3.2 - 2026-12-14
 
 - BillCraft 0.2.0 inside: invoices get a running number only when issued and are locked

@@ -54,6 +54,13 @@ Small businesses, freelancers, and gestating startups (especially in AT/DACH, UK
 - **Human-in-the-loop automation:** `FlowCraft` never mutates financial/external state without explicit approval; payment reminders draft text only.
 - **No toy CRUD duplicates:** Back-office pillars embed the real standalone craft apps rather than maintaining miniature reimplementations.
 
+## 5a. Planned Cross-Craft Feature: Gesellschafter-Verrechnungskonto Watch (2026-12-14, not built)
+
+- **Problem:** From fiscal years ending in 2027, Austrian § 8 Abs. 2a KStG treats a GmbH's open receivable against a natural-person shareholder (direct, indirect, nahestehende Personen) as distributed above EUR 50,000 at the Bilanzstichtag; 27.5 % KESt follows. Settlement or conversion into a fremdueblich loan must happen by the Stichtag.
+- **SMBCraft's part:** HelmCraft card per active company, FlowCraft workflow "GVK Jahresende" (Bookkeeper and CEO steps with T-90/T-30/T-7 dates), Steuerberater export packet, assistant skill `gvk.md`; data from embedded BuchCraft (`buch_gvk_*` tools), loan drafts in ContractCraft, tasks in TaskCraft.
+- **Acceptance:** fixtures A-F of the suite design pass end to end on a labelled demo company; no figures for non-Austrian companies; no booking or signing without approval; figures visible only to permitted roles.
+- **Docs:** [09_verrechnungskonto.md](09_verrechnungskonto.md); suite design `mcp-central-docs/projects/craft-fleet-expansion/specs/2026-12-14-gesellschafter-verrechnungskonto-design.md`.
+
 ## 6. Release & Packaging Contract
 
 - **Assets:** Plain Windows executables (`smbcraft-app.exe`, `smbcraft-mcp.exe`), per-user NSIS installer (`dist/smbcraft-<ver>-setup.exe`, no UAC, installs to `%LOCALAPPDATA%\Programs\SmbCraft`, preserves `%LOCALAPPDATA%\smbcraft` on uninstall), MCPB bundle, and `SHA256SUMS.txt`.

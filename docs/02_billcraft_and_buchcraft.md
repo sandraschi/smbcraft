@@ -20,3 +20,7 @@ Sovereign EU/Austrian invoicing and double-entry accounting running in-process o
 - **Linked Mode**: Expenses added in SMBCraft arrive in `BuchCraft` as draft bookings for the bookkeeper to review and post.
 
 ![BuchCraft Bookkeeping](screenshots/03_buchcraft.png)
+
+## Planned: Gesellschafter-Verrechnungskonto Watch
+
+Not built yet. BuchCraft will track each shareholder's Verrechnungskonto against the EUR 50,000 threshold of Austrian § 8 Abs. 2a KStG (from fiscal years ending in 2027), keep a loan register fed by ContractCraft and prepare a Steuerberater worksheet. See [09_verrechnungskonto.md](09_verrechnungskonto.md).
