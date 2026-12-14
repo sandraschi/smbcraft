@@ -409,7 +409,7 @@ mod tests {
     fn missing_key_names_the_variable_and_present_key_is_not_echoed() {
         let mut s = AiSettings::default();
         s.apply_preset(Preset::DeepSeek);
-        s.model = "deepseek-chat".into();
+        s.model = "deepseek-flash".into();
         let err = ask(&s, None, &[], "hi", &no_env).err().unwrap_or_default();
         assert!(err.contains("DEEPSEEK_API_KEY"));
         let with_key = |n: &str| (n == "DEEPSEEK_API_KEY").then(|| "sk-very-secret".to_string());
