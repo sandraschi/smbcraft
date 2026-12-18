@@ -680,7 +680,7 @@ impl SmbCraftApp {
                         )
                         .clicked()
                     {
-                        self.goto(Page::Founding, 1);
+                        self.goto(Page::Founding, 0);
                     }
                     // The readouts are the last things laid out from the right, so they are
                     // the first to go when the window is narrow: each is drawn only if it fits
@@ -1922,8 +1922,8 @@ mod tests {
     #[test]
     fn headless_egui_kittest_setup_funding_dealcraft_and_helm_bus_render() {
         let mut app = SmbCraftApp::new_headless();
-        app.goto(Page::Founding, 3);
-        assert_eq!((app.page, app.subpage), (Page::Founding, 3));
+        app.goto(Page::Founding, 0);
+        assert_eq!((app.page, app.subpage), (Page::Founding, 0));
         render_page_once(&mut app);
 
         app.goto(Page::Deals, 0);
