@@ -582,3 +582,13 @@
 	New Client...	Neuer Kunde...
 	New Task...	Neue Aufgabe...
 	Onboard Employee...	Mitarbeiter aufnehmen...
+# SetupCraft embedded (fold, 2026-12-16)
+	Founding	Gründung
+	shareholders	Gesellschafter
+	checklist steps done	Checkliste erledigt
+	Import from SetupCraft	Aus SetupCraft übernehmen
+	Takes over what SetupCraft handed over: country, legal form, founding tasks, checklist, cap table and grant applications.	Übernimmt, was SetupCraft übergeben hat: Land, Rechtsform, Gründungsaufgaben, Checkliste, Cap Table und Förderanträge.
+	SMBCraft exports:	SMBCraft-Exporte:
+	Cap Table (CSV)	Cap Table (CSV)
+	AT UVA / BMD (CSV)	AT UVA / BMD (CSV)
+	Invoice (ebInterface 6.1 XML)	Rechnung (ebInterface 6.1 XML)
