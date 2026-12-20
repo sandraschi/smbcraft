@@ -13,7 +13,7 @@ workspace = true
 [dependencies]
 smbcraft-core = { path = "../smbcraft-core" }
 smbcraft-ai = { path = "../smbcraft-ai" }
-craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", tag = "v0.3.6" }
+craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", tag = "v0.3.7" }
 assetcraft-app = { path = "../../../assetcraft/crates/assetcraft-app" }
 billcraft-app = { path = "../../../billcraft/crates/billcraft-app" }
 buchcraft-app = { path = "../../../buchcraft/crates/buchcraft-app" }
@@ -29,6 +29,7 @@ moneycraft-ui = { path = "../../../moneycraft/crates/moneycraft-ui" }
 shopcraft-app = { path = "../../../shopcraft/crates/shopcraft-app" }
 spendcraft-app = { path = "../../../spendcraft/crates/spendcraft-app" }
 stockcraft-app = { path = "../../../stockcraft/crates/stockcraft-app" }
+setupcraft = { path = "../../../setupcraft" }
 taskcraft-app = { path = "../../../taskcraft/crates/taskcraft-app" }
 teamcraft-app = { path = "../../../teamcraft/crates/teamcraft-app" }
 wikicraft-app = { path = "../../../wikicraft/crates/wikicraft-app" }

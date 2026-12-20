@@ -24,7 +24,7 @@ jobs:
           cd ..
           for r in assetcraft billcraft buchcraft contractcraft craft-biz databasecraft dealcraft \
                    deskcraft egui_gantt formcraft gaincraft helmcraft hirecraft moneycraft \
-                   shopcraft spendcraft stockcraft taskcraft teamcraft wikicraft; do
+                   setupcraft shopcraft spendcraft stockcraft taskcraft teamcraft wikicraft; do
             git clone --depth 1 --quiet "https://github.com/sandraschi/$r.git" "$r"
           done
       - uses: dtolnay/rust-toolchain@stable
