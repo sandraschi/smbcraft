@@ -383,6 +383,13 @@ pub enum Command {
         #[serde(default)]
         reset_demo: bool,
     },
+    /// Import what SetupCraft sent over the bus: `company.founding` from its
+    /// founding desk (jurisdiction, legal form, checklist, cap table, grant
+    /// applications) and `company.onboarded` from its wizard.
+    ImportSetupcraft {
+        #[serde(default)]
+        root: Option<String>,
+    },
     /// List co-founder / shareholder cap table grants and vested shares today.
     ListShareholders,
     /// Add a founder / shareholder equity grant with vesting schedule.
@@ -666,6 +673,7 @@ impl SmbEngine {
             | Command::ListShareholders => None,
             Command::SetJurisdiction { .. }
             | Command::BootstrapCompany { .. }
+            | Command::ImportSetupcraft { .. }
             | Command::AddShareholder { .. }
             | Command::RemoveShareholder { .. }
             | Command::ToggleShareholder83b { .. } => Some(Permission::EditClients),
@@ -1778,6 +1786,10 @@ impl SmbEngine {
                 )
                 .map_err(SmbError::Validation)?;
                 Ok(serde_json::to_value(report).unwrap_or_else(|_| json!({})))
+            }
+            Command::ImportSetupcraft { root } => {
+                let d = self.drain_setupcraft(root.as_deref().map(std::path::Path::new))?;
+                Ok(serde_json::to_value(d).unwrap_or_else(|_| json!({})))
             }
             Command::ListShareholders => {
                 let today = self.today();
