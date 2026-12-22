@@ -269,6 +269,12 @@ Assistant context
 
 No parameters.
 
+## `attention`
+
+Needs attention
+
+No parameters.
+
 ## `record_reminder`
 
 Record reminder

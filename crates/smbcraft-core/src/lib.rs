@@ -6,6 +6,7 @@
 #![deny(clippy::unimplemented)]
 
 pub mod assistant;
+pub mod attention;
 pub mod auth;
 pub mod billing;
 pub mod booking;
@@ -221,6 +222,8 @@ pub enum Command {
     },
     /// Role-filtered plain-text business context for an AI assistant.
     AssistantContext,
+    /// What needs a person today, most pressing first, limited to the role.
+    Attention,
     /// Record a payment reminder for a Sent invoice (raises its level).
     RecordReminder {
         id: String,
@@ -666,6 +669,7 @@ impl SmbEngine {
             | Command::Undo
             | Command::Redo
             | Command::AssistantContext
+            | Command::Attention
             | Command::BusStatus { .. }
             | Command::WatchBus { .. }
             | Command::FleetStatus { .. }
@@ -1459,6 +1463,7 @@ impl SmbEngine {
                 ))
             }
             Command::AssistantContext => Ok(json!({ "context": assistant::context(self) })),
+            Command::Attention => Ok(json!({ "items": self.attention() })),
             Command::ListSnapshots => Ok(json!({ "snapshots": self.ws.snapshots })),
             Command::SaveSnapshot { note } => {
                 let cockpit = self.compute_cockpit();

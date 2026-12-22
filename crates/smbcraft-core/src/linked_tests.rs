@@ -498,6 +498,24 @@ fn tasks_are_taskcraft_issues_and_every_read_sees_them() -> Result<(), String> {
 }
 
 #[test]
+fn attention_lists_the_embedded_crafts_records_by_name() -> Result<(), String> {
+    let mut l = linked()?;
+    l.engine.set_today(NaiveDate::from_ymd_opt(2026, 12, 21));
+    let items = l.engine.attention();
+    let late: Vec<(&str, &str)> = items
+        .iter()
+        .filter(|i| i.kind == crate::attention::AttentionKind::OverdueInvoice)
+        .map(|i| (i.id.as_str(), i.subject.as_str()))
+        .collect();
+    assert_eq!(
+        late,
+        [("INV-SHOP-wholesalecraft-B-7", "ACME"), ("INV-NEW", "Ada")],
+        "BillCraft's late invoices, the longest wait first"
+    );
+    Ok(())
+}
+
+#[test]
 fn onboarding_tasks_reach_taskcraft() -> Result<(), String> {
     let l = linked()?;
     let mut e = l.engine.clone();

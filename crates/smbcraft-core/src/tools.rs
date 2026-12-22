@@ -166,6 +166,7 @@ pub const TOOLS: &[Tool] = &[
     Tool { name: "smb_executive_cockpit", group: Group::Overview, description: "Compute CEO & CFO Executive Cockpit (treasury cash, burn, runway, open risks, and board briefing).", args: &[], permission: Some(P::ViewCockpit), extra: None, writes: false, example: "{}" },
     Tool { name: "smb_insights", group: Group::Overview, description: "Dashboard insights: monthly cash flow (paid, due, expenses), receivables aging, expense/asset/contract rollups, value per client, cash trend and task/onboarding completion.", args: &[Arg { name: "months", kind: Int, required: false, help: "Months of monthly cash flow to return (default 6).", choices: &[], range: Some((1, 120)) }], permission: Some(P::ViewDashboard), extra: None, writes: false, example: r#"{"months": 6}"# },
     Tool { name: "smb_assistant_context", group: Group::Overview, description: "Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model.", args: &[], permission: None, extra: None, writes: false, example: "{}" },
+    Tool { name: "smb_attention", group: Group::Overview, description: "What needs a person today, most pressing first and limited to the active role: short runway, overdue and unsent invoices, contracts about to renew or ended, high-priority tasks, low stock and waiting workflow runs; linked to the embedded crafts also working-time findings, leave requests, expense claims, accounts at risk and open tickets.", args: &[], permission: None, extra: None, writes: false, example: "{}" },
     Tool { name: "smb_save_snapshot", group: Group::Overview, description: "Save a timestamped CEO executive snapshot to SQLite.", args: &[arg("note", Str, false, "Optional note stored with the snapshot.")], permission: Some(P::ManageSnapshots), extra: None, writes: true, example: r#"{"note": "Board review"}"# },
     Tool { name: "smb_list_snapshots", group: Group::Overview, description: "List all saved CEO executive snapshots in SMBCraft.", args: &[], permission: Some(P::ManageSnapshots), extra: None, writes: false, example: "{}" },
     Tool { name: "smb_fleet_status", group: Group::Overview, description: "Read-only live KPIs and online status across all 15 embedded omnibus craft databases (BillCraft, SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft, TeamCraft, HireCraft, etc.).", args: &[arg("db_dir", Str, false, "Optional folder holding sibling craft *.db files (default per-user %LOCALAPPDATA%).")], permission: None, extra: None, writes: false, example: "{}" },
@@ -350,6 +351,7 @@ pub fn command_for(name: &str, args: &Value) -> Result<Command, String> {
             months: args["months"].as_u64().map(|m| m.min(120) as u32),
         },
         "smb_assistant_context" => Command::AssistantContext,
+        "smb_attention" => Command::Attention,
         "smb_save_snapshot" => Command::SaveSnapshot {
             note: opt(args, "note"),
         },

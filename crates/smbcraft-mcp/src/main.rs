@@ -314,6 +314,8 @@ enum CliCommand {
     Wiki,
     /// List catalog products & stock
     Products,
+    /// List what needs attention today, most pressing first (limited to the role)
+    Attention,
     /// Print CEO & CFO Executive Cockpit (treasury, runway, risks, briefing)
     Cockpit,
     /// List saved executive snapshots
@@ -1268,6 +1270,7 @@ fn main() {
         CliCommand::Members => Command::ListMembers,
         CliCommand::Wiki => Command::ListWikiPages,
         CliCommand::Products => Command::ListProducts,
+        CliCommand::Attention => Command::Attention,
         CliCommand::Cockpit => Command::ExecutiveCockpit,
         CliCommand::Snapshots => Command::ListSnapshots,
         CliCommand::Search { query } => Command::SearchAll { query },

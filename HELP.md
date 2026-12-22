@@ -51,7 +51,7 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
 - **Smoke Check**: `.\start.ps1 -Smoke` (or `cargo run -p smbcraft-app -- --smoke`)
 - **App CLI Help**: `cargo run -p smbcraft-app -- --help`
 - **CLI Read / Export / Omnibus Fleet**:
-  - `.\start.ps1 -Cli status` / `summary` / `cockpit` / `snapshots`
+  - `.\start.ps1 -Cli status` / `summary` / `attention` / `cockpit` / `snapshots`
   - `.\start.ps1 -Cli fleet crafts` / `fleet status` / `fleet search demo`
   - `.\start.ps1 -Cli clients` / `invoices` / `expenses` / `contracts` / `tasks` / `accounts` / `assets` / `members` / `wiki` / `products`
   - `.\start.ps1 -Cli search wien`
@@ -63,7 +63,7 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
   - `.\start.ps1 -Cli add-expense --vendor "Conrad" --category Hardware --amount-cents 4900`
   - `.\start.ps1 -Cli add-task --title "File VAT" --priority high` / `toggle-task tsk_001`
   - `.\start.ps1 -Cli save-snapshot --note "Monthly close"`
-- **MCP Stdio Server (68 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
+- **MCP Stdio Server (69 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
 - **Shortcuts**: `Ctrl + K` Command Palette, `F1` Help, `Ctrl + Mouse Wheel` zoom.
 
 ## Timesheets
@@ -202,7 +202,7 @@ Without links (headless demo, tests) SMBCraft uses its own records for all of th
 
 ## MCP Server
 
-`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 68 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
+`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 69 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
 
 ### Connect a client
 
@@ -250,6 +250,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 
 <!-- mcp-tools:begin -->
 
+
 ### Overview & executive
 
 | Tool | What it does | Arguments | Roles |
@@ -259,6 +260,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_executive_cockpit` | Compute CEO & CFO Executive Cockpit (treasury cash, burn, runway, open risks, and board briefing). | none | ceo |
 | `smb_insights` | Dashboard insights: monthly cash flow (paid, due, expenses), receivables aging, expense/asset/contract rollups, value per client, cash trend and task/onboarding completion. | `months`? integer (1-120) | ceo, finance |
 | `smb_assistant_context` | Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model. | none | all roles |
+| `smb_attention` | What needs a person today, most pressing first and limited to the active role: short runway, overdue and unsent invoices, contracts about to renew or ended, high-priority tasks, low stock and waiting workflow runs; linked to the embedded crafts also working-time findings, leave requests, expense claims, accounts at risk and open tickets. | none | all roles |
 | `smb_save_snapshot` (writes) | Save a timestamped CEO executive snapshot to SQLite. | `note`? string | ceo |
 | `smb_list_snapshots` | List all saved CEO executive snapshots in SMBCraft. | none | ceo |
 | `smb_fleet_status` | Read-only live KPIs and online status across all 15 embedded omnibus craft databases (BillCraft, SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft, TeamCraft, HireCraft, etc.). | `db_dir`? string | all roles |
@@ -364,6 +366,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_export_csv` | Export one entity as RFC 4180 CSV (the role needs view access to that entity). | `entity` string (clients/invoices/expenses/contracts/tasks/accounts/assets/members/wiki/products/time) | all roles |
 
 `?` marks an optional argument. Amounts are integer euro cents.
+
 <!-- mcp-tools:end -->
 
 ## Tips

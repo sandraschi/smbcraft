@@ -46,6 +46,13 @@ pub fn context(engine: &SmbEngine) -> String {
             s.open_task_count,
             s.active_member_count,
         );
+        let attention = engine.attention();
+        if !attention.is_empty() {
+            let _ = writeln!(out, "\n## Needs attention ({})", attention.len());
+            for item in attention.iter().take(MAX_ROWS) {
+                let _ = writeln!(out, "- {}", item.message);
+            }
+        }
         if !ws.shareholders.is_empty() {
             let total_shares: u64 = ws.shareholders.iter().map(|sh| sh.shares).sum();
             let _ = writeln!(
