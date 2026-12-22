@@ -3,7 +3,6 @@
 # template in mcd and run mcp-central-docs\scripts\sync-craft-scaffold.ps1. Per-repo settings
 # live in scripts\craft.config.psd1. Windows PowerShell 5.1 compatible, ASCII only.
 
-
 # start.ps1 runs under Windows PowerShell 5.1, and a pwsh 7 parent hands its PSModulePath to every
 # child process. With 7's module folders ahead of $PSHOME\Modules, 5.1 autoloads PowerShell 7's
 # Microsoft.PowerShell.Utility, which exports none of the 5.1 cmdlets: Import-PowerShellDataFile
@@ -13,6 +12,7 @@ if ($PSVersionTable.PSEdition -eq 'Desktop') {
     $ownModules = Join-Path $PSHOME 'Modules'
     if ($env:PSModulePath -notlike "$ownModules*") { $env:PSModulePath = "$ownModules;$env:PSModulePath" }
 }
+
 function Initialize-CraftCargo {
     $bin = Join-Path $env:USERPROFILE '.cargo\bin'
     if ((Test-Path -LiteralPath $bin) -and ($env:Path -notlike "*$bin*")) { $env:Path = "$bin;$env:Path" }
