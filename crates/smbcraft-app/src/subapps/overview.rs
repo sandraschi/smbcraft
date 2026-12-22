@@ -110,6 +110,16 @@ pub(super) fn header_actions(ui: &mut Ui, ctx: &mut SmbContext) {
     if ctx.can_view(Page::Cockpit) && ui.button(ctx.t("Open CEO Cockpit")).clicked() {
         ctx.navigate(Page::Cockpit, 0);
     }
+    // Restored 2026-12-22: the old Overview's only way to get invoices as CSV.
+    if ctx.can_view(Page::Invoices) && ui.button(ctx.t("Copy Invoices CSV")).clicked() {
+        let res = ctx.run_cmd(Command::ExportCsv {
+            entity: "invoices".into(),
+        });
+        if let Some(csv) = res["data"]["csv"].as_str() {
+            ui.ctx().copy_text(csv.to_string());
+            ctx.status(ctx.t("Copied invoices CSV to clipboard."));
+        }
+    }
 }
 
 pub(super) fn overview(ui: &mut Ui, ctx: &mut SmbContext, show_all: &mut bool) {
