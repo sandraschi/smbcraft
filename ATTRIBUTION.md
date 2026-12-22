@@ -49,6 +49,35 @@ with the Storytold `craft-contrib` SPDX allowlist (`MIT`, `Apache-2.0`, `BSD-2-C
 | `docs/screenshots/18_setupcraft.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
 | `docs/screenshots/19_command_palette.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
 | `docs/screenshots/20_treasury.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
+| `docs/screenshots/02b_billcraft_board.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/03b_buchcraft_bank_inbox.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/03c_buchcraft_journal.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/03d_buchcraft_vat.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/04b_spendcraft_trips.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/04c_spendcraft_travel.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/04d_spendcraft_sepa.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/06b_gaincraft_accounts.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/06c_gaincraft_actions.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/07b_contractcraft_list.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/07c_contractcraft_templates.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/08b_assetcraft_depreciation.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/08c_assetcraft_expiries.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/09b_stockcraft_movements.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/09c_stockcraft_low_stock.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/10b_taskcraft_table.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/10c_taskcraft_milestones.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/11b_deskcraft_board.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/12b_teamcraft_absences.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/12c_teamcraft_leave.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/12d_teamcraft_working_time.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/13b_hirecraft_candidates.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/14b_wikicraft_decisions.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/14c_wikicraft_graph.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/15b_formcraft_nps.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/16b_workflow_templates.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/21_dealcraft.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/21b_dealcraft_activities.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/22_shopcraft.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
 
 ## Release documentation assets
 
