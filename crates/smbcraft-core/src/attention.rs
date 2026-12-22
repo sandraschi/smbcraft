@@ -5,7 +5,9 @@
 //! Every item is limited to what the active role may see.
 
 use crate::auth::Permission;
-use crate::model::{format_money, Client, ContractStatus, InvoiceStatus, TaskPriority};
+use crate::model::{
+    format_money, Client, ContractStatus, InvoiceStatus, LedgerSummary, TaskPriority,
+};
 use crate::workflows::{covers, RunStatus};
 use crate::{fleet, SmbEngine};
 use chrono::NaiveDate;
@@ -99,6 +101,11 @@ fn plural(n: i64, one: &str, many: &str) -> String {
 impl SmbEngine {
     /// Everything the active role should look at, most pressing first.
     pub fn attention(&self) -> Vec<AttentionItem> {
+        self.attention_from(&self.compute_summary())
+    }
+
+    /// [`Self::attention`] for a summary that is already at hand.
+    pub fn attention_from(&self, summary: &LedgerSummary) -> Vec<AttentionItem> {
         let role = self.role();
         let today = self.today();
         let money = |cents: i64| format_money(cents, self.ws.currency);
@@ -106,7 +113,7 @@ impl SmbEngine {
         let mut out = Vec::new();
 
         if role.has(Permission::ViewCockpit) {
-            self.runway_item(&mut out);
+            self.runway_item(summary, &mut out);
         }
         if role.has(Permission::ViewInvoices) {
             // BillCraft knows its customers by name; SMBCraft may not have
@@ -289,8 +296,7 @@ impl SmbEngine {
         out
     }
 
-    fn runway_item(&self, out: &mut Vec<AttentionItem>) {
-        let summary = self.compute_summary();
+    fn runway_item(&self, summary: &LedgerSummary, out: &mut Vec<AttentionItem>) {
         let (cash, burn) = (summary.total_cash_cents, summary.monthly_burn_cents);
         if self.ws.accounts.is_empty() || burn <= 0 || cash >= burn.saturating_mul(6) {
             return;

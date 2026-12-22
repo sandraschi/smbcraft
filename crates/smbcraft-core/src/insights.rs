@@ -111,7 +111,9 @@ pub fn receivables_aging(ws: &SmbWorkspace, today: NaiveDate) -> [i64; 4] {
         .iter()
         .filter(|i| i.status != InvoiceStatus::Paid)
     {
+        // A draft was never sent, so nobody is late paying it.
         let late = parse_date(&inv.due_date)
+            .filter(|_| inv.status == InvoiceStatus::Sent)
             .map(|d| (today - d).num_days())
             .unwrap_or(i64::MIN);
         let slot = match late {

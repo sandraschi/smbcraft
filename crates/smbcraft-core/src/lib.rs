@@ -601,7 +601,11 @@ impl SmbEngine {
     }
 
     pub fn compute_cockpit(&self) -> Value {
-        let s = self.compute_summary();
+        self.cockpit_from(&self.compute_summary())
+    }
+
+    /// [`Self::compute_cockpit`] for a summary that is already at hand.
+    pub fn cockpit_from(&self, s: &LedgerSummary) -> Value {
         let money = |cents: i64| model::format_money(cents, self.ws.currency);
         let runway_label = if s.monthly_burn_cents <= 0 {
             "Infinite (zero burn)".to_string()
