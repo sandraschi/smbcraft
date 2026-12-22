@@ -32,7 +32,7 @@ use crate::auth::{Permission, Role};
 
 use crate::error::SmbError;
 use crate::model::{
-    default_onboarding_steps, format_eur, seed_demo_workspace, Account, Asset, Client, Contract,
+    default_onboarding_steps, seed_demo_workspace, Account, Asset, Client, Contract,
     ContractStatus, ExecutiveSnapshot, Expense, Invoice, InvoiceStatus, LedgerSummary, ProductItem,
     ShareholderGrant, SmbWorkspace, TaskItem, TaskPriority, TeamMember, WikiPage,
 };
@@ -559,9 +559,8 @@ impl SmbEngine {
             .sum();
         let expenses = self.expenses_view();
         let total_expenses_cents: i64 = expenses.iter().map(|e| e.amount_cents).sum();
-        let deductible_expenses_cents: i64 = self
-            .ws
-            .expenses
+        let monthly_burn_cents = insights::monthly_burn(&expenses, self.today());
+        let deductible_expenses_cents: i64 = expenses
             .iter()
             .filter(|e| e.deductible)
             .map(|e| e.amount_cents)
@@ -581,6 +580,7 @@ impl SmbEngine {
             paid_revenue_cents,
             outstanding_cents,
             total_expenses_cents,
+            monthly_burn_cents,
             deductible_expenses_cents,
             net_cashflow_cents: paid_revenue_cents - total_expenses_cents,
             active_contract_value_cents,
@@ -599,10 +599,11 @@ impl SmbEngine {
 
     pub fn compute_cockpit(&self) -> Value {
         let s = self.compute_summary();
-        let runway_label = if s.total_expenses_cents <= 0 {
+        let money = |cents: i64| model::format_money(cents, self.ws.currency);
+        let runway_label = if s.monthly_burn_cents <= 0 {
             "Infinite (zero burn)".to_string()
         } else {
-            let months = (s.total_cash_cents as f64) / (s.total_expenses_cents as f64);
+            let months = (s.total_cash_cents as f64) / (s.monthly_burn_cents as f64);
             format!("{months:.1} months")
         };
 
@@ -613,7 +614,7 @@ impl SmbEngine {
                     "Unpaid invoice {} ({}): {}",
                     inv.id,
                     inv.status.label(),
-                    format_eur(inv.amount_cents)
+                    money(inv.amount_cents)
                 ));
             }
         }
@@ -634,14 +635,14 @@ impl SmbEngine {
         let briefing = format!(
             "CEO Briefing - {}\nTreasury Cash: {} | Monthly Burn: {} | Runway: {}\nPaid Revenue: {} | Outstanding: {} | Net Cashflow: {}\nActive Contracts: {} | Asset Base: {} | Active Team: {}\nOpen Risks: {}",
             self.ws.title,
-            format_eur(s.total_cash_cents),
-            format_eur(s.total_expenses_cents),
+            money(s.total_cash_cents),
+            money(s.monthly_burn_cents),
             runway_label,
-            format_eur(s.paid_revenue_cents),
-            format_eur(s.outstanding_cents),
-            format_eur(s.net_cashflow_cents),
-            format_eur(s.active_contract_value_cents),
-            format_eur(s.total_asset_value_cents),
+            money(s.paid_revenue_cents),
+            money(s.outstanding_cents),
+            money(s.net_cashflow_cents),
+            money(s.active_contract_value_cents),
+            money(s.total_asset_value_cents),
             s.active_member_count,
             risks.len(),
         );
@@ -649,7 +650,7 @@ impl SmbEngine {
         json!({
             "runway_label": runway_label,
             "cash_cents": s.total_cash_cents,
-            "burn_cents": s.total_expenses_cents,
+            "burn_cents": s.monthly_burn_cents,
             "net_cashflow_cents": s.net_cashflow_cents,
             "open_risks": risks.len(),
             "risks": risks,
@@ -800,12 +801,7 @@ impl SmbEngine {
                 if name.is_empty() {
                     return Err(SmbError::Validation("Client name cannot be empty".into()));
                 }
-                let cid = id.unwrap_or_else(|| {
-                    format!("cli_{}", &Uuid::new_v4().simple().to_string()[..8])
-                });
-                if self.ws.clients.iter().any(|c| c.id == cid) {
-                    return Err(SmbError::Validation(format!("Duplicate client id: {cid}")));
-                }
+                let cid = new_id("cli", id, |i| self.ws.clients.iter().any(|x| x.id == i))?;
                 self.snapshot_for_undo();
                 let client = Client {
                     id: cid,
@@ -863,9 +859,7 @@ impl SmbEngine {
                 ) {
                     return res;
                 }
-                let iid = id.unwrap_or_else(|| {
-                    format!("inv_{}", &Uuid::new_v4().simple().to_string()[..8])
-                });
+                let iid = new_id("inv", id, |i| self.ws.invoices.iter().any(|x| x.id == i))?;
                 self.snapshot_for_undo();
                 let inv = Invoice {
                     id: iid,
@@ -946,9 +940,7 @@ impl SmbEngine {
                 ) {
                     return res;
                 }
-                let eid = id.unwrap_or_else(|| {
-                    format!("exp_{}", &Uuid::new_v4().simple().to_string()[..8])
-                });
+                let eid = new_id("exp", id, |i| self.ws.expenses.iter().any(|x| x.id == i))?;
                 self.snapshot_for_undo();
                 let exp = Expense {
                     id: eid,
@@ -1010,9 +1002,7 @@ impl SmbEngine {
                 ) {
                     return res;
                 }
-                let cid = id.unwrap_or_else(|| {
-                    format!("ctr_{}", &Uuid::new_v4().simple().to_string()[..8])
-                });
+                let cid = new_id("ctr", id, |i| self.ws.contracts.iter().any(|x| x.id == i))?;
                 self.snapshot_for_undo();
                 let ctr = Contract {
                     id: cid,
@@ -1021,7 +1011,7 @@ impl SmbEngine {
                     value_cents,
                     currency: "EUR".into(),
                     status: ContractStatus::Active,
-                    renewal_date: renewal_date.unwrap_or_else(|| "2027-12-31".into()),
+                    renewal_date: renewal_date.unwrap_or_else(|| days_from_today(365)),
                 };
                 let val = json!({ "contract": ctr });
                 self.ws.contracts.push(ctr);
@@ -1064,9 +1054,7 @@ impl SmbEngine {
                 }) {
                     return res;
                 }
-                let tid = id.unwrap_or_else(|| {
-                    format!("tsk_{}", &Uuid::new_v4().simple().to_string()[..8])
-                });
+                let tid = new_id("tsk", id, |i| self.ws.tasks.iter().any(|x| x.id == i))?;
                 self.snapshot_for_undo();
                 let task = TaskItem {
                     id: tid,
@@ -1106,9 +1094,7 @@ impl SmbEngine {
                 if name.is_empty() {
                     return Err(SmbError::Validation("Account name cannot be empty".into()));
                 }
-                let aid = id.unwrap_or_else(|| {
-                    format!("acc_{}", &Uuid::new_v4().simple().to_string()[..8])
-                });
+                let aid = new_id("acc", id, |i| self.ws.accounts.iter().any(|x| x.id == i))?;
                 self.snapshot_for_undo();
                 let acc = Account {
                     id: aid,
@@ -1151,9 +1137,7 @@ impl SmbEngine {
                         "Asset value cannot be negative".into(),
                     ));
                 }
-                let aid = id.unwrap_or_else(|| {
-                    format!("ast_{}", &Uuid::new_v4().simple().to_string()[..8])
-                });
+                let aid = new_id("ast", id, |i| self.ws.assets.iter().any(|x| x.id == i))?;
                 self.snapshot_for_undo();
                 let asset = Asset {
                     id: aid,
@@ -1203,9 +1187,7 @@ impl SmbEngine {
                         "Hourly rate cannot be negative".into(),
                     ));
                 }
-                let mid = id.unwrap_or_else(|| {
-                    format!("mem_{}", &Uuid::new_v4().simple().to_string()[..8])
-                });
+                let mid = new_id("mem", id, |i| self.ws.members.iter().any(|x| x.id == i))?;
                 self.snapshot_for_undo();
                 let member = TeamMember {
                     id: mid,
@@ -1243,6 +1225,12 @@ impl SmbEngine {
                         "Hourly rate cannot be negative".into(),
                     ));
                 }
+                if let Some(asset_id) = &assign_asset_id {
+                    if !self.ws.assets.iter().any(|a| &a.id == asset_id) {
+                        return Err(SmbError::NotFound(format!("asset:{asset_id}")));
+                    }
+                }
+                let known_tasks = self.task_ids();
                 self.snapshot_for_undo();
                 let mid = format!("mem_{}", &Uuid::new_v4().simple().to_string()[..8]);
                 let mut steps = default_onboarding_steps(false);
@@ -1295,7 +1283,8 @@ impl SmbEngine {
                     done: false,
                 });
 
-                let val = json!({ "member": member });
+                let mut val = json!({ "member": member });
+                self.file_new_tasks(&known_tasks, &mut val);
                 self.ws.members.push(member);
                 Ok(val)
             }
@@ -1385,9 +1374,7 @@ impl SmbEngine {
                 if title.is_empty() {
                     return Err(SmbError::Validation("Wiki title cannot be empty".into()));
                 }
-                let wid = id.unwrap_or_else(|| {
-                    format!("wik_{}", &Uuid::new_v4().simple().to_string()[..8])
-                });
+                let wid = new_id("wik", id, |i| self.ws.wiki_pages.iter().any(|x| x.id == i))?;
                 self.snapshot_for_undo();
                 let page = WikiPage {
                     id: wid,
@@ -1432,9 +1419,7 @@ impl SmbEngine {
                 {
                     return res;
                 }
-                let pid = id.unwrap_or_else(|| {
-                    format!("prd_{}", &Uuid::new_v4().simple().to_string()[..8])
-                });
+                let pid = new_id("prd", id, |i| self.ws.products.iter().any(|x| x.id == i))?;
                 self.snapshot_for_undo();
                 let prod = ProductItem {
                     id: pid,
@@ -1468,9 +1453,9 @@ impl SmbEngine {
                 Ok(insights::insights_json(
                     &self.workspace_view(),
                     months.unwrap_or(6) as usize,
-                    Local::now().date_naive(),
+                    self.today(),
                     s.total_cash_cents,
-                    s.total_expenses_cents,
+                    s.monthly_burn_cents,
                 ))
             }
             Command::AssistantContext => Ok(json!({ "context": assistant::context(self) })),
@@ -1490,7 +1475,7 @@ impl SmbEngine {
                     id: format!("snp_{}", &Uuid::new_v4().simple().to_string()[..8]),
                     created_at: Local::now().format("%Y-%m-%d %H:%M").to_string(),
                     cash_cents: s.total_cash_cents,
-                    burn_cents: s.total_expenses_cents,
+                    burn_cents: s.monthly_burn_cents,
                     runway_label: cockpit["runway_label"]
                         .as_str()
                         .unwrap_or("n/a")
@@ -1775,6 +1760,7 @@ impl SmbEngine {
                     }
                     None => None,
                 };
+                let known_tasks = self.task_ids();
                 let report = founding::bootstrap_company(
                     self,
                     &company_name,
@@ -1785,11 +1771,16 @@ impl SmbEngine {
                     reset_demo,
                 )
                 .map_err(SmbError::Validation)?;
-                Ok(serde_json::to_value(report).unwrap_or_else(|_| json!({})))
+                let mut val = serde_json::to_value(report).unwrap_or_else(|_| json!({}));
+                self.file_new_tasks(&known_tasks, &mut val);
+                Ok(val)
             }
             Command::ImportSetupcraft { root } => {
+                let known_tasks = self.task_ids();
                 let d = self.drain_setupcraft(root.as_deref().map(std::path::Path::new))?;
-                Ok(serde_json::to_value(d).unwrap_or_else(|_| json!({})))
+                let mut val = serde_json::to_value(d).unwrap_or_else(|_| json!({}));
+                self.file_new_tasks(&known_tasks, &mut val);
+                Ok(val)
             }
             Command::ListShareholders => {
                 let today = self.today();
@@ -1917,8 +1908,29 @@ impl SmbEngine {
     }
 }
 
+/// The id for a new record: the one given, or `<prefix>_<8 hex>`. An id that
+/// is already `taken` is refused, because ids are primary keys in SQLite: one
+/// duplicate in memory would make every later save fail.
+fn new_id(
+    prefix: &str,
+    given: Option<String>,
+    taken: impl Fn(&str) -> bool,
+) -> Result<String, SmbError> {
+    match given
+        .map(|i| i.trim().to_string())
+        .filter(|i| !i.is_empty())
+    {
+        Some(id) if taken(&id) => Err(SmbError::Validation(format!("Duplicate id: {id}"))),
+        Some(id) => Ok(id),
+        None => Ok(format!(
+            "{prefix}_{}",
+            &Uuid::new_v4().simple().to_string()[..8]
+        )),
+    }
+}
+
 fn csv_cell(raw: &str) -> String {
-    if raw.contains(',') || raw.contains('"') || raw.contains('\n') {
+    if raw.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", raw.replace('"', "\"\""))
     } else {
         raw.to_string()
@@ -3476,6 +3488,60 @@ mod tests {
         engine.ws.expenses.clear();
         let res = dispatch(&mut engine, Command::ExecutiveCockpit);
         assert_eq!(res["data"]["runway_label"], "Infinite (zero burn)");
+    }
+
+    #[test]
+    fn a_duplicate_id_is_refused_and_the_workspace_still_saves() {
+        let mut e = SmbEngine::new_with_demo();
+        let client_id = e.ws.clients[0].id.clone();
+        let adds = [
+            json!({"command": "add_client", "id": client_id, "name": "X"}),
+            json!({"command": "add_invoice", "id": e.ws.invoices[0].id, "client_id": client_id, "title": "X", "amount_cents": 1}),
+            json!({"command": "add_expense", "id": e.ws.expenses[0].id, "vendor": "X", "category": "", "amount_cents": 1}),
+            json!({"command": "add_contract", "id": e.ws.contracts[0].id, "client_id": client_id, "title": "X", "value_cents": 1}),
+            json!({"command": "add_task", "id": e.ws.tasks[0].id, "title": "X"}),
+            json!({"command": "add_account", "id": e.ws.accounts[0].id, "name": "X", "balance_cents": 0}),
+            json!({"command": "add_asset", "id": e.ws.assets[0].id, "name": "X", "value_cents": 0}),
+            json!({"command": "add_member", "id": e.ws.members[0].id, "name": "X", "hourly_rate_cents": 0}),
+            json!({"command": "add_wiki_page", "id": e.ws.wiki_pages[0].id, "title": "X", "body": ""}),
+            json!({"command": "add_product", "id": e.ws.products[0].id, "sku": "X", "name": "X", "unit_price_cents": 0, "stock_qty": 0}),
+        ];
+        for add in adds {
+            let cmd: Result<Command, _> = serde_json::from_value(add.clone());
+            assert!(cmd.is_ok(), "{add}: {:?}", cmd.err());
+            if let Ok(cmd) = cmd {
+                assert_eq!(dispatch(&mut e, cmd)["ok"], false, "accepted {add}");
+            }
+        }
+        let path = std::env::temp_dir().join(format!("smbcraft_dup_{}.db", Uuid::new_v4()));
+        let saved = e.save_db(&path);
+        let _ = std::fs::remove_file(&path);
+        assert!(saved.is_ok(), "{saved:?}");
+    }
+
+    #[test]
+    fn runway_uses_recent_monthly_spending_not_the_all_time_total() {
+        let mut e = SmbEngine::new_with_demo();
+        e.set_today(chrono::NaiveDate::from_ymd_opt(2026, 12, 22));
+        let mut one = e.ws.expenses[0].clone();
+        one.amount_cents = 100_000;
+        // Two years at 1000 a month.
+        e.ws.expenses = (0..24)
+            .map(|i| {
+                let mut x = one.clone();
+                x.id = format!("exp_{i}");
+                x.date = (e.today() - chrono::Duration::days(1 + 30 * i)).to_string();
+                x
+            })
+            .collect();
+        let s = e.compute_summary();
+        assert_eq!(s.total_expenses_cents, 2_400_000);
+        assert_eq!(s.monthly_burn_cents, 100_000);
+        let months = s.total_cash_cents as f64 / 100_000.0;
+        assert_eq!(
+            e.compute_cockpit()["runway_label"],
+            format!("{months:.1} months")
+        );
     }
 
     #[test]

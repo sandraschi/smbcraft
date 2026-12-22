@@ -3,7 +3,7 @@
 //! free of UI code, so the desktop app, the CLI and MCP share one result
 //! (`Command::Insights`).
 
-use crate::model::{ContractStatus, InvoiceStatus, SmbWorkspace, TaskPriority};
+use crate::model::{ContractStatus, Expense, InvoiceStatus, SmbWorkspace, TaskPriority};
 use chrono::{Datelike, NaiveDate};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -12,6 +12,27 @@ pub fn parse_date(raw: &str) -> Option<NaiveDate> {
     let s = raw.trim();
     let head = s.get(..10).unwrap_or(s);
     NaiveDate::parse_from_str(head, "%Y-%m-%d").ok()
+}
+
+/// Average spending per month in cents over the 90 days up to `today`. Books
+/// younger than that are averaged over the months they cover, so one month of
+/// data is not divided by three. Future-dated and undated expenses are left out.
+pub fn monthly_burn(expenses: &[Expense], today: NaiveDate) -> i64 {
+    let dated: Vec<(i64, i64)> = expenses
+        .iter()
+        .filter_map(|e| Some(((today - parse_date(&e.date)?).num_days(), e.amount_cents)))
+        .filter(|(age, _)| *age >= 0)
+        .collect();
+    let Some(oldest) = dated.iter().map(|(age, _)| *age).max() else {
+        return 0;
+    };
+    let months = (oldest / 30 + 1).clamp(1, 3);
+    let recent: i64 = dated
+        .iter()
+        .filter(|(age, _)| *age < 90)
+        .map(|(_, cents)| cents)
+        .sum();
+    recent / months
 }
 
 /// Monthly cash flow in cents. Invoices are bucketed by due date (the model
@@ -24,7 +45,8 @@ pub struct MonthlyFlow {
 }
 
 /// The `months` calendar months ending at the later of `today` and the latest
-/// dated record, so forward-dated invoices stay visible.
+/// dated record, so forward-dated invoices stay visible. A record more than a
+/// year ahead (usually a mistyped year) does not move the window.
 pub fn monthly_flow(ws: &SmbWorkspace, months: usize, today: NaiveDate) -> MonthlyFlow {
     let months = months.clamp(1, 120);
     let latest = ws
@@ -32,6 +54,7 @@ pub fn monthly_flow(ws: &SmbWorkspace, months: usize, today: NaiveDate) -> Month
         .iter()
         .filter_map(|i| parse_date(&i.due_date))
         .chain(ws.expenses.iter().filter_map(|e| parse_date(&e.date)))
+        .filter(|d| (*d - today).num_days() <= 366)
         .max()
         .map_or(today, |d| d.max(today));
     let mut keys = Vec::with_capacity(months);
@@ -370,6 +393,14 @@ mod tests {
         );
         assert_eq!(f.expenses.iter().sum::<i64>(), total_exp);
         assert!(f.keys.windows(2).all(|w| w[0] < w[1]), "months ascending");
+    }
+
+    #[test]
+    fn a_mistyped_year_does_not_push_this_month_off_the_chart() {
+        let mut engine = SmbEngine::new_with_demo();
+        engine.ws.invoices[0].due_date = "2126-11-10".into();
+        let f = monthly_flow(&engine.ws, 6, d("2026-12-22"));
+        assert_eq!(f.keys.last(), Some(&(2026, 12)));
     }
 
     #[test]

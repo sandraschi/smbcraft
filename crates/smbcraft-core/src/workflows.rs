@@ -704,10 +704,10 @@ impl SmbEngine {
     /// Metric values as the workflow engine sees them.
     pub fn workflow_metrics(&self, today: NaiveDate) -> Value {
         let s = self.compute_summary();
-        let runway = if s.total_expenses_cents <= 0 {
+        let runway = if s.monthly_burn_cents <= 0 {
             NO_BURN_RUNWAY
         } else {
-            ((s.total_cash_cents as f64 / s.total_expenses_cents as f64) * 10.0).round() / 10.0
+            ((s.total_cash_cents as f64 / s.monthly_burn_cents as f64) * 10.0).round() / 10.0
         };
         let overdue = self
             .ws

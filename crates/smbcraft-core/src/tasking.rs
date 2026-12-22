@@ -156,6 +156,45 @@ impl SmbEngine {
         })())
     }
 
+    pub(crate) fn task_ids(&self) -> std::collections::BTreeSet<String> {
+        self.ws.tasks.iter().map(|t| t.id.clone()).collect()
+    }
+
+    /// File the open tasks added to SMBCraft's own list since `known` in
+    /// TaskCraft, where linked readers look for them. The own copies stay, so
+    /// an import that runs again does not add them twice. Reports
+    /// `tasks_filed` and any `task_errors` in `out`; does nothing unlinked.
+    pub(crate) fn file_new_tasks(
+        &self,
+        known: &std::collections::BTreeSet<String>,
+        out: &mut Value,
+    ) {
+        if self.links.is_none() {
+            return;
+        }
+        let (mut filed, mut errors) = (0usize, Vec::new());
+        for t in &self.ws.tasks {
+            if t.done || known.contains(&t.id) {
+                continue;
+            }
+            match self.task_create(TaskRequest {
+                title: t.title.clone(),
+                description: None,
+                project: Some(t.project.clone()),
+                priority: Some(t.priority),
+                due_date: None,
+                assignee: None,
+            }) {
+                Some(Err(e)) => errors.push(format!("{}: {e}", t.title)),
+                _ => filed += 1,
+            }
+        }
+        out["tasks_filed"] = json!(filed);
+        if !errors.is_empty() {
+            out["task_errors"] = json!(errors);
+        }
+    }
+
     /// Done to Todo, anything else to Done (TaskCraft's blocker rule
     /// applies). `None` when SMBCraft is not linked.
     pub(crate) fn task_toggle(&self, key: &str) -> Option<Result<Value, SmbError>> {

@@ -243,6 +243,10 @@ pub struct LedgerSummary {
     pub paid_revenue_cents: i64,
     pub outstanding_cents: i64,
     pub total_expenses_cents: i64,
+    /// Average spending per month over the last 90 days
+    /// ([`crate::insights::monthly_burn`]); runway is cash divided by this.
+    #[serde(default)]
+    pub monthly_burn_cents: i64,
     pub deductible_expenses_cents: i64,
     pub net_cashflow_cents: i64,
     pub active_contract_value_cents: i64,

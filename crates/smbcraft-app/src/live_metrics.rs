@@ -157,7 +157,7 @@ impl LiveFleetMetrics {
             m.sources_online += 1;
             m.task_open_issues = query_usize(
                 &c,
-                "SELECT COUNT(*) FROM issues WHERE status IN ('todo', 'in_progress', 'in_review')",
+                "SELECT COUNT(*) FROM issues WHERE status NOT IN ('done', 'canceled')",
             );
         }
 
@@ -169,7 +169,7 @@ impl LiveFleetMetrics {
             m.sources_online += 1;
             m.desk_open_tickets = query_usize(
                 &c,
-                "SELECT COUNT(*) FROM tickets WHERE status IN ('open', 'pending', 'in_progress')",
+                "SELECT COUNT(*) FROM tickets WHERE status NOT IN ('solved', 'closed')",
             );
         }
 
@@ -191,7 +191,8 @@ impl LiveFleetMetrics {
             assetcraft_app::default_db,
         )) {
             m.sources_online += 1;
-            m.asset_total = query_usize(&c, "SELECT COUNT(*) FROM assets");
+            m.asset_total =
+                query_usize(&c, "SELECT COUNT(*) FROM assets WHERE disposed_on IS NULL");
         }
 
         if let Some(c) = open_ro(&resolve_sibling(
@@ -318,7 +319,7 @@ pub fn search_live_fleet(smb_db: Option<&Path>, query: &str, limit: usize) -> Ve
         "WikiCraft",
         Page::Wiki,
         0,
-        "SELECT title, slug FROM pages WHERE title LIKE ?1 OR slug LIKE ?1 LIMIT 4",
+        "SELECT title, id FROM pages WHERE title LIKE ?1 OR id LIKE ?1 OR content LIKE ?1 LIMIT 4",
     );
     run_query(
         "gaincraft.db",

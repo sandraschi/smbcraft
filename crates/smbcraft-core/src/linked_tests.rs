@@ -498,6 +498,30 @@ fn tasks_are_taskcraft_issues_and_every_read_sees_them() -> Result<(), String> {
 }
 
 #[test]
+fn onboarding_tasks_reach_taskcraft() -> Result<(), String> {
+    let l = linked()?;
+    let mut e = l.engine.clone();
+    let before = e.tasks_view().len();
+    let v = dispatch(
+        &mut e,
+        Command::OnboardEmployee {
+            name: "Joe Mocky (mock)".into(),
+            role_title: "CTO".into(),
+            department: None,
+            email: None,
+            hourly_rate_cents: 0,
+            rbac_role: crate::Role::Ops,
+            assign_asset_id: None,
+        },
+    );
+    assert_eq!(v["data"]["tasks_filed"], 2, "{v}");
+    let tasks = e.tasks_view();
+    assert_eq!(tasks.len(), before + 2);
+    assert!(tasks.iter().any(|t| t.title.contains("Joe Mocky (mock)")));
+    Ok(())
+}
+
+#[test]
 fn taskcraft_without_projects_gets_one_for_smbcraft() -> Result<(), String> {
     let mut l = linked()?;
     let _ = std::fs::remove_file(l.dir.join("taskcraft.db"));

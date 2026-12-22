@@ -472,7 +472,7 @@ pub fn collect_status(db_dir: Option<&Path>) -> FleetStatus {
         kpi_sources += 1;
         k.task_open_issues = query_usize(
             &c,
-            "SELECT COUNT(*) FROM issues WHERE status IN ('todo', 'in_progress', 'in_review')",
+            "SELECT COUNT(*) FROM issues WHERE status NOT IN ('done', 'canceled')",
         );
     }
 
@@ -480,7 +480,7 @@ pub fn collect_status(db_dir: Option<&Path>) -> FleetStatus {
         kpi_sources += 1;
         k.desk_open_tickets = query_usize(
             &c,
-            "SELECT COUNT(*) FROM tickets WHERE status IN ('open', 'pending', 'in_progress')",
+            "SELECT COUNT(*) FROM tickets WHERE status NOT IN ('solved', 'closed')",
         );
     }
 
@@ -494,7 +494,7 @@ pub fn collect_status(db_dir: Option<&Path>) -> FleetStatus {
 
     if let Some(c) = open_ro(&resolve_craft_db(db_dir, "assetcraft", "assetcraft.db")) {
         kpi_sources += 1;
-        k.asset_total = query_usize(&c, "SELECT COUNT(*) FROM assets");
+        k.asset_total = query_usize(&c, "SELECT COUNT(*) FROM assets WHERE disposed_on IS NULL");
     }
 
     if let Some(c) = open_ro(&resolve_craft_db(db_dir, "teamcraft", "teamcraft.db")) {
@@ -568,7 +568,7 @@ pub fn search_fleet(db_dir: Option<&Path>, query: &str, limit: usize) -> Vec<Fle
         "wikicraft",
         "wikicraft.db",
         "WikiCraft",
-        "SELECT title, slug FROM pages WHERE title LIKE ?1 OR slug LIKE ?1 LIMIT 5",
+        "SELECT title, id FROM pages WHERE title LIKE ?1 OR id LIKE ?1 OR content LIKE ?1 LIMIT 5",
     );
     run_query(
         "gaincraft",
