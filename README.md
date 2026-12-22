@@ -6,7 +6,7 @@ SMBCraft consolidates complete small-business operations into a single ~40 MB na
 
 ![SMBCraft Executive Overview](docs/screenshots/00_overview_midnight.png)
 
-> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/smbcraft/releases/download/v0.3.2/smbcraft-manual-v0.3.2.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/smbcraft/releases/download/v0.3.2/smbcraft-manual-v0.3.2.pdf) ([source files](docs/booklet/)).
+> **Owner's Manual (Read on iPhone / Tablet / Desktop)**: Download the [**EPUB 3 e-book**](https://github.com/sandraschi/smbcraft/releases/download/v0.4.0/smbcraft-manual-v0.4.0.epub) (Apple Books, Kindle, Kobo, Calibre) or the [**Print-Ready A5 PDF**](https://github.com/sandraschi/smbcraft/releases/download/v0.4.0/smbcraft-manual-v0.4.0.pdf) ([source files](docs/booklet/)).
 >
 > **Explore every sub-app with screenshots and detailed descriptions:** [Sub-Apps Visual Guide (`docs/SUBAPPS.md`)](docs/SUBAPPS.md) | **Full Operator Manual & MCP Reference:** [HELP.md](HELP.md)
 
@@ -79,7 +79,7 @@ cargo test --workspace
 
 ## Documentation
 
-- **Owner's Manual Booklet**: [EPUB 3 e-book](docs/booklet/smbcraft-manual-v0.1.0.epub) · [Print-Ready A5 PDF](docs/booklet/smbcraft-manual-v0.1.0.pdf) · [`.designcraft` source](docs/booklet/smbcraft-manual-v0.1.0.designcraft)
+- **Owner's Manual Booklet**: [EPUB 3 e-book](docs/booklet/smbcraft-manual-v0.4.0.epub) · [Print-Ready A5 PDF](docs/booklet/smbcraft-manual-v0.4.0.pdf) · [`.designcraft` source](docs/booklet/smbcraft-manual-v0.4.0.designcraft)
 - **Domain Sub-README Stack**:
   - [01. Executive Cockpit & Founding Desk (`HelmCraft` + `SetupCraft`)](docs/01_helmcraft_and_setupcraft.md)
   - [02. Invoicing & Double-Entry Bookkeeping (`BillCraft` + `BuchCraft`)](docs/02_billcraft_and_buchcraft.md)

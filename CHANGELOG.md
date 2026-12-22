@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-22
+
+- MCP server: the protocol version is negotiated with the client instead of being hardcoded, so clients on an older protocol can connect.
+- Installer: asks you to close a running app before installing or uninstalling.
 
 Added
 
