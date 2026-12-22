@@ -1241,7 +1241,7 @@ fn fits_in_bar(ui: &egui::Ui, text: &str) -> bool {
 mod tests {
     use super::*;
     use crate::context::parse_eur_cents;
-    use egui_kittest::Harness;
+    use egui_kittest::{kittest::Queryable as _, Harness};
     use smbcraft_core::dispatch;
 
     fn render_page_once(app: &mut SmbCraftApp) {
@@ -2190,8 +2190,9 @@ mod tests {
         let height: f32 = var("SMBCRAFT_SHOT_HEIGHT").parse().unwrap_or(760.0);
         let _ = std::fs::create_dir_all(&out_dir);
 
+        // Relative, because some crafts print the path of their database.
         let tmp_dir =
-            std::env::temp_dir().join(format!("smbcraft_doc_shots_{}", uuid::Uuid::new_v4()));
+            PathBuf::from("../../target").join(format!("doc_shots_{}", uuid::Uuid::new_v4()));
         let _ = std::fs::create_dir_all(&tmp_dir);
         let smb_db = tmp_dir.join("smbcraft.db");
         let _ = crate::live_metrics::seed_all_suite_apps(Some(&smb_db));
@@ -2275,22 +2276,151 @@ mod tests {
             app.ctx.locale = AppLocale::Deutsch;
         }
 
-        for &(filename, skin, page, sub) in shots.iter().filter(|s| s.0.contains(&only)) {
-            app.set_skin(skin);
-            app.goto(page, sub);
-            app.show_command_palette = filename.contains("palette");
-            app.palette_filter = String::from(if app.show_command_palette { "in" } else { "" });
-            let mut harness = Harness::builder()
-                .with_size(vec2(width, height))
-                .with_context_setup(craft_biz_ui::theme::install_fonts)
-                .wgpu()
-                .build_ui(|ui| app.draw(ui));
-            harness.run_steps(2);
-            if let Ok(img) = harness.render() {
-                let _ = img.save(out_dir.join(filename));
+        let size = vec2(width, height);
+        let details = DETAIL_SHOTS
+            .iter()
+            .map(|&(name, page, sub, click)| (name, Skin::Midnight, page, sub, click));
+        let wanted: Vec<_> = shots
+            .iter()
+            .map(|&(name, skin, page, sub)| (name, skin, page, sub, ""))
+            .chain(details)
+            .filter(|s| s.0.contains(&only))
+            .collect();
+
+        // These load demo data on a first visit or by button, and say so in a
+        // toast. Do it before the real shots.
+        let mut loaded = false;
+        for (page, click) in [
+            (Page::Tasks, ""),
+            (Page::Deals, "Load demo data"),
+            (Page::Shop, "Seed demo items"),
+        ] {
+            if wanted.iter().any(|s| s.2 == page) {
+                drop(doc_shot(&mut app, size, Skin::Midnight, page, 0, click));
+                loaded = true;
             }
         }
+        if loaded {
+            // A toast stays for 4 seconds.
+            std::thread::sleep(std::time::Duration::from_millis(4500));
+        }
 
+        for (filename, skin, page, sub, click) in wanted {
+            app.show_command_palette = filename.contains("palette");
+            app.palette_filter = String::from(if app.show_command_palette { "in" } else { "" });
+            let saved = doc_shot(&mut app, size, skin, page, sub, click)
+                .render()
+                .and_then(|img| img.save(out_dir.join(filename)).map_err(|e| e.to_string()));
+            assert_eq!(saved, Ok(()), "{filename}");
+        }
+
+        // Closes the databases, or Windows keeps the folder.
+        drop(app);
         let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
+
+    /// Closer looks at the embedded crafts: file, page, sub-page and the label
+    /// of a tab or button to press first (empty for none).
+    const DETAIL_SHOTS: &[(&str, Page, usize, &str)] = &[
+        (
+            "02b_billcraft_board.png",
+            Page::Invoices,
+            0,
+            "Pipeline Board",
+        ),
+        ("03b_buchcraft_bank_inbox.png", Page::Bookkeeping, 1, ""),
+        ("03c_buchcraft_journal.png", Page::Bookkeeping, 3, ""),
+        ("03d_buchcraft_vat.png", Page::Bookkeeping, 6, ""),
+        ("04b_spendcraft_trips.png", Page::Expenses, 1, ""),
+        ("04c_spendcraft_travel.png", Page::Expenses, 2, ""),
+        ("04d_spendcraft_sepa.png", Page::Expenses, 3, ""),
+        ("06b_gaincraft_accounts.png", Page::Clients, 0, "Accounts ("),
+        ("06c_gaincraft_actions.png", Page::Clients, 0, "CTA cockpit"),
+        (
+            "07b_contractcraft_list.png",
+            Page::Contracts,
+            0,
+            "All contracts",
+        ),
+        (
+            "07c_contractcraft_templates.png",
+            Page::Contracts,
+            0,
+            "Templates",
+        ),
+        ("08b_assetcraft_depreciation.png", Page::Assets, 1, ""),
+        ("08c_assetcraft_expiries.png", Page::Assets, 3, ""),
+        (
+            "09b_stockcraft_movements.png",
+            Page::Catalog,
+            0,
+            "Movements",
+        ),
+        (
+            "09c_stockcraft_low_stock.png",
+            Page::Catalog,
+            0,
+            "Low stock (",
+        ),
+        ("10b_taskcraft_table.png", Page::Tasks, 1, ""),
+        ("10c_taskcraft_milestones.png", Page::Tasks, 2, ""),
+        ("11b_deskcraft_board.png", Page::Helpdesk, 0, "Board"),
+        ("12b_teamcraft_absences.png", Page::Team, 0, "Absences"),
+        ("12c_teamcraft_leave.png", Page::Team, 0, "Leave requests"),
+        (
+            "12d_teamcraft_working_time.png",
+            Page::Team,
+            0,
+            "AZG checks",
+        ),
+        (
+            "13b_hirecraft_candidates.png",
+            Page::Hiring,
+            0,
+            "Candidates Table",
+        ),
+        ("14b_wikicraft_decisions.png", Page::Wiki, 2, ""),
+        ("14c_wikicraft_graph.png", Page::Wiki, 3, ""),
+        ("15b_formcraft_nps.png", Page::Forms, 2, ""),
+        ("16b_workflow_templates.png", Page::Workflows, 2, ""),
+        ("21_dealcraft.png", Page::Deals, 0, ""),
+        ("21b_dealcraft_activities.png", Page::Deals, 6, ""),
+        ("22_shopcraft.png", Page::Shop, 0, "Register"),
+    ];
+
+    /// One settled frame of a page in an egui context of its own.
+    fn doc_shot<'a>(
+        app: &'a mut SmbCraftApp,
+        size: egui::Vec2,
+        skin: Skin,
+        page: Page,
+        sub: usize,
+        click: &str,
+    ) -> Harness<'a> {
+        app.set_skin(skin);
+        // Every shot has a new egui context, which has no style yet. The app
+        // styles a context only when the skin changes, so make it do so again.
+        app.applied_skin = None;
+        app.goto(page, sub);
+        let mut harness = Harness::builder()
+            .with_size(size)
+            .with_context_setup(craft_biz_ui::theme::install_fonts)
+            .wgpu()
+            .build_ui(|ui| app.draw(ui));
+        harness.run_steps(6);
+        if !click.is_empty() {
+            let body = egui::pos2(230.0, 60.0);
+            let target = harness
+                .query_all_by_label_contains(click)
+                .find(|n| n.rect().left() > body.x && n.rect().top() > body.y);
+            assert!(target.is_some(), "no {click:?} on {page:?}");
+            if let Some(target) = target {
+                target.click();
+            }
+            harness.run_steps(2);
+            harness.remove_cursor();
+        }
+        harness.run_steps(24);
+        harness
     }
 }

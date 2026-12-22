@@ -1,5 +1,11 @@
 # SMBCraft Build Log
 
+## 2026-12-22 -- documentation screenshots without the app's styling
+
+- **Bug**: `capture_doc_screenshots` opens a new egui context per shot, but the app styles a context only when the skin changes. Shots `10` to `19` had egui's default buttons, fields and spacing. Fixed by resetting `applied_skin` per shot.
+- **Also fixed there**: render and save errors were ignored, so a failed shot kept the old image; demo-data toasts covered pages; crafts printed the local user path; the temporary databases were never deleted.
+- **Fast run**: one process per craft with `SMBCRAFT_SHOTS=<name part>` takes about 30 seconds for all 55.
+
 ## 2026-12-12 -- v0.3.1 (top-bar fix, security updates, deny clean)
 
 - **Gates**: `cargo run -p xtask -- ci` green (fmt, clippy, 226 tests passed and 1 ignored, assets, layers, wasm, deny); `craft-gates.py all` 6 of 6. CI run 49019777648 green on Linux, Windows and macOS before publishing.

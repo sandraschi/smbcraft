@@ -27,6 +27,9 @@ Fixed
 - Runway used all expenses ever logged as one month of spending; it now uses the average of the
   last 90 days.
 - Two records created in quick succession could get the same id.
+- Screenshots of the documentation: 10 of 26 were taken without the app's styling. All are retaken.
+  The [sub-app guide](docs/SUBAPPS.md) has 29 more views and covers DealCraft, ShopCraft and
+  SetupCraft.
 - Live ticket, asset, issue and wiki counts read columns that the crafts had renamed.
 - Onboarding steps of a new team member are created in TaskCraft in linked mode.
 - An unknown asset is refused; contracts without a date renew in a year and not on a fixed day.
