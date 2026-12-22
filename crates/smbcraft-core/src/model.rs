@@ -1,90 +1,9 @@
 use crate::auth::Role;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum Jurisdiction {
-    #[default]
-    Austria,
-    UnitedKingdom,
-    UnitedStates,
-}
-
-impl Jurisdiction {
-    pub const ALL: [Jurisdiction; 3] = [
-        Jurisdiction::Austria,
-        Jurisdiction::UnitedKingdom,
-        Jurisdiction::UnitedStates,
-    ];
-
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Austria => "AT",
-            Self::UnitedKingdom => "UK",
-            Self::UnitedStates => "US",
-        }
-    }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Austria => "Austria (AT)",
-            Self::UnitedKingdom => "United Kingdom (UK)",
-            Self::UnitedStates => "United States (US)",
-        }
-    }
-
-    pub fn default_currency(self) -> CurrencyCode {
-        match self {
-            Self::Austria => CurrencyCode::Eur,
-            Self::UnitedKingdom => CurrencyCode::Gbp,
-            Self::UnitedStates => CurrencyCode::Usd,
-        }
-    }
-
-    pub fn from_str_loose(raw: &str) -> Option<Self> {
-        match raw
-            .trim()
-            .to_ascii_lowercase()
-            .replace(['-', '_', ' '], "")
-            .as_str()
-        {
-            "at" | "austria" | "oesterreich" | "österreich" => Some(Self::Austria),
-            "uk" | "gb" | "unitedkingdom" | "britain" => Some(Self::UnitedKingdom),
-            "us" | "usa" | "unitedstates" | "america" => Some(Self::UnitedStates),
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum CurrencyCode {
-    #[default]
-    Eur,
-    Gbp,
-    Usd,
-}
-
-impl CurrencyCode {
-    pub const ALL: [CurrencyCode; 3] = [CurrencyCode::Eur, CurrencyCode::Gbp, CurrencyCode::Usd];
-
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Eur => "EUR",
-            Self::Gbp => "GBP",
-            Self::Usd => "USD",
-        }
-    }
-
-    pub fn from_str_loose(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_uppercase().as_str() {
-            "EUR" | "EURO" => Some(Self::Eur),
-            "GBP" | "POUND" => Some(Self::Gbp),
-            "USD" | "DOLLAR" => Some(Self::Usd),
-            _ => None,
-        }
-    }
-}
+/// Jurisdiction and currency live in `craft_biz::founding`, shared with
+/// SetupCraft (folded 2026-12-16); same serde names as before.
+pub use craft_biz::founding::{CurrencyCode, Jurisdiction};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
