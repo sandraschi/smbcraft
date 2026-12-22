@@ -8,6 +8,7 @@ use eframe::egui::{
     self, pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, Response, Sense, Shape,
     Stroke, StrokeKind, Ui,
 };
+use smbcraft_core::model::CurrencyCode;
 use std::f32::consts::{PI, TAU};
 
 /// One named data series.
@@ -19,16 +20,26 @@ pub struct Series<'a> {
 
 /// Compact euro label for axes and chart annotations.
 pub fn eur_short(v: f64) -> String {
+    money_short(v, CurrencyCode::Eur)
+}
+
+/// A short amount for axes and chart labels, in the given currency.
+pub fn money_short(v: f64, currency: CurrencyCode) -> String {
+    let symbol = match currency {
+        CurrencyCode::Eur => "€",
+        CurrencyCode::Gbp => "£",
+        CurrencyCode::Usd => "$",
+    };
     let a = v.abs();
     let sign = if v < 0.0 { "-" } else { "" };
     if a >= 1_000_000.0 {
-        format!("{sign}€{:.1}M", a / 1_000_000.0)
+        format!("{sign}{symbol}{:.1}M", a / 1_000_000.0)
     } else if a >= 10_000.0 {
-        format!("{sign}€{:.0}k", a / 1_000.0)
+        format!("{sign}{symbol}{:.0}k", a / 1_000.0)
     } else if a >= 1_000.0 {
-        format!("{sign}€{:.1}k", a / 1_000.0)
+        format!("{sign}{symbol}{:.1}k", a / 1_000.0)
     } else {
-        format!("{sign}€{a:.0}")
+        format!("{sign}{symbol}{a:.0}")
     }
 }
 
@@ -439,11 +450,7 @@ pub fn donut(
         let c = rect.center();
         let thickness = size * 0.16;
         let radius = size / 2.0 - thickness / 2.0 - 4.0;
-        painter.circle_stroke(
-            c,
-            radius,
-            Stroke::new(thickness, pal.tint(pal.outline, 0.15)),
-        );
+        track(painter, c, radius, thickness, pal.tint(pal.outline, 0.15));
         let mut hovered: Option<usize> = None;
         if let Some(p) = resp.hover_pos() {
             let d = p - c;
@@ -565,6 +572,12 @@ pub fn sparkline(ui: &mut Ui, values: &[f64], color: Color32, size: egui::Vec2) 
     resp
 }
 
+/// The full circle behind an arc of the same radius and thickness.
+fn track(painter: &egui::Painter, c: Pos2, radius: f32, thickness: f32, color: Color32) {
+    let pts = arc_points(c, radius, 0.0, TAU);
+    painter.add(Shape::closed_line(pts, Stroke::new(thickness, color)));
+}
+
 /// Circular progress indicator with a percentage and caption.
 pub fn ring(ui: &mut Ui, pal: &Palette, fraction: f32, color: Color32, size: f32, caption: &str) {
     let (rect, resp) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
@@ -580,11 +593,7 @@ pub fn ring(ui: &mut Ui, pal: &Palette, fraction: f32, color: Color32, size: f32
     let c = rect.center();
     let thickness = size * 0.11;
     let radius = size / 2.0 - thickness;
-    painter.circle_stroke(
-        c,
-        radius,
-        Stroke::new(thickness, pal.tint(pal.outline, 0.2)),
-    );
+    track(painter, c, radius, thickness, pal.tint(pal.outline, 0.2));
     if f > 0.0 {
         let pts = arc_points(c, radius, -PI / 2.0, -PI / 2.0 + f * TAU);
         painter.add(Shape::line(pts, Stroke::new(thickness, color)));

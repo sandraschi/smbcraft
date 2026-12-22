@@ -15,6 +15,7 @@ mod gain;
 mod helm;
 mod hire;
 mod money;
+pub mod overview;
 mod setup;
 mod shop;
 mod spend;
@@ -57,6 +58,8 @@ pub trait SubApp {
     fn subpages(&self) -> &'static [SubPage];
     /// Draw `page`/`sub`. Only called for pairs listed in `subpages`.
     fn render(&mut self, ui: &mut Ui, page: Page, sub: usize, ctx: &mut SmbContext);
+    /// Buttons at the right end of the page header, laid out from the right.
+    fn header_actions(&mut self, _ui: &mut Ui, _page: Page, _sub: usize, _ctx: &mut SmbContext) {}
     /// Items waiting for the active role (shown next to the craft's name).
     fn badge(&self, _ctx: &SmbContext) -> usize {
         0

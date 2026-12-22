@@ -7,6 +7,7 @@
 use crate::live_metrics::LiveFleetMetrics;
 use crate::ui::theme::{Palette, Skin};
 use serde::{Deserialize, Serialize};
+use smbcraft_core::attention::AttentionItem;
 use smbcraft_core::auth::Permission;
 use smbcraft_core::auth::Role;
 use smbcraft_core::model::{format_money, CurrencyCode, LedgerSummary, SmbWorkspace};
@@ -143,6 +144,7 @@ pub struct SmbContext {
     pub summary: LedgerSummary,
     pub view: SmbWorkspace,
     pub cockpit: serde_json::Value,
+    pub attention: Vec<AttentionItem>,
     pub live: LiveFleetMetrics,
     live_refreshed_at: Option<Instant>,
     pub status_message: String,
@@ -163,13 +165,15 @@ impl SmbContext {
     pub fn new(engine: SmbEngine) -> Self {
         let summary = engine.compute_summary();
         let view = engine.workspace_view().into_owned();
-        let cockpit = engine.compute_cockpit();
+        let cockpit = engine.cockpit_from(&summary);
+        let attention = engine.attention_from(&summary);
         let skin = Skin::default();
         Self {
             engine,
             summary,
             view,
             cockpit,
+            attention,
             live: LiveFleetMetrics::default(),
             live_refreshed_at: None,
             status_message: "Ready - SMBCraft Backoffice Suite".into(),
@@ -188,7 +192,8 @@ impl SmbContext {
     pub fn recompute(&mut self) {
         self.summary = self.engine.compute_summary();
         self.view = self.engine.workspace_view().into_owned();
-        self.cockpit = self.engine.compute_cockpit();
+        self.cockpit = self.engine.cockpit_from(&self.summary);
+        self.attention = self.engine.attention_from(&self.summary);
     }
 
     pub fn refresh_live_metrics(&mut self) {
@@ -227,6 +232,18 @@ impl SmbContext {
     pub fn set_skin(&mut self, skin: Skin) {
         self.skin = skin;
         self.pal = skin.palette();
+    }
+
+    /// How long the cash lasts at the recent monthly spending.
+    pub fn runway(&self) -> String {
+        let (cash, burn) = (
+            self.summary.total_cash_cents,
+            self.summary.monthly_burn_cents,
+        );
+        if burn <= 0 {
+            return self.t("no recent spending").to_string();
+        }
+        format!("{:.1} {}", cash as f64 / burn as f64, self.t("months"))
     }
 
     /// An amount as shown on screen, in the workspace currency.

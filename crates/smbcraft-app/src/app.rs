@@ -2,6 +2,8 @@
 //! keyboard shortcuts, status bar and preference persistence. Page content is
 //! drawn by the crafts in `subapps`.
 
+mod palette;
+
 use crate::context::{AppLocale, Page, SmbContext};
 use crate::prefs::{self, Layout, UiPrefs};
 use crate::subapps::{Crafts, SubPage};
@@ -14,14 +16,6 @@ use smbcraft_core::auth::{Permission, Role};
 use smbcraft_core::model::InvoiceStatus;
 use smbcraft_core::{Command, SmbEngine};
 use std::path::PathBuf;
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum PaletteAction {
-    Go(Page, usize),
-    Layout(Layout),
-    Skin(Skin),
-    Locale(AppLocale),
-}
 
 /// An action that replaces data, waiting for the user's yes.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -74,7 +68,7 @@ pub struct SmbCraftApp {
     prefs_path: Option<PathBuf>,
     saved_prefs: Option<UiPrefs>,
     applied_skin: Option<Skin>,
-    palette_focus: bool,
+    palette: palette::PaletteState,
     reveal_active: bool,
 }
 
@@ -163,7 +157,7 @@ impl SmbCraftApp {
             prefs_path: None,
             saved_prefs: None,
             applied_skin: None,
-            palette_focus: false,
+            palette: palette::PaletteState::default(),
             reveal_active: true,
         }
     }
@@ -327,8 +321,21 @@ impl SmbCraftApp {
             ectx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)))
         };
         if shortcut(Modifiers::COMMAND, Key::K) {
-            self.show_command_palette = !self.show_command_palette;
-            self.palette_focus = self.show_command_palette;
+            if self.show_command_palette {
+                self.show_command_palette = false;
+            } else {
+                self.open_palette();
+            }
+        }
+        // A text field undoes its own typing with the same keys.
+        if !ectx.text_edit_focused() {
+            if shortcut(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z)
+                || shortcut(Modifiers::COMMAND, Key::Y)
+            {
+                self.redo();
+            } else if shortcut(Modifiers::COMMAND, Key::Z) {
+                self.undo();
+            }
         }
         if shortcut(Modifiers::NONE, Key::F1) {
             self.goto(Page::Help, 0);
@@ -460,17 +467,23 @@ impl SmbCraftApp {
             });
             ui.menu_button(loc.t("Edit"), |ui| {
                 if ui
-                    .add_enabled(self.ctx.engine.can_undo(), egui::Button::new(loc.t("Undo")))
+                    .add_enabled(
+                        self.ctx.engine.can_undo(),
+                        egui::Button::new(loc.t("Undo")).shortcut_text("Ctrl+Z"),
+                    )
                     .clicked()
                 {
-                    let _ = self.ctx.run_cmd(Command::Undo);
+                    self.undo();
                     ui.close();
                 }
                 if ui
-                    .add_enabled(self.ctx.engine.can_redo(), egui::Button::new(loc.t("Redo")))
+                    .add_enabled(
+                        self.ctx.engine.can_redo(),
+                        egui::Button::new(loc.t("Redo")).shortcut_text("Ctrl+Y"),
+                    )
                     .clicked()
                 {
-                    let _ = self.ctx.run_cmd(Command::Redo);
+                    self.redo();
                     ui.close();
                 }
             });
@@ -579,8 +592,7 @@ impl SmbCraftApp {
             });
             ui.menu_button(loc.t("Commands"), |ui| {
                 if ui.button(loc.t("Command Palette (Ctrl+K)")).clicked() {
-                    self.show_command_palette = true;
-                    self.palette_focus = true;
+                    self.open_palette();
                     ui.close();
                 }
                 if ui.button(loc.t("Refresh P&L Summary")).clicked() {
@@ -604,8 +616,7 @@ impl SmbCraftApp {
             });
             ui.menu_button(loc.t("Help"), |ui| {
                 if ui.button(loc.t("Command Palette (Ctrl+K)")).clicked() {
-                    self.show_command_palette = true;
-                    self.palette_focus = true;
+                    self.open_palette();
                     ui.close();
                 }
                 if ui.button(loc.t("Keyboard Shortcuts")).clicked() {
@@ -639,39 +650,24 @@ impl SmbCraftApp {
                     };
                     self.set_skin(target);
                 }
-                let mut skin = self.ctx.skin;
-                let skin_resp = egui::ComboBox::from_id_salt("top_skin_pick")
-                    .selected_text(skin.label())
-                    .width(148.0)
-                    .show_ui(ui, |ui| {
-                        for s in Skin::ALL {
-                            ui.selectable_value(&mut skin, s, s.label());
-                        }
-                    })
-                    .response;
-                skin_resp
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Skin"));
-                if skin != self.ctx.skin {
-                    self.set_skin(skin);
-                }
-                if ui
-                    .button(self.layout.label())
-                    .on_hover_text(loc.t("Next layout (Ctrl+Shift+L)"))
-                    .clicked()
-                {
-                    self.set_layout(self.layout.next());
-                }
                 if self.role_locked {
                     ui.small(format!("Role: {} (locked)", self.ctx.engine.role().label()));
                 } else {
                     let mut role = self.ctx.engine.role();
-                    egui::ComboBox::from_label("Role")
+                    let picker = egui::ComboBox::from_id_salt("top_role_pick")
                         .selected_text(role.label())
+                        .width(108.0)
                         .show_ui(ui, |ui| {
                             for &r in Role::all() {
                                 ui.selectable_value(&mut role, r, r.label());
                             }
-                        });
+                        })
+                        .response;
+                    let name = format!("{}, {}", role.label(), loc.t("Role"));
+                    picker.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::ComboBox, true, &name)
+                    });
+                    picker.on_hover_text(loc.t("Role"));
                     if role != self.ctx.engine.role() {
                         self.ctx.set_role(role);
                         self.ensure_allowed_page();
@@ -711,33 +707,27 @@ impl SmbCraftApp {
                     // The same figures are always on the Overview page.
                     if self.ctx.live.sources_online > 0 {
                         let overdue = format!(
-                            "Overdue: {}",
-                            smbcraft_core::model::format_money(
-                                self.ctx.live.bill_overdue_cents,
-                                cur
-                            )
+                            "{}: {}",
+                            loc.t("Overdue"),
+                            self.ctx.money(self.ctx.live.bill_overdue_cents)
                         );
                         if self.ctx.live.bill_overdue_cents > 0 && fits_in_bar(ui, &overdue) {
                             ui.label(RichText::new(overdue).color(self.ctx.pal.bad).strong());
                         }
                         let readout = format!(
-                            "ARR: {} | Recv: {}",
-                            smbcraft_core::model::format_money(self.ctx.live.gain_arr_cents, cur),
-                            smbcraft_core::model::format_money(
-                                self.ctx.live.bill_receivables_cents,
-                                cur
-                            ),
+                            "ARR: {} | {}: {}",
+                            self.ctx.money(self.ctx.live.gain_arr_cents),
+                            loc.t("Receivables"),
+                            self.ctx.money(self.ctx.live.bill_receivables_cents),
                         );
                         if fits_in_bar(ui, &readout) {
                             ui.label(readout);
                         }
                     } else {
                         let net = format!(
-                            "Net: {}",
-                            smbcraft_core::model::format_money(
-                                self.ctx.summary.net_cashflow_cents,
-                                cur
-                            )
+                            "{}: {}",
+                            loc.t("Net"),
+                            self.ctx.money(self.ctx.summary.net_cashflow_cents)
                         );
                         if fits_in_bar(ui, &net) {
                             ui.label(net);
@@ -749,37 +739,73 @@ impl SmbCraftApp {
     }
 
     fn render_status(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            // The view settings keep their place at the right; a long message
+            // is cut before them and shown in full on hover.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.view_pickers(ui);
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    self.status_text(ui);
+                });
+            });
+        });
+    }
+
+    fn status_text(&mut self, ui: &mut egui::Ui) {
         let pal = self.ctx.pal;
         let loc = self.ctx.locale;
-        ui.horizontal(|ui| {
+        {
             let problem = self
                 .ctx
                 .save_error
                 .as_ref()
                 .or(self.ctx.status_error.then_some(&self.ctx.status_message));
-            match problem {
-                Some(text) => {
-                    widgets::badge(ui, &pal, loc.t("Problem"), pal.bad);
-                    ui.label(RichText::new(text).color(pal.text));
-                }
-                None => {
-                    ui.label(RichText::new(&self.ctx.status_message).color(pal.text));
-                }
+            if problem.is_some() {
+                widgets::badge(ui, &pal, loc.t("Problem"), pal.bad);
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
-                    RichText::new(format!(
-                        "{} · {} · {} · {:.0}%",
-                        self.ctx.engine.role().label(),
-                        self.ctx.skin.label(),
-                        self.layout.label(),
-                        self.zoom * 100.0
-                    ))
-                    .size(12.0)
-                    .color(pal.muted),
-                );
+            let text = problem.unwrap_or(&self.ctx.status_message);
+            let label = ui
+                .add(egui::Label::new(RichText::new(text).color(pal.text)).truncate())
+                .on_hover_text(text);
+            // Screen readers speak a new message without moving to it.
+            ui.ctx().accesskit_node_builder(label.id, |node| {
+                node.set_live(if problem.is_some() {
+                    egui::accesskit::Live::Assertive
+                } else {
+                    egui::accesskit::Live::Polite
+                });
             });
-        });
+        }
+    }
+
+    /// Zoom, layout and skin, laid out from the right.
+    fn view_pickers(&mut self, ui: &mut egui::Ui) {
+        let loc = self.ctx.locale;
+        let pal = self.ctx.pal;
+        let small = |text: String| RichText::new(text).size(12.0).color(pal.muted);
+        ui.label(small(format!("{:.0}%", self.zoom * 100.0)));
+        ui.menu_button(
+            small(format!("{}: {}", loc.t("Skin"), self.ctx.skin.label())),
+            |ui| {
+                for s in Skin::ALL {
+                    if ui.radio(self.ctx.skin == s, s.label()).clicked() {
+                        self.set_skin(s);
+                        ui.close();
+                    }
+                }
+            },
+        );
+        ui.menu_button(
+            small(format!("{}: {}", loc.t("Layout"), self.layout.label())),
+            |ui| {
+                for l in Layout::ALL {
+                    if ui.radio(self.layout == l, l.label()).clicked() {
+                        self.set_layout(l);
+                        ui.close();
+                    }
+                }
+            },
+        );
     }
 
     fn search_box(&mut self, ui: &mut egui::Ui, width: f32) {
@@ -799,6 +825,7 @@ impl SmbCraftApp {
 
     fn render_sidebar(&mut self, ui: &mut egui::Ui) {
         let pal = self.ctx.pal;
+        let loc = self.ctx.locale;
         ui.label(
             RichText::new("SMBCraft")
                 .size(22.0)
@@ -811,14 +838,22 @@ impl SmbCraftApp {
                 .color(pal.muted),
         );
         ui.add_space(8.0);
-        self.search_box(ui, ui.available_width() - 60.0);
+        let clear = if self.ctx.search_query.is_empty() {
+            0.0
+        } else {
+            62.0
+        };
+        self.search_box(ui, ui.available_width() - clear);
         ui.add_space(6.0);
         let entries = self.entries();
         let reveal = std::mem::take(&mut self.reveal_active);
         let mut nav: Option<(Page, usize)> = None;
         egui::ScrollArea::vertical()
             .id_salt("sidebar_scroll")
+            .auto_shrink([false, false])
             .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                ui.spacing_mut().interact_size.y = 26.0;
                 let mut current_domain: Option<&'static str> = None;
                 for e in &entries {
                     if current_domain != Some(e.domain) {
@@ -830,96 +865,35 @@ impl SmbCraftApp {
                         current_domain = Some(e.domain);
                     }
                     let has_active = e.pages.iter().any(|s| self.is_active(s));
-                    let header = if e.badge > 0 {
-                        RichText::new(format!("{}  ({})", e.title, e.badge))
-                            .strong()
-                            .color(pal.warn)
-                    } else {
-                        RichText::new(e.title).strong().color(if has_active {
-                            pal.text
-                        } else {
-                            pal.muted
-                        })
-                    };
+                    let mut header =
+                        RichText::new(e.title).color(if has_active { pal.text } else { pal.muted });
+                    if has_active {
+                        header = header.strong();
+                    }
                     let mut ch = egui::CollapsingHeader::new(header)
                         .id_salt(e.id)
                         .default_open(has_active);
                     if reveal {
                         ch = ch.open(Some(has_active));
                     }
-                    ch.show(ui, |ui| {
+                    let right = ui.max_rect().right() - 6.0;
+                    let shown = ch.show(ui, |ui| {
                         for s in &e.pages {
-                            let resp =
-                                ui.selectable_label(self.is_active(s), s.label(self.ctx.locale));
-                            if resp.clicked() {
+                            let label = s.label(self.ctx.locale);
+                            let active = self.is_active(s);
+                            if widgets::nav_row(ui, &pal, label, active, e.accent).clicked() {
                                 nav = Some((s.page, s.sub));
                             }
                         }
                     });
-                }
-                ui.add_space(8.0);
-                ui.separator();
-                let s = &self.ctx.summary;
-                ui.label(
-                    RichText::new(format!("Role: {}", self.ctx.engine.role().label())).strong(),
-                );
-                let role = self.ctx.engine.role();
-                if self.ctx.live.sources_online > 0 {
-                    let live = &self.ctx.live;
-                    if role.has(Permission::ViewInvoices) {
-                        ui.label(
-                            RichText::new(format!(
-                                "{} accounts | {} open inv",
-                                live.gain_active_accounts, live.bill_open_invoices
-                            ))
-                            .size(12.0)
-                            .color(pal.muted),
-                        );
-                    }
-                    if role.has(Permission::ViewTasks) {
-                        ui.label(
-                            RichText::new(format!(
-                                "{} open issues | {} tickets",
-                                live.task_open_issues, live.desk_open_tickets
-                            ))
-                            .size(12.0)
-                            .color(pal.muted),
-                        );
-                    }
-                    if role.has(Permission::ViewCatalog) {
-                        ui.label(
-                            RichText::new(format!(
-                                "{} low SKU | {} assets",
-                                live.stock_low_items, live.asset_total
-                            ))
-                            .size(12.0)
-                            .color(pal.muted),
-                        );
-                    }
-                } else {
-                    if role.has(Permission::ViewInvoices) {
-                        ui.label(
-                            RichText::new(format!(
-                                "{} clients | {} invoices",
-                                s.client_count, s.invoice_count
-                            ))
-                            .size(12.0)
-                            .color(pal.muted),
-                        );
-                    }
-                    if role.has(Permission::ViewTasks) {
-                        ui.label(
-                            RichText::new(format!("{} open tasks", s.open_task_count))
-                                .size(12.0)
-                                .color(pal.muted),
-                        );
-                    }
-                    if role.has(Permission::ViewCatalog) {
-                        ui.label(
-                            RichText::new(format!("{} SKUs in catalog", s.product_count))
-                                .size(12.0)
-                                .color(pal.muted),
-                        );
+                    if e.badge > 0 {
+                        let head = shown.header_response;
+                        let at = egui::pos2(right, head.rect.center().y);
+                        widgets::paint_count(ui, &pal, at, e.badge, pal.warn);
+                        let name = format!("{}, {} {}", e.title, e.badge, loc.t("waiting"));
+                        head.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::DisclosureTriangle, true, &name)
+                        });
                     }
                 }
             });
@@ -1092,54 +1066,21 @@ impl SmbCraftApp {
         let pal = self.ctx.pal;
         let (craft, title) = self.crafts.titles(page, sub, self.ctx.locale);
         let accent = pal.series(self.crafts.owner_index(page));
-        widgets::page_header(ui, &pal, craft, title, accent);
-        if !self.ctx.can_view(page) {
+        let allowed = self.ctx.can_view(page);
+        widgets::page_header(ui, &pal, craft, title, accent, |ui| {
+            if allowed {
+                self.crafts
+                    .owner_mut(page)
+                    .header_actions(ui, page, sub, &mut self.ctx);
+            }
+        });
+        if !allowed {
             widgets::empty_state(ui, &pal, self.ctx.t("Your role cannot open this page."));
             return;
         }
         self.crafts
             .owner_mut(page)
             .render(ui, page, sub, &mut self.ctx);
-    }
-
-    fn palette_actions(&self) -> Vec<(String, PaletteAction)> {
-        let locale = self.ctx.locale;
-        let mut out: Vec<(String, PaletteAction)> = self
-            .visible_subpages()
-            .into_iter()
-            .map(|s| {
-                let (c, t) = self.crafts.titles(s.page, s.sub, locale);
-                (format!("Go to {c} / {t}"), PaletteAction::Go(s.page, s.sub))
-            })
-            .collect();
-        out.extend(
-            Layout::ALL
-                .iter()
-                .map(|l| (format!("Layout: {}", l.label()), PaletteAction::Layout(*l))),
-        );
-        out.extend(
-            Skin::ALL
-                .iter()
-                .map(|s| (format!("Skin: {}", s.label()), PaletteAction::Skin(*s))),
-        );
-        out.push((
-            "Language: English".into(),
-            PaletteAction::Locale(AppLocale::English),
-        ));
-        out.push((
-            "Sprache: Deutsch".into(),
-            PaletteAction::Locale(AppLocale::Deutsch),
-        ));
-        out
-    }
-
-    fn run_palette(&mut self, a: PaletteAction) {
-        match a {
-            PaletteAction::Go(p, s) => self.goto(p, s),
-            PaletteAction::Layout(l) => self.set_layout(l),
-            PaletteAction::Skin(s) => self.set_skin(s),
-            PaletteAction::Locale(l) => self.ctx.locale = l,
-        }
     }
 
     /// Carry out a confirmed action. SMBCraft's own data is copied first, and
@@ -1186,7 +1127,7 @@ impl SmbCraftApp {
         let loc = self.ctx.locale;
         let pal = self.ctx.pal;
         let mut answer = None;
-        let shown = egui::Modal::new(egui::Id::new("confirm_action")).show(ectx, |ui| {
+        let shown = egui::Modal::new(egui::Id::unique("confirm_action")).show(ectx, |ui| {
             ui.set_max_width(440.0);
             ui.heading(loc.t("Replace your data with demo data?"));
             ui.add_space(6.0);
@@ -1261,6 +1202,7 @@ impl SmbCraftApp {
                 .show(ectx, |ui| {
                     for l in [
                         "Ctrl + K : Command palette",
+                        "Ctrl + Z / Ctrl + Y : Undo / redo",
                         "F1 : Help",
                         "Alt + Down / Up : Next / previous page",
                         "Ctrl + Shift + L : Next layout",
@@ -1271,86 +1213,7 @@ impl SmbCraftApp {
                     }
                 });
         }
-        if self.show_command_palette {
-            let mut open = true;
-            let mut chosen: Option<PaletteAction> = None;
-            let actions = self.palette_actions();
-            egui::Window::new(loc.t("Command Palette"))
-                .collapsible(false)
-                .resizable(false)
-                .default_width(420.0)
-                .anchor(egui::Align2::CENTER_TOP, vec2(0.0, 80.0))
-                .open(&mut open)
-                .show(ectx, |ui| {
-                    let resp = ui.add(
-                        egui::TextEdit::singleline(&mut self.palette_filter)
-                            .desired_width(f32::INFINITY)
-                            .hint_text(loc.t("Type to filter, Enter runs the first match")),
-                    );
-                    if std::mem::take(&mut self.palette_focus) {
-                        resp.request_focus();
-                    }
-                    ui.separator();
-                    let f = self.palette_filter.to_lowercase();
-                    let matches: Vec<_> = actions
-                        .iter()
-                        .filter(|(l, _)| f.is_empty() || l.to_lowercase().contains(&f))
-                        .collect();
-                    let fleet_hits: Vec<_> = if f.len() >= 2 {
-                        crate::live_metrics::search_live_fleet(self.ctx.db_path.as_deref(), &f, 10)
-                            .into_iter()
-                            .filter(|h| self.ctx.can_view(h.page))
-                            .collect()
-                    } else {
-                        Vec::new()
-                    };
-                    if ui.input(|i| i.key_pressed(Key::Enter)) {
-                        chosen = matches.first().map(|m| m.1).or_else(|| {
-                            fleet_hits.first().map(|h| PaletteAction::Go(h.page, h.sub))
-                        });
-                    }
-                    egui::ScrollArea::vertical()
-                        .max_height(320.0)
-                        .show(ui, |ui| {
-                            for (label, a) in &matches {
-                                if ui.selectable_label(false, label.as_str()).clicked() {
-                                    chosen = Some(*a);
-                                }
-                            }
-                            if !fleet_hits.is_empty() {
-                                ui.add_space(6.0);
-                                ui.separator();
-                                ui.label(
-                                    RichText::new(loc.t("LIVE CRAFT RECORDS"))
-                                        .size(10.5)
-                                        .strong()
-                                        .color(self.ctx.pal.muted),
-                                );
-                                for h in &fleet_hits {
-                                    let row = format!("[{}] {} ({})", h.craft, h.title, h.detail);
-                                    if ui.selectable_label(false, row).clicked() {
-                                        self.ctx.search_query = self.palette_filter.clone();
-                                        chosen = Some(PaletteAction::Go(h.page, h.sub));
-                                    }
-                                }
-                            }
-                            if matches.is_empty() && fleet_hits.is_empty() {
-                                ui.label(loc.t("No matching command or record."));
-                            }
-                        });
-                });
-            if ectx.input(|i| i.key_pressed(Key::Escape)) {
-                open = false;
-            }
-            if let Some(a) = chosen {
-                self.run_palette(a);
-                open = false;
-            }
-            if !open {
-                self.palette_filter.clear();
-            }
-            self.show_command_palette = open;
-        }
+        self.render_palette(ectx);
     }
 }
 
@@ -1941,6 +1804,71 @@ mod tests {
     }
 
     #[test]
+    fn an_attention_row_opens_the_page_that_settles_it() {
+        use egui_kittest::kittest::Queryable as _;
+
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx
+            .engine
+            .set_today(chrono::NaiveDate::from_ymd_opt(2027, 2, 1));
+        app.ctx.recompute();
+        {
+            let mut harness = Harness::builder()
+                .with_size(vec2(1280.0, 1400.0))
+                .with_context_setup(craft_biz_ui::theme::install_fonts)
+                .build_ui(|ui| app.draw(ui));
+            harness.run_steps(2);
+            let row = harness
+                .query_all_by_label_contains("days overdue")
+                .find(|n| n.rect().height() > 24.0);
+            assert!(row.is_some(), "no overdue invoice on the overview");
+            if let Some(row) = row {
+                row.click();
+            }
+            harness.run_steps(2);
+        }
+        assert_eq!(app.page, Page::Invoices);
+
+        app.ctx.set_role(Role::Stockroom);
+        assert!(app.ctx.attention.iter().all(|i| app
+            .ctx
+            .can_view(crate::subapps::overview::attention_target(i.kind).0)));
+    }
+
+    #[test]
+    fn undo_keys_act_on_records_but_leave_text_fields_alone() {
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.run_cmd(Command::AddClient {
+            id: Some("c_keys".into()),
+            name: "Keys".into(),
+            company: None,
+            email: None,
+            notes: None,
+        });
+        let added = app.ctx.summary.client_count;
+        let press = |app: &mut SmbCraftApp, key: Key, typing: bool| {
+            let mut text = String::new();
+            let mut harness = Harness::new_ui(|ui| {
+                app.handle_input(ui.ctx());
+                let name = ui.label("Text");
+                let field = ui.text_edit_singleline(&mut text).labelled_by(name.id);
+                if typing {
+                    field.request_focus();
+                }
+            });
+            harness.run_steps(2);
+            harness.key_press_modifiers(Modifiers::COMMAND, key);
+            harness.run_steps(2);
+        };
+        press(&mut app, Key::Z, true);
+        assert_eq!(app.ctx.summary.client_count, added);
+        press(&mut app, Key::Z, false);
+        assert_eq!(app.ctx.summary.client_count, added - 1);
+        press(&mut app, Key::Y, false);
+        assert_eq!(app.ctx.summary.client_count, added);
+    }
+
+    #[test]
     fn headless_egui_kittest_folded_in_pages_light_mode() {
         let mut app = SmbCraftApp::new_headless();
         app.ctx.set_skin(Skin::Daylight);
@@ -2251,11 +2179,15 @@ mod tests {
     #[test]
     #[ignore = "Manual GPU screenshot capture for docs/screenshots/"]
     fn capture_doc_screenshots() {
-        let out_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("..")
-            .join("docs")
-            .join("screenshots");
+        // For a look at other sizes and languages without touching the docs:
+        // SMBCRAFT_SHOT_DIR, _WIDTH, _HEIGHT and SMBCRAFT_SHOT_LANG=de.
+        let var = |name: &str| std::env::var(name).unwrap_or_default();
+        let docs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docs/screenshots");
+        let out_dir = Some(var("SMBCRAFT_SHOT_DIR"))
+            .filter(|d| !d.is_empty())
+            .map_or(docs, PathBuf::from);
+        let width: f32 = var("SMBCRAFT_SHOT_WIDTH").parse().unwrap_or(1280.0);
+        let height: f32 = var("SMBCRAFT_SHOT_HEIGHT").parse().unwrap_or(760.0);
         let _ = std::fs::create_dir_all(&out_dir);
 
         let tmp_dir =
@@ -2324,17 +2256,32 @@ mod tests {
             ("16_workflows.png", Skin::Midnight, Page::Workflows, 0),
             ("17_assistant.png", Skin::Midnight, Page::Chat, 0),
             ("18_setupcraft.png", Skin::Midnight, Page::Founding, 0),
+            ("19_command_palette.png", Skin::Midnight, Page::Dashboard, 0),
+            ("20_treasury.png", Skin::Daylight, Page::Cockpit, 0),
         ];
 
-        let mut app = SmbCraftApp::new_headless();
+        let mut engine = SmbEngine::new_with_demo();
+        // Linked as in the running app, but to a bus folder of its own.
+        engine.set_craft_links(Some(smbcraft_core::CraftLinks {
+            bus_root: tmp_dir.join("bus"),
+            ..smbcraft_core::CraftLinks::for_smb_db(&smb_db)
+        }));
+        let mut app = SmbCraftApp::with_engine(engine);
         app.ctx.db_path = Some(smb_db);
         app.ctx.refresh_live_metrics();
+        // SMBCRAFT_SHOTS=overview limits the run to matching names.
+        let only = var("SMBCRAFT_SHOTS");
+        if var("SMBCRAFT_SHOT_LANG") == "de" {
+            app.ctx.locale = AppLocale::Deutsch;
+        }
 
-        for &(filename, skin, page, sub) in shots {
+        for &(filename, skin, page, sub) in shots.iter().filter(|s| s.0.contains(&only)) {
             app.set_skin(skin);
             app.goto(page, sub);
+            app.show_command_palette = filename.contains("palette");
+            app.palette_filter = String::from(if app.show_command_palette { "in" } else { "" });
             let mut harness = Harness::builder()
-                .with_size(vec2(1280.0, 760.0))
+                .with_size(vec2(width, height))
                 .with_context_setup(craft_biz_ui::theme::install_fonts)
                 .wgpu()
                 .build_ui(|ui| app.draw(ui));

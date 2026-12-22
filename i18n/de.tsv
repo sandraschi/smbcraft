@@ -572,7 +572,7 @@
 	Email	E-Mail
 	Hardware	Hardware
 	No hardware	Keine Hardware
-	EXECUTIVE	FUEHRUNG
+	EXECUTIVE	FÜHRUNG
 	FINANCE & BILLING	FINANZEN & ABRECHNUNG
 	SALES & OPERATIONS	VERTRIEB & BETRIEB
 	PEOPLE & KNOWLEDGE	PERSONAL & WISSEN
@@ -593,3 +593,85 @@
 	Cap Table (CSV)	Cap Table (CSV)
 	AT UVA / BMD (CSV)	AT UVA / BMD (CSV)
 	Invoice (ebInterface 6.1 XML)	Rechnung (ebInterface 6.1 XML)
+
+# Overview, command palette, demo data dialog
+	AZG findings	AZG-Befunde
+	Average of the last 90 days	Durchschnitt der letzten 90 Tage
+	Cancel	Abbrechen
+	Cash runway	Liquidität reicht noch
+	Client accounts at risk	Gefährdete Kundenkonten
+	Complete task:	Aufgabe abschließen:
+	Craft bus synced. New events:	Craft-Bus abgeglichen. Neue Ereignisse:
+	Done:	Erledigt:
+	Draft invoices not sent	Nicht gesendete Rechnungsentwürfe
+	Embedded crafts	Eingebettete Crafts
+	Enter the rate as an amount, for example 85 or 85.50.	Satz als Betrag eingeben, zum Beispiel 85 oder 85,50.
+	Expense claims to approve	Zu genehmigende Spesen
+	High-priority task:	Dringende Aufgabe:
+	Leave requests to decide	Offene Urlaubsanträge
+	Live figures refreshed.	Live-Zahlen aktualisiert.
+	Mark invoice paid:	Rechnung als bezahlt markieren:
+	Net	Netto
+	Nothing is late, low or waiting for you.	Nichts ist überfällig, knapp oder wartet auf Sie.
+	Nothing to change here.	Hier gibt es nichts zu ändern.
+	Open accounts	Konten öffnen
+	Open assets	Anlagen öffnen
+	Open briefing	Briefing öffnen
+	Open contracts	Verträge öffnen
+	Open expenses	Ausgaben öffnen
+	Open invoices	Rechnungen öffnen
+	Open receivables	Forderungen öffnen
+	Open risk radar	Risikoradar öffnen
+	Open support tickets	Offene Support-Tickets
+	Open task board	Aufgaben öffnen
+	Open treasury	Liquidität öffnen
+	Open working-time findings	Offene Arbeitszeitbefunde
+	Paid:	Bezahlt:
+	Problem	Problem
+	Redone.	Wiederholt.
+	Replace with demo data	Durch Demodaten ersetzen
+	Replace your data with demo data?	Ihre Daten durch Demodaten ersetzen?
+	Runway	Reichweite
+	SMBCraft's own clients, invoices, tasks and other records are replaced by the demo company. A dated copy of the current database is saved next to it first.	Die eigenen Kunden, Rechnungen, Aufgaben und übrigen Daten von SMBCraft werden durch die Demofirma ersetzt. Vorher wird neben der Datenbank eine datierte Kopie gespeichert.
+	Search actions, pages and records	Aktionen, Seiten und Datensätze suchen
+	Show all	Alle anzeigen
+	Show fewer	Weniger anzeigen
+	Soon	Bald
+	The embedded crafts (BillCraft, GainCraft and others) also get demo records. These are added to their databases and are not backed up.	Auch die eingebetteten Crafts (BillCraft, GainCraft und andere) erhalten Demodaten. Diese werden zu ihren Datenbanken hinzugefügt und nicht gesichert.
+	Undone.	Rückgängig gemacht.
+	Urgent	Dringend
+	Workflow is waiting:	Workflow wartet:
+	accounts	Konten
+	assets	Anlagen
+	at risk	gefährdet
+	at the recent monthly burn	beim aktuellen Monatsverbrauch
+	claims	Spesen
+	contracts	Verträge
+	databases online	Datenbanken online
+	day	Tag
+	day overdue	Tag überfällig
+	day since the contract ended	Tag seit Vertragsende
+	day until renewal	Tag bis zur Verlängerung
+	days	Tage
+	days overdue	Tage überfällig
+	days since the contract ended	Tage seit Vertragsende
+	days until renewal	Tage bis zur Verlängerung
+	issues	Aufgaben
+	items at or below minimum	Artikel am oder unter Minimum
+	leave requests	Urlaubsanträge
+	left in stock	auf Lager
+	logged in total	insgesamt erfasst
+	low	knapp
+	no tasks yet	noch keine Aufgaben
+	open	offen
+	overdue	überfällig
+	people	Personen
+	positions	Stellen
+	support tickets	Support-Tickets
+	urgent	dringend
+	no recent spending	keine Ausgaben zuletzt
+	Not yet due	Noch nicht fällig
+	1-30 days late	1-30 Tage überfällig
+	31-60 days late	31-60 Tage überfällig
+	60+ days late	Über 60 Tage überfällig
+	No expenses recorded yet.	Noch keine Ausgaben erfasst.
