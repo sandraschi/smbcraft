@@ -67,6 +67,7 @@
 @id	export_csv	Export CSV
 @id	insights	Insights
 @id	assistant_context	Assistant context
+@id	attention	Needs attention
 @id	record_reminder	Record reminder
 @id	list_workflows	List workflows
 @id	get_workflow	Get workflow
