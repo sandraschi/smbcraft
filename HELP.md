@@ -14,7 +14,7 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
 
 - Launch with `.\start.ps1` (or `start.bat`, or `target\release\smbcraft-app.exe`).
 - Open **File > Seed All Craft DBs (Demo Company)** to seed SMBCraft and the embedded SuiteApp databases in one click.
-- Use the **Sun/Moon** button or **Skin dropdown** in the top bar (`Ctrl+Shift+T`) to switch between **10 WCAG-verified skins** (`Midnight`, `Daylight`, `Fjord`, `Sakura`, `Ember`, `Carbon Studio`, `Star Trek LCARS`, `Baroque Velvet & Gold`, `Synthwave Outrun`, `High Contrast`).
+- Use the **Sun/Moon** button or **Skin** menu in the status bar (`Ctrl+Shift+T`) to switch between **10 WCAG-verified skins** (`Midnight`, `Daylight`, `Fjord`, `Sakura`, `Ember`, `Carbon Studio`, `Star Trek LCARS`, `Baroque Velvet & Gold`, `Synthwave Outrun`, `High Contrast`).
 - Press **`Ctrl+K`** to run any command OR search live records across `WikiCraft`, `GainCraft`, `BillCraft`, `TaskCraft`, `DeskCraft`, and `StockCraft`.
 - Use `View > English / Deutsch` to switch UI language across SMBCraft and the embedded apps.
 
@@ -64,7 +64,9 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
   - `.\start.ps1 -Cli add-task --title "File VAT" --priority high` / `toggle-task tsk_001`
   - `.\start.ps1 -Cli save-snapshot --note "Monthly close"`
 - **MCP Stdio Server (69 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
-- **Shortcuts**: `Ctrl + K` Command Palette, `F1` Help, `Ctrl + Mouse Wheel` zoom.
+- **Shortcuts**: `Ctrl + K` Command Palette, `Ctrl + Z` undo, `Ctrl + Y` redo, `F1` Help, `Ctrl + Mouse Wheel` zoom.
+- **Command Palette by keyboard**: type, press the down arrow to enter the list, `Enter` to run, `Esc` to close.
+- **Demo data**: loading it replaces SMBCraft's own records after you confirm. A dated copy of `smbcraft.db` is saved beside it first; the embedded crafts' databases get demo records added and are not copied.
 
 ## Timesheets
 

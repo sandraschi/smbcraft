@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+Added
+
+- Attention list: what is late, low or waiting, most urgent first (overdue invoices, short
+  runway, working-time findings, waiting workflows, expired and expiring contracts, low stock,
+  open claims, leave requests and more). Same list on the Overview, as `smbcraft-mcp attention`,
+  as the MCP tool `smb_attention` and in the assistant's context.
+- Undo and redo by keyboard: `Ctrl+Z`, `Ctrl+Y` or `Ctrl+Shift+Z`. In a text field the keys
+  still undo the typing.
+- Command palette: matches words in any order, best match first; works by arrow keys; has undo,
+  redo, bus sync and live refresh; shows no pages the role may not open.
+- SetupCraft is embedded and replaces SMBCraft's own founding desk.
+
+Changed
+
+- Overview: figures, then the attention list beside the cash flow, then one tile per embedded
+  craft. Page buttons sit in the page header.
+- Sidebar entries fill the width and waiting items are counted in pills. Skin and layout pickers
+  moved from the top bar to the status bar. Amounts are grouped in the chosen language's style.
+- Loading demo data asks first and saves a dated copy of SMBCraft's own database.
+
+Fixed
+
+- Runway used all expenses ever logged as one month of spending; it now uses the average of the
+  last 90 days.
+- Two records created in quick succession could get the same id.
+- Live ticket, asset, issue and wiki counts read columns that the crafts had renamed.
+- Onboarding steps of a new team member are created in TaskCraft in linked mode.
+- An unknown asset is refused; contracts without a date renew in a year and not on a fixed day.
+- CSV exports quote carriage returns. A mistyped hourly rate is reported and not saved as zero.
+- A failed save is shown until it succeeds. Figures from the embedded crafts no longer go stale.
+- Draft invoices no longer count as late in the receivables aging.
+- The track of rings and donut charts lies under its arc.
+
+Docs
+
 - Docs: planned Gesellschafter-Verrechnungskonto watch for Austrian § 8 Abs. 2a KStG (deemed distribution above EUR 50,000 at the Bilanzstichtag, fiscal years ending from 2027). New `docs/09_verrechnungskonto.md`, PRD section 5a, README doc stack entry, cross-link in `docs/02_billcraft_and_buchcraft.md`. Design only; no code changed.
 
 ## 0.3.2 - 2026-12-14

@@ -47,6 +47,8 @@ with the Storytold `craft-contrib` SPDX allowlist (`MIT`, `Apache-2.0`, `BSD-2-C
 | `docs/screenshots/16_workflows.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
 | `docs/screenshots/17_assistant.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
 | `docs/screenshots/18_setupcraft.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
+| `docs/screenshots/19_command_palette.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
+| `docs/screenshots/20_treasury.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
 
 ## Release documentation assets
 
