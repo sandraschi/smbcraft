@@ -38,6 +38,13 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 
 ![HelmCraft Studio](screenshots/01_helmcraft_studio.png)
 
+### SetupCraft (Founding Desk)
+
+- **SMBCraft Pages:** `Executive > SetupCraft` (`Founding`)
+- **What it does:** Guided founding for Austria, the UK and the US: legal form and checklist, craft apps by stage, cap table and vesting, funding. SMBCraft imports the result.
+
+![SetupCraft](screenshots/18_setupcraft.png)
+
 ---
 
 ## Finance & Billing Domain
@@ -51,6 +58,10 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 
 ![BillCraft](screenshots/02_billcraft.png)
 
+*The same invoices as a board, from draft to paid:*
+
+![BillCraft pipeline board](screenshots/02b_billcraft_board.png)
+
 ### 3. BuchCraft (Double-Entry Bookkeeping & Austrian VAT / U30)
 
 - **SMBCraft Pages:** `Finance & Billing > BuchCraft` (8 subpages: `Overview`, `Journal`, `Balances`, `Account Ledger`, `Bank CSV Inbox`, `U30 VAT Prefill`, `Drafts & Approval`, `Accounts & Setup`)
@@ -58,6 +69,14 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 - **What it does:** Sovereign Austrian double-entry bookkeeping (EKR chart of accounts), bank CSV import inbox (Erste George / Raiffeisen / Bank Austria), U30 VAT prefill calculation, storno reversals, and draft posting approval.
 
 ![BuchCraft](screenshots/03_buchcraft.png)
+
+| Bank inbox: statement lines waiting to be booked | Journal, with a reversed entry and its storno |
+|---|---|
+| ![BuchCraft bank inbox](screenshots/03b_buchcraft_bank_inbox.png) | ![BuchCraft journal](screenshots/03c_buchcraft_journal.png) |
+
+*The U30 VAT return, pre-filled from booked entries. It is not a filing: check it before you submit.*
+
+![BuchCraft U30 pre-fill](screenshots/03d_buchcraft_vat.png)
 
 ### 4. SpendCraft (Expenses, Fahrtenbuch, EStG Travel & SEPA)
 
@@ -67,6 +86,14 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 - **What it does:** Receipt & expense claim workflow with Austrian VAT split (`U20`/`U10`/`U13`), Kleinbetragsrechnung check, statutory Fahrtenbuch mileage log with passenger surcharge, Austrian BMF domestic & foreign per diem engine (`§26 EStG`) plus UK AMAP 2026 & US IRS 2026 mileage calculators, and ISO 20022 `pain.001.001.03` SEPA batch XML export.
 
 ![SpendCraft](screenshots/04_spendcraft.png)
+
+| Fahrtenbuch: log a trip, get the allowance | Travel allowances by hours, country and meals |
+|---|---|
+| ![SpendCraft trips](screenshots/04b_spendcraft_trips.png) | ![SpendCraft travel allowances](screenshots/04c_spendcraft_travel.png) |
+
+*Approved claims become one SEPA batch file for the bank:*
+
+![SpendCraft SEPA batches](screenshots/04d_spendcraft_sepa.png)
 
 ### 5. MoneyCraft (Personal Wealth, Portfolio Ledger & Financial Terminal)
 
@@ -89,6 +116,10 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 
 ![GainCraft](screenshots/06_gaincraft.png)
 
+| Accounts with the Customer 360 panel | CTA cockpit: what to do for which client, by due date |
+|---|---|
+| ![GainCraft accounts](screenshots/06b_gaincraft_accounts.png) | ![GainCraft CTA cockpit](screenshots/06c_gaincraft_actions.png) |
+
 ### 7. ContractCraft (Contract Lifecycle, Redlining & Ed25519 Seals)
 
 - **SMBCraft Pages:** `Sales & Operations > GainCraft + ContractCraft` (`Contracts`)
@@ -97,6 +128,10 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 - **Linked from SMBCraft:** contracts added in SMBCraft (`smb_add_contract`) arrive here as drafts with placeholder text; review, seal and execute them here. SMBCraft's contract lists, totals and the renewing-contracts workflow read this database.
 
 ![ContractCraft](screenshots/07_contractcraft.png)
+
+| All contracts with risks and next deadline | Versioned templates with placeholders |
+|---|---|
+| ![ContractCraft list](screenshots/07b_contractcraft_list.png) | ![ContractCraft templates](screenshots/07c_contractcraft_templates.png) |
 
 ### 8. AssetCraft (Hardware, Software Licenses & AfA Depreciation)
 
@@ -107,6 +142,10 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 
 ![AssetCraft](screenshots/08_assetcraft.png)
 
+| AfA depreciation schedule per asset | Warranties, certificates, domains and inspections by due date |
+|---|---|
+| ![AssetCraft depreciation](screenshots/08b_assetcraft_depreciation.png) | ![AssetCraft expiries](screenshots/08c_assetcraft_expiries.png) |
+
 ### 9. StockCraft (Warehouse Inventory, Lots, Pick Lists & Inventur)
 
 - **SMBCraft Pages:** `Sales & Operations > AssetCraft + StockCraft` (`Catalog & Stock`)
@@ -115,6 +154,10 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 - **What it does:** Moving-average inventory valuation, goods receipt/issue/bin transfer/storno, lot & MHD expiry tracking, pick list fulfillment, Inventur stocktaking counts, Niederstwert write-downs, USB-HID barcode scanning, and ShopCraft bus inbox integration.
 
 ![StockCraft](screenshots/09_stockcraft.png)
+
+| Stock movements: corrected by storno, never edited | Low stock, with a reorder plan |
+|---|---|
+| ![StockCraft movements](screenshots/09b_stockcraft_movements.png) | ![StockCraft low stock](screenshots/09c_stockcraft_low_stock.png) |
 
 ### 10. TaskCraft (Kanban Board, Issues, Milestones & Git Sync)
 
@@ -125,6 +168,10 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 
 ![TaskCraft](screenshots/10_taskcraft.png)
 
+| Issues as a table | Milestones and burn-up |
+|---|---|
+| ![TaskCraft issues table](screenshots/10b_taskcraft_table.png) | ![TaskCraft milestones](screenshots/10c_taskcraft_milestones.png) |
+
 ### 11. DeskCraft (Customer Support Helpdesk & SLA Radar)
 
 - **SMBCraft Pages:** `Sales & Operations > DeskCraft` (`Support Desk`)
@@ -133,6 +180,28 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 - **What it does:** Multi-view support helpdesk with ticket queues, conversation thread & reply composer, status board, SLA / unhappy-customer radar, reusable response macros, and email ingest.
 
 ![DeskCraft](screenshots/11_deskcraft.png)
+
+*The same tickets as a board. Drag a card to change its status:*
+
+![DeskCraft ticket board](screenshots/11b_deskcraft_board.png)
+
+### DealCraft (Sales CRM)
+
+- **SMBCraft Pages:** `Sales & Operations > DealCraft` (`Pipeline`, `My Work`, `Deals`, `Leads`, `Contacts`, `Organizations`, `Activities`, `Quotes`, `CRM Settings`)
+- **Embedded Crate:** `dealcraft-app` (`%LOCALAPPDATA%\dealcraft\dealcraft.db`)
+- **What it does:** Deals by stage with weighted pipeline value and a warning for deals without a next step, plus leads, contacts, organizations, planned activities and quotes.
+
+| Pipeline by stage | Calls, meetings and tasks by due date |
+|---|---|
+| ![DealCraft pipeline](screenshots/21_dealcraft.png) | ![DealCraft activities](screenshots/21b_dealcraft_activities.png) |
+
+### ShopCraft (Point of Sale & Storefronts)
+
+- **SMBCraft Pages:** `Sales & Operations > ShopCraft` (`Retail POS`, `Webshop`, `Amazon`, `Subscriptions`, `Digital Vault`, `Wholesale`, `Box Office`, `Rental Fleet`)
+- **Embedded Crate:** `shopcraft-app`
+- **What it does:** Retail register with shifts and receipts, and the other sales channels listed above. Paid orders and returns go to `BillCraft` and `StockCraft` over the craft bus. The register sells only while a shift is open.
+
+![ShopCraft register](screenshots/22_shopcraft.png)
 
 ---
 
@@ -147,6 +216,14 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 
 ![TeamCraft](screenshots/12_teamcraft.png)
 
+| Absence calendar with public holidays | Leave requests: drag to approve or reject |
+|---|---|
+| ![TeamCraft absences](screenshots/12b_teamcraft_absences.png) | ![TeamCraft leave requests](screenshots/12c_teamcraft_leave.png) |
+
+*Working-time law (AZG) findings. They are recorded, never corrected automatically:*
+
+![TeamCraft working-time checks](screenshots/12d_teamcraft_working_time.png)
+
 ### 13. HireCraft (Recruiting Pipeline, Scorecards & Offers)
 
 - **SMBCraft Pages:** `People & Knowledge > HireCraft` (`Recruiting & ATS`)
@@ -155,6 +232,10 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 - **What it does:** Applicant tracking system (ATS) with job requisitions, stage-based candidate pipeline (`applied` -> `screening` -> `interview` -> `offer` -> `hired`), structured interview scorecards, offer management, and hire-to-bus events for `TeamCraft`.
 
 ![HireCraft](screenshots/13_hirecraft.png)
+
+*Candidates as a table, with the open requisitions below:*
+
+![HireCraft candidates](screenshots/13b_hirecraft_candidates.png)
 
 ### 14. WikiCraft (Company Knowledge Base, SOPs, FTS5 Search & ADRs)
 
@@ -165,6 +246,10 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 
 ![WikiCraft](screenshots/14_wikicraft.png)
 
+| Decision records and their status | Links and backlinks between pages |
+|---|---|
+| ![WikiCraft decision records](screenshots/14b_wikicraft_decisions.png) | ![WikiCraft link graph](screenshots/14c_wikicraft_graph.png) |
+
 ### 15. FormCraft (Intake Forms, Surveys & NPS Analytics)
 
 - **SMBCraft Pages:** `People & Knowledge > FormCraft` (`Form Designer`, `Responses`, `NPS & Analytics`, `Settings`)
@@ -172,6 +257,10 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 - **What it does:** Drag-free intake & survey form designer, live response inbox, Net Promoter Score (NPS) and sentiment analytics, and detractor routing to `DeskCraft`/`GainCraft`.
 
 ![FormCraft](screenshots/15_formcraft.png)
+
+*Net Promoter Score and sentiment for one form:*
+
+![FormCraft NPS analytics](screenshots/15b_formcraft_nps.png)
 
 ---
 
@@ -183,6 +272,10 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 - **What it does:** Role-bound automations built over SMBCraft's MCP tools with manual, schedule, condition, and craft-bus event triggers (started by **Craft bus > Watch now** when BillCraft, StockCraft or TaskCraft applied an event, such as a paid ShopCraft order). Every write step requires explicit human approval (`FlowCraft > Runs`). Ships 9 ready-to-use templates (payment reminders, month-end close, weekly briefing, runway alarm, low-stock reorder, SOP-to-tasks, stand-up digest, contract renewals, onboarding).
 
 ![FlowCraft](screenshots/16_workflows.png)
+
+*Ready-made templates show every step before you add one:*
+
+![FlowCraft templates](screenshots/16b_workflow_templates.png)
 
 ### 17. Grounded AI Assistant & Help Center
 
