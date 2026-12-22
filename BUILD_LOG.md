@@ -1,5 +1,14 @@
 # SMBCraft Build Log
 
+## 2026-12-22 -- v0.4.0 (full release)
+
+- **Gates**: `cargo run -p xtask -- ci`, all 7 steps (fmt, clippy, 248 tests passed and 1 ignored, assets, layers, wasm, deny), then the same tests again in `scripts/release.ps1`.
+- **Where it was built**: a clean clone with clean clones of the sibling crafts beside it, `CARGO_TARGET_DIR` outside the repo, and `LOCALAPPDATA` pointed at an empty folder so no smoke test could open real databases. This also kept uncommitted StockCraft work out of the build.
+- **First CI run failed at `assets`**: the new manual needs an ATTRIBUTION.md entry per file. Add it together with the manual.
+- **Commit guard took the manual PDF for text** (its first bytes look like text). PDF, EPUB and DesignCraft files are now `binary` in `.gitattributes`.
+- **Checks on the shipped files**: checksums, silent install, start, window looked at, MCP `initialize` and `tools/list` (72 tools), uninstall with nothing left behind.
+- **Result**: GitHub release v0.4.0 with 8 assets; digests on GitHub match the local files. The 17 sibling crafts were released the same day.
+
 ## 2026-12-22 -- documentation screenshots without the app's styling
 
 - **Bug**: `capture_doc_screenshots` opens a new egui context per shot, but the app styles a context only when the skin changes. Shots `10` to `19` had egui's default buttons, fields and spacing. Fixed by resetting `applied_skin` per shot.
