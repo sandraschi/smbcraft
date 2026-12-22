@@ -8,7 +8,8 @@ use crate::live_metrics::LiveFleetMetrics;
 use crate::ui::theme::{Palette, Skin};
 use serde::{Deserialize, Serialize};
 use smbcraft_core::auth::Permission;
-use smbcraft_core::model::LedgerSummary;
+use smbcraft_core::auth::Role;
+use smbcraft_core::model::{format_money, CurrencyCode, LedgerSummary, SmbWorkspace};
 use smbcraft_core::{dispatch, Command, SmbEngine};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -136,10 +137,20 @@ impl AppLocale {
 
 pub struct SmbContext {
     pub engine: SmbEngine,
+    /// Figures derived from the engine and, when linked, from the embedded
+    /// crafts' databases. Pages read these copies instead of opening the
+    /// databases in every frame; [`SmbContext::recompute`] renews them.
     pub summary: LedgerSummary,
+    pub view: SmbWorkspace,
+    pub cockpit: serde_json::Value,
     pub live: LiveFleetMetrics,
     live_refreshed_at: Option<Instant>,
     pub status_message: String,
+    /// The status line reports a failure.
+    pub status_error: bool,
+    /// Why the last write to the database failed, until one succeeds. Shown
+    /// ahead of the status line: a "Saved" message must not hide it.
+    pub save_error: Option<String>,
     pub db_path: Option<PathBuf>,
     pub locale: AppLocale,
     pub search_query: String,
@@ -151,13 +162,19 @@ pub struct SmbContext {
 impl SmbContext {
     pub fn new(engine: SmbEngine) -> Self {
         let summary = engine.compute_summary();
+        let view = engine.workspace_view().into_owned();
+        let cockpit = engine.compute_cockpit();
         let skin = Skin::default();
         Self {
             engine,
             summary,
+            view,
+            cockpit,
             live: LiveFleetMetrics::default(),
             live_refreshed_at: None,
             status_message: "Ready - SMBCraft Backoffice Suite".into(),
+            status_error: false,
+            save_error: None,
             db_path: None,
             locale: AppLocale::English,
             search_query: String::new(),
@@ -167,9 +184,27 @@ impl SmbContext {
         }
     }
 
+    /// Renew every figure derived from the engine and the linked databases.
+    pub fn recompute(&mut self) {
+        self.summary = self.engine.compute_summary();
+        self.view = self.engine.workspace_view().into_owned();
+        self.cockpit = self.engine.compute_cockpit();
+    }
+
     pub fn refresh_live_metrics(&mut self) {
         self.live = LiveFleetMetrics::collect(self.db_path.as_deref());
         self.live_refreshed_at = Some(Instant::now());
+        self.recompute();
+    }
+
+    /// Read the embedded crafts again in the next frame.
+    pub fn expire_live_metrics(&mut self) {
+        self.live_refreshed_at = None;
+    }
+
+    pub fn set_role(&mut self, role: Role) {
+        self.engine.set_role(role);
+        self.recompute();
     }
 
     pub fn maybe_refresh_live_metrics(&mut self) {
@@ -194,21 +229,42 @@ impl SmbContext {
         self.pal = skin.palette();
     }
 
+    /// An amount as shown on screen, in the workspace currency.
+    pub fn money(&self, cents: i64) -> String {
+        money(cents, self.engine.ws.currency, self.locale)
+    }
+
     /// Run a command through the shared dispatcher, refresh the summary and
     /// persist on success. Errors go to the status line.
     pub fn run_cmd(&mut self, cmd: Command) -> serde_json::Value {
         let res = dispatch(&mut self.engine, cmd);
-        self.summary = self.engine.compute_summary();
+        self.recompute();
         if let Some(err) = res["error"].as_str() {
-            self.status_message = format!("Error: {err}");
+            self.fail(format!("Error: {err}"));
         } else if res["ok"].as_bool() == Some(true) {
             if let Some(ref path) = self.db_path {
-                if let Err(err) = self.engine.save_db(path) {
-                    self.status_message = format!("DB save error: {err}");
-                }
+                self.save_error = self
+                    .engine
+                    .save_db(path)
+                    .err()
+                    .map(|err| format!("Not saved to disk: {err}"));
             }
         }
         res
+    }
+
+    /// Write a dated copy of the workspace next to its database. `None` when
+    /// SMBCraft runs in memory only.
+    pub fn backup_db(&self) -> Result<Option<PathBuf>, String> {
+        let Some(path) = &self.db_path else {
+            return Ok(None);
+        };
+        let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
+        let copy = path.with_file_name(format!("smbcraft-backup-{stamp}.db"));
+        self.engine
+            .save_db(&copy)
+            .map_err(|e| format!("{}: {e}", copy.display()))?;
+        Ok(Some(copy))
     }
 
     /// Run a command and set `msg` as the status line if it succeeded.
@@ -216,13 +272,20 @@ impl SmbContext {
         let res = self.run_cmd(cmd);
         let ok = res["ok"].as_bool() == Some(true);
         if ok {
-            self.status_message = msg.to_string();
+            self.status(msg);
         }
         ok
     }
 
     pub fn status(&mut self, msg: impl Into<String>) {
         self.status_message = msg.into();
+        self.status_error = false;
+    }
+
+    /// Report a failure in the status line.
+    pub fn fail(&mut self, msg: impl Into<String>) {
+        self.status_message = msg.into();
+        self.status_error = true;
     }
 
     /// Ask the shell to navigate after the current frame's render.
@@ -256,17 +319,167 @@ impl SmbContext {
     }
 }
 
-/// Parse a user-typed euro amount ("1200.50", "49,95") into positive cents.
+/// An amount with digit grouping: `EUR 4,200.00`, in German `EUR 4.200,00`.
+pub fn money(cents: i64, currency: CurrencyCode, locale: AppLocale) -> String {
+    let plain = format_money(cents, currency);
+    let Some((head, fraction)) = plain.rsplit_once('.') else {
+        return plain;
+    };
+    let start = head
+        .rfind(|c: char| !c.is_ascii_digit())
+        .map_or(0, |i| i + 1);
+    let (prefix, digits) = head.split_at(start);
+    let (group, decimal) = match locale {
+        AppLocale::English => (',', '.'),
+        AppLocale::Deutsch => ('.', ','),
+    };
+    let mut out = String::from(prefix);
+    for (i, d) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(group);
+        }
+        out.push(d);
+    }
+    out.push(decimal);
+    out.push_str(fraction);
+    out
+}
+
+/// Parse a user-typed amount into positive cents. Point and comma both work as
+/// the decimal mark, and the other one (or either, before exactly three
+/// digits) as the thousands mark: "1200.50", "49,95", "1.200", "1.200,50".
 pub fn parse_eur_cents(raw: &str) -> Option<i64> {
-    let trimmed = raw.trim().replace(',', ".");
-    let val: f64 = trimmed.parse().ok()?;
-    if !val.is_finite() || val <= 0.0 {
+    let text: String = raw
+        .trim()
+        .trim_start_matches("EUR")
+        .trim_end_matches("EUR")
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '\u{20AC}')
+        .collect();
+    if !text
+        .chars()
+        .all(|c| c.is_ascii_digit() || c == '.' || c == ',')
+    {
         return None;
     }
-    Some((val * 100.0).round() as i64)
+    let last = text.rfind(['.', ',']);
+    let (whole, fraction) = match last {
+        None => (text.as_str(), ""),
+        Some(at) => {
+            let mark = text.as_bytes()[at];
+            let (whole, rest) = (&text[..at], &text[at + 1..]);
+            let marks = text.bytes().filter(|b| *b == mark).count();
+            let mixed = whole.contains(['.', ',']) && marks == 1;
+            let grouped = rest.len() == 3 && !mixed && !whole.is_empty() && whole != "0";
+            if grouped {
+                (text.as_str(), "")
+            } else if marks == 1 {
+                (whole, rest)
+            } else {
+                return None;
+            }
+        }
+    };
+    if fraction.len() > 2 {
+        return None;
+    }
+    let mut groups = whole.split(['.', ',']);
+    let mut digits = groups.next().unwrap_or("").to_string();
+    for group in groups {
+        if digits.is_empty() || group.len() != 3 {
+            return None;
+        }
+        digits.push_str(group);
+    }
+    if whole.contains(['.', ',']) && whole.find(['.', ',']).is_some_and(|i| i > 3) {
+        return None;
+    }
+    if digits.is_empty() && fraction.is_empty() {
+        return None;
+    }
+    let units: i64 = if digits.is_empty() {
+        0
+    } else {
+        digits.parse().ok()?
+    };
+    let part: i64 = format!("{fraction:0<2}").parse().ok()?;
+    let cents = units.checked_mul(100)?.checked_add(part)?;
+    (cents > 0).then_some(cents)
+}
+
+/// An hourly rate: like [`parse_eur_cents`], but empty or zero means "none"
+/// (0). `None` is text that is not an amount.
+pub fn parse_rate_cents(raw: &str) -> Option<i64> {
+    let zero = raw.trim().chars().all(|c| matches!(c, '0' | '.' | ','));
+    if zero {
+        Some(0)
+    } else {
+        parse_eur_cents(raw)
+    }
 }
 
 /// Cents as euros for charting.
 pub fn euros(cents: i64) -> f64 {
     cents as f64 / 100.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_amounts_keep_their_size_in_both_notations() {
+        for (typed, cents) in [
+            ("1.200", 120_000),
+            ("1,200", 120_000),
+            ("1.200,50", 120_050),
+            ("1,200.50", 120_050),
+            ("1.234.567", 123_456_700),
+            ("EUR 1 200,5", 120_050),
+            ("0,50", 50),
+            (",5", 50),
+            ("12.5", 1250),
+        ] {
+            assert_eq!(parse_eur_cents(typed), Some(cents), "{typed}");
+        }
+        for wrong in ["1.2.3", "12.34.567", "1.200.50", "1,2345", ".", "1e5", ""] {
+            assert_eq!(parse_eur_cents(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn an_empty_rate_is_zero_but_a_typo_is_refused() {
+        assert_eq!(parse_rate_cents(" "), Some(0));
+        assert_eq!(parse_rate_cents("0,00"), Some(0));
+        assert_eq!(parse_rate_cents("85"), Some(8500));
+        assert_eq!(parse_rate_cents("8o"), None);
+    }
+
+    #[test]
+    fn shown_amounts_are_grouped_and_read_back() {
+        for locale in [AppLocale::English, AppLocale::Deutsch] {
+            for cents in [5, 99_999, 120_050, 123_456_789] {
+                let shown = money(cents, CurrencyCode::Eur, locale);
+                assert_eq!(parse_eur_cents(&shown), Some(cents), "{shown}");
+            }
+        }
+        assert!(money(-120_050, CurrencyCode::Eur, AppLocale::English).starts_with('-'));
+    }
+
+    #[test]
+    fn a_failed_save_stays_visible_until_one_succeeds() {
+        let dir = std::env::temp_dir().join(format!("smbcraft_ctx_{}", uuid::Uuid::new_v4()));
+        let mut ctx = SmbContext::new(SmbEngine::new_with_demo());
+        // A folder cannot be opened as a database file.
+        assert!(std::fs::create_dir_all(dir.join("x.db")).is_ok());
+        ctx.db_path = Some(dir.join("x.db"));
+        assert!(ctx.run_ok(Command::Summary, "Saved."));
+        assert!(ctx.save_error.is_some());
+        ctx.db_path = Some(dir.join("ok.db"));
+        ctx.run_ok(Command::Summary, "Saved.");
+        assert_eq!(ctx.save_error, None);
+        let copy = ctx.backup_db().ok().flatten();
+        assert!(copy.is_some_and(|p| p.is_file()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

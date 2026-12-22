@@ -3,7 +3,7 @@
 //! alongside SMBCraft's RBAC onboarding and employee card.
 
 use super::{sp, SubApp, SubPage};
-use crate::context::{parse_eur_cents, AppLocale, Page, SmbContext};
+use crate::context::{parse_rate_cents, AppLocale, Page, SmbContext};
 use crate::ui::charts;
 use crate::ui::widgets;
 use craft_biz_ui::app::Shell;
@@ -64,6 +64,7 @@ struct CardActions {
     assign_asset: Option<(String, String)>,
     save_notes: Option<(String, String)>,
     save_rates: Option<(String, Option<i64>, Option<i64>)>,
+    bad_rate: bool,
     copied_launch: bool,
 }
 
@@ -278,12 +279,15 @@ impl TeamCraft {
                 )
                 .labelled_by(l.id);
                 if ui.button(ctx.t("Save rates")).clicked() {
-                    let cost = if self.cost_edit.trim().is_empty() || self.cost_edit.trim() == "0" {
-                        Some(0)
-                    } else {
-                        parse_eur_cents(&self.cost_edit)
-                    };
-                    a.save_rates = Some((m.id.clone(), parse_eur_cents(&self.rate_edit), cost));
+                    match (
+                        parse_rate_cents(&self.rate_edit),
+                        parse_rate_cents(&self.cost_edit),
+                    ) {
+                        (Some(rate), Some(cost)) => {
+                            a.save_rates = Some((m.id.clone(), Some(rate), Some(cost)));
+                        }
+                        _ => a.bad_rate = true,
+                    }
                 }
             });
             let hint = if m.cost_rate_cents > 0 && m.hourly_rate_cents > 0 {
@@ -412,6 +416,9 @@ impl TeamCraft {
                 "Assigned hardware.",
             );
         }
+        if a.bad_rate {
+            ctx.fail(ctx.t("Enter the rate as an amount, for example 85 or 85.50."));
+        }
         if let Some((id, rate, cost)) = a.save_rates {
             let cmd = Command::UpdateMember {
                 id,
@@ -513,7 +520,10 @@ impl TeamCraft {
                         ctx.status("Enter the employee's name.");
                         return;
                     }
-                    let cents = parse_eur_cents(&self.new_rate).unwrap_or(0);
+                    let Some(cents) = parse_rate_cents(&self.new_rate) else {
+                        ctx.fail(ctx.t("Enter the rate as an amount, for example 85 or 85.50."));
+                        return;
+                    };
                     let assign_asset_id = self
                         .asset_idx
                         .checked_sub(1)

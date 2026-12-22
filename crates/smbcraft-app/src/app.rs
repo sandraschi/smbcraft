@@ -11,7 +11,7 @@ use eframe::egui::{
     self, vec2, CornerRadius, Key, KeyboardShortcut, Margin, Modifiers, RichText, Stroke,
 };
 use smbcraft_core::auth::{Permission, Role};
-use smbcraft_core::model::format_eur;
+use smbcraft_core::model::InvoiceStatus;
 use smbcraft_core::{Command, SmbEngine};
 use std::path::PathBuf;
 
@@ -21,6 +21,13 @@ enum PaletteAction {
     Layout(Layout),
     Skin(Skin),
     Locale(AppLocale),
+}
+
+/// An action that replaces data, waiting for the user's yes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Confirm {
+    ResetDemo,
+    SeedAll,
 }
 
 /// Sidebar data for one craft, collected before drawing so the shell can
@@ -62,6 +69,7 @@ pub struct SmbCraftApp {
     pub show_command_palette: bool,
     pub palette_filter: String,
     role_locked: bool,
+    confirm: Option<Confirm>,
     zoom: f32,
     prefs_path: Option<PathBuf>,
     saved_prefs: Option<UiPrefs>,
@@ -150,6 +158,7 @@ impl SmbCraftApp {
             show_command_palette: false,
             palette_filter: String::new(),
             role_locked: false,
+            confirm: None,
             zoom: 1.0,
             prefs_path: None,
             saved_prefs: None,
@@ -194,6 +203,10 @@ impl SmbCraftApp {
 
     /// Navigate to a page and a section inside it.
     pub fn goto(&mut self, page: Page, sub: usize) {
+        if matches!(page, Page::Dashboard | Page::Cockpit) {
+            // Show what was just changed in an embedded craft.
+            self.ctx.expire_live_metrics();
+        }
         let valid = self
             .crafts
             .flat()
@@ -429,8 +442,7 @@ impl SmbCraftApp {
                 if self.ctx.engine.role().has(Permission::AdminReset)
                     && ui.button(loc.t("Reset Demo Seed")).clicked()
                 {
-                    let _ = self.ctx.run_cmd(Command::ResetDemoSeed);
-                    self.ctx.status("Restored Vienna Studio demo dataset.");
+                    self.confirm = Some(Confirm::ResetDemo);
                     ui.close();
                 }
                 if self.ctx.engine.role().has(Permission::AdminReset)
@@ -438,20 +450,7 @@ impl SmbCraftApp {
                         .button(loc.t("Seed All Craft DBs (Demo Company)"))
                         .clicked()
                 {
-                    let _ = self.ctx.run_cmd(Command::ResetDemoSeed);
-                    let (seeded, errs) =
-                        crate::live_metrics::seed_all_suite_apps(self.ctx.db_path.as_deref());
-                    self.ctx.refresh_live_metrics();
-                    if errs.is_empty() {
-                        self.ctx
-                            .status(format!("Seeded SMBCraft + {seeded} embedded craft DBs."));
-                    } else {
-                        self.ctx.status(format!(
-                            "Seeded {seeded} craft DBs ({} warnings: {}).",
-                            errs.len(),
-                            errs.join("; ")
-                        ));
-                    }
+                    self.confirm = Some(Confirm::SeedAll);
                     ui.close();
                 }
                 ui.separator();
@@ -532,26 +531,50 @@ impl SmbCraftApp {
                 }
             });
             ui.menu_button(loc.t("Modify"), |ui| {
-                if ui.button(loc.t("Mark First Unpaid Invoice Paid")).clicked() {
-                    if let Some(inv) = self
-                        .ctx
-                        .engine
-                        .ws
-                        .invoices
-                        .iter()
-                        .find(|i| i.status != smbcraft_core::model::InvoiceStatus::Paid)
-                    {
-                        let id = inv.id.clone();
-                        let _ = self.ctx.run_cmd(Command::MarkInvoicePaid { id });
-                    }
-                    ui.close();
+                // Each entry names the record it changes; the oldest due sent
+                // invoice and the first open task are the ones offered.
+                let role = self.ctx.engine.role();
+                let invoice = self
+                    .ctx
+                    .view
+                    .invoices
+                    .iter()
+                    .filter(|i| i.status == InvoiceStatus::Sent)
+                    .min_by(|a, b| a.due_date.cmp(&b.due_date))
+                    .filter(|_| role.has(Permission::EditInvoices))
+                    .map(|i| (i.id.clone(), i.amount_cents));
+                let task = self
+                    .ctx
+                    .view
+                    .tasks
+                    .iter()
+                    .find(|t| !t.done)
+                    .filter(|_| role.has(Permission::EditTasks))
+                    .map(|t| (t.id.clone(), t.title.clone()));
+                if invoice.is_none() && task.is_none() {
+                    ui.weak(loc.t("Nothing to change here."));
                 }
-                if ui.button(loc.t("Toggle First Open Task")).clicked() {
-                    if let Some(t) = self.ctx.engine.tasks_view().into_iter().find(|t| !t.done) {
-                        let id = t.id;
-                        let _ = self.ctx.run_cmd(Command::ToggleTask { id });
+                if let Some((id, cents)) = invoice {
+                    let label = format!(
+                        "{} {id} ({})",
+                        loc.t("Mark invoice paid:"),
+                        self.ctx.money(cents)
+                    );
+                    if ui.button(label).clicked() {
+                        let done = format!("{} {id}", loc.t("Paid:"));
+                        self.ctx.run_ok(Command::MarkInvoicePaid { id }, &done);
+                        ui.close();
                     }
-                    ui.close();
+                }
+                if let Some((id, title)) = task {
+                    if ui
+                        .button(format!("{} {title}", loc.t("Complete task:")))
+                        .clicked()
+                    {
+                        let done = format!("{} {title}", loc.t("Done:"));
+                        self.ctx.run_ok(Command::ToggleTask { id }, &done);
+                        ui.close();
+                    }
                 }
             });
             ui.menu_button(loc.t("Commands"), |ui| {
@@ -562,7 +585,7 @@ impl SmbCraftApp {
                 }
                 if ui.button(loc.t("Refresh P&L Summary")).clicked() {
                     let _ = self.ctx.run_cmd(Command::Summary);
-                    let net = format_eur(self.ctx.summary.net_cashflow_cents);
+                    let net = self.ctx.money(self.ctx.summary.net_cashflow_cents);
                     self.ctx.status(format!("Net Cashflow: {net}"));
                     ui.close();
                 }
@@ -650,7 +673,7 @@ impl SmbCraftApp {
                             }
                         });
                     if role != self.ctx.engine.role() {
-                        self.ctx.engine.set_role(role);
+                        self.ctx.set_role(role);
                         self.ensure_allowed_page();
                         self.ctx
                             .status(format!("Switched active role to {}", role.label()));
@@ -727,8 +750,22 @@ impl SmbCraftApp {
 
     fn render_status(&mut self, ui: &mut egui::Ui) {
         let pal = self.ctx.pal;
+        let loc = self.ctx.locale;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&self.ctx.status_message).color(pal.text));
+            let problem = self
+                .ctx
+                .save_error
+                .as_ref()
+                .or(self.ctx.status_error.then_some(&self.ctx.status_message));
+            match problem {
+                Some(text) => {
+                    widgets::badge(ui, &pal, loc.t("Problem"), pal.bad);
+                    ui.label(RichText::new(text).color(pal.text));
+                }
+                None => {
+                    ui.label(RichText::new(&self.ctx.status_message).color(pal.text));
+                }
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     RichText::new(format!(
@@ -1105,8 +1142,92 @@ impl SmbCraftApp {
         }
     }
 
+    /// Carry out a confirmed action. SMBCraft's own data is copied first, and
+    /// nothing is replaced if that copy cannot be written.
+    fn run_confirmed(&mut self, action: Confirm) {
+        let backup = match self.ctx.backup_db() {
+            Ok(path) => path,
+            Err(e) => {
+                self.ctx
+                    .fail(format!("Nothing was changed: the backup failed ({e})."));
+                return;
+            }
+        };
+        if self.ctx.run_cmd(Command::ResetDemoSeed)["ok"] != true {
+            return;
+        }
+        let kept = backup.map_or(String::new(), |p| {
+            format!(" Your data before that: {}", p.display())
+        });
+        if action == Confirm::ResetDemo {
+            self.ctx
+                .status(format!("Restored Vienna Studio demo dataset.{kept}"));
+            return;
+        }
+        let (seeded, errs) = crate::live_metrics::seed_all_suite_apps(self.ctx.db_path.as_deref());
+        self.ctx.refresh_live_metrics();
+        if errs.is_empty() {
+            self.ctx.status(format!(
+                "Seeded SMBCraft + {seeded} embedded craft DBs.{kept}"
+            ));
+        } else {
+            self.ctx.fail(format!(
+                "Seeded {seeded} craft DBs, {} failed: {}.{kept}",
+                errs.len(),
+                errs.join("; ")
+            ));
+        }
+    }
+
+    fn render_confirm(&mut self, ectx: &egui::Context) {
+        let Some(action) = self.confirm else {
+            return;
+        };
+        let loc = self.ctx.locale;
+        let pal = self.ctx.pal;
+        let mut answer = None;
+        let shown = egui::Modal::new(egui::Id::new("confirm_action")).show(ectx, |ui| {
+            ui.set_max_width(440.0);
+            ui.heading(loc.t("Replace your data with demo data?"));
+            ui.add_space(6.0);
+            ui.label(loc.t(
+                "SMBCraft's own clients, invoices, tasks and other records are replaced by the demo company. A dated copy of the current database is saved next to it first.",
+            ));
+            if action == Confirm::SeedAll {
+                ui.add_space(6.0);
+                ui.label(loc.t(
+                    "The embedded crafts (BillCraft, GainCraft and others) also get demo records. These are added to their databases and are not backed up.",
+                ));
+            }
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                let cancel = ui.button(loc.t("Cancel"));
+                if cancel.clicked() {
+                    answer = Some(false);
+                }
+                if ui.memory(|m| m.focused().is_none()) {
+                    cancel.request_focus();
+                }
+                let go = RichText::new(loc.t("Replace with demo data")).color(pal.bad);
+                if ui.button(go).clicked() {
+                    answer = Some(true);
+                }
+            });
+        });
+        if shown.should_close() {
+            answer = answer.or(Some(false));
+        }
+        if let Some(yes) = answer {
+            self.confirm = None;
+            if yes {
+                self.run_confirmed(action);
+            }
+        }
+    }
+
     fn render_modals(&mut self, ectx: &egui::Context) {
         let loc = self.ctx.locale;
+        self.render_confirm(ectx);
         if self.show_about {
             egui::Window::new(loc.tid("ui.menu.about", "About SMBCraft"))
                 .collapsible(false)
@@ -2016,6 +2137,47 @@ mod tests {
         app.step_page(-1);
         app.step_page(1);
         assert_eq!((app.page, app.subpage), start);
+    }
+
+    #[test]
+    fn demo_seed_waits_for_a_yes_and_keeps_a_copy_of_the_data() {
+        use egui_kittest::kittest::Queryable as _;
+
+        let dir = std::env::temp_dir().join(format!("smbcraft_seed_{}", uuid::Uuid::new_v4()));
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        let mut app = SmbCraftApp::new_headless();
+        app.ctx.db_path = Some(dir.join("smbcraft.db"));
+        app.ctx.run_cmd(Command::AddClient {
+            id: Some("c_mine".into()),
+            name: "Mine".into(),
+            company: None,
+            email: None,
+            notes: None,
+        });
+        let mine =
+            |ws: &smbcraft_core::model::SmbWorkspace| ws.clients.iter().any(|c| c.id == "c_mine");
+        for (button, survives) in [("Cancel", true), ("Replace with demo data", false)] {
+            app.confirm = Some(Confirm::ResetDemo);
+            {
+                let mut harness = Harness::builder()
+                    .with_size(vec2(1000.0, 700.0))
+                    .build_ui(|ui| app.render_modals(ui.ctx()));
+                harness.run_steps(3);
+                harness.get_by_label(button).click();
+                harness.run_steps(3);
+            }
+            assert_eq!(app.confirm, None);
+            assert_eq!(mine(&app.ctx.engine.ws), survives, "after {button}");
+        }
+        let copies: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .map(|d| d.flatten().map(|e| e.path()).collect())
+            .unwrap_or_default();
+        let copy = copies
+            .iter()
+            .find(|p| p.to_string_lossy().contains("backup"));
+        let restored = copy.and_then(|p| SmbEngine::open_or_seed(p).ok());
+        assert!(restored.is_some_and(|e| mine(&e.ws)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The ARR / receivables / overdue readout sits right-aligned in the menu bar. At 1280 px

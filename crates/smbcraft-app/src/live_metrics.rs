@@ -479,9 +479,28 @@ mod tests {
         assert!(ai_ctx.contains("GainCraft:"));
         assert!(ai_ctx.contains("TeamCraft:"));
 
-        // Cross-DB search should find seeded GainCraft/StockCraft/DeskCraft rows.
-        let hits = search_live_fleet(Some(&smb_db), "a", 10);
-        assert!(!hits.is_empty() || search_live_fleet(Some(&smb_db), "en", 10).len() <= 10);
+        // Every database the search reads must answer: a query naming a
+        // column that does not exist returns nothing instead of an error.
+        let wiki = dir.join("wikicraft.db");
+        drop(wikicraft_app::WikiCraftApp::open(wiki));
+        let found = |craft: &str| {
+            ["a", "e", "i", "o", "u"].iter().any(|vowel| {
+                ["n", "r", "s", "t", "l"].iter().any(|c| {
+                    search_live_fleet(Some(&smb_db), &format!("{vowel}{c}"), 100)
+                        .iter()
+                        .any(|h| h.craft == craft)
+                })
+            })
+        };
+        for craft in [
+            "WikiCraft",
+            "GainCraft",
+            "BillCraft",
+            "DeskCraft",
+            "StockCraft",
+        ] {
+            assert!(found(craft), "no search hit in {craft}");
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }
