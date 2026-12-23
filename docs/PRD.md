@@ -28,7 +28,7 @@ Small businesses, freelancers, and gestating startups (especially in AT/DACH, UK
 | Layer | Crate | Responsibility |
 |---|---|---|
 | **L1 Core & Storage** | `smbcraft-core` | Pure-Rust domain engine, SQLite persistence (`rusqlite 0.43`), RBAC (`Role` + `Permission`), `Command` dispatch, undo/redo, linked-mode sibling DB readers/writers, `craft-biz` bus watch/status, founding/runway/14x/dilution/grant calculators, workflow engine (`FlowCraft`), and timesheets (`TimeCraft`). |
-| **L2 AI & MCP** | `smbcraft-ai`, `smbcraft-mcp` | OpenAI-compatible local/BYO-key LLM client with live workspace grounding (`smb_assistant_context`), plus stdio JSON-RPC MCP server + CLI (`72` tools) with strict RBAC enforcement. |
+| **L2 AI & MCP** | `smbcraft-ai`, `smbcraft-mcp` | OpenAI-compatible local/BYO-key LLM client with live workspace grounding (`smb_assistant_context`), plus stdio JSON-RPC MCP server + CLI (`73` tools) with strict RBAC enforcement. |
 | **L3 Native UI** | `smbcraft-app` | Single native `egui`/`eframe` workbench embedding 18 standalone back-office craft applications in-process alongside native executive, workflow, timesheet, and AI views, 10 WCAG-checked skins, `Ctrl+Wheel` zoom, `Ctrl+K` command palette, and `EN`/`DE` locale. |
 
 ## 3. Bundled Crafts (19 Total)

@@ -44,20 +44,20 @@ SMBCraft consolidates complete small-business operations into a single 72 MB nat
 | Universal Command Bus (`L1/L2/L3`) | **Implemented** | Single `Command::dispatch` shared by CLI (`--json`), MCP stdio (`2026-07-28`), and `egui` app |
 | NSIS Current-User Installer | **Implemented** | `smbcraft-<version>-setup.exe` on every [release](https://github.com/sandraschi/smbcraft/releases) (built by `installer/craft-installer.nsi` + `scripts/release.ps1`): installs per user without admin rights, keeps your data on uninstall. Not code-signed, so Windows SmartScreen warns on first run. No update check. |
 | Two programs on one database | **Implemented** | Each save is counted. The app, the CLI and the MCP server refuse to save over changes they have not loaded, instead of erasing them; the MCP server loads the current data before every request. |
-| Backup and restore of all databases | **Planned** | Today only a copy of `smbcraft.db` is made before a demo reset. See [Install](#install) for what to copy by hand. |
+| Backup and restore of all databases | **Implemented** | SetupCraft > Backup: encrypted daily copies of all craft databases to a second device and to a restic REST server elsewhere, a weekly restore test, a printed recovery key, and restore on this or a new PC. CLI `smbcraft-mcp backup`, MCP `smb_backup_status`. The server path is tested against a stand-in server, not yet a real one. See [HELP](HELP.md#backup-and-restore) for what is not covered. |
 | Empty company on first run | **Implemented** | A new database is an empty company. The first start asks "Start my company" (SetupCraft) or "Explore the demo"; demo records carry a DEMO badge in the top bar until you start your own company. The CLI and MCP server also start empty. |
 
 ## Architecture (3-Tier Workspace Seam)
 
 - **L1 (`smbcraft-core`)**: Pure-Rust domain models, SQLite store (`db.rs`), P&L/ledger summary, RBAC, workflows, craft-bus watch (`shopbus.rs`), linked views onto the embedded crafts (`billing.rs` via `billcraft-core`, `tasking.rs` via `taskcraft-store`, `stocking.rs` via `stockcraft-core`), omnibus fleet telemetry (`fleet.rs`), and `Command::dispatch`.
-- **L2 (`smbcraft-mcp`)**: CLI-first `clap` binary (full read/write/search/CSV + `fleet status|search|crafts` + `setup guide|bootstrap` + `cap-table list|add|remove`) and `mcp` JSON-RPC `2026-07-28` stdio server (`72` tools: the 69 typed tools, the app tool, `smb_commands` and `smb_execute`; `mcpb/manifest.json`; reference in [HELP.md](HELP.md) and `smbcraft-mcp tools`).
+- **L2 (`smbcraft-mcp`)**: CLI-first `clap` binary (full read/write/search/CSV + `fleet status|search|crafts` + `setup guide|bootstrap` + `cap-table list|add|remove`) and `mcp` JSON-RPC `2026-07-28` stdio server (`73` tools: the 70 typed tools, the app tool, `smb_commands` and `smb_execute`; `mcpb/manifest.json`; reference in [HELP.md](HELP.md) and `smbcraft-mcp tools`).
 - **L3 (`smbcraft-app`)**: Native `eframe`/`egui 0.37` GPU desktop suite embedding all 18 `<craft>-app` / `moneycraft-ui` / `setupcraft` library crates in-process, with unified read-only cross-DB telemetry (`live_metrics.rs`), `--skin` / `--page` launch flags, and DJCraft-inspired skin engine (`ui/theme.rs`).
 
 ## Install
 
 1. Download `smbcraft-<version>-setup.exe` from the [latest release](https://github.com/sandraschi/smbcraft/releases/latest) and run it. It installs for your user only, to `%LOCALAPPDATA%\Programs\SMBCraft`, and needs no admin rights. The installer is not code-signed: Windows SmartScreen shows a warning, choose "More info" and "Run anyway". The release also has a portable zip and `SHA256SUMS.txt` to check the download.
 2. Start SMBCraft from the Start menu. A new installation is an empty company and asks whether to start your own or explore the demo company "Vienna Studio". While the demo is loaded the top bar shows DEMO; nothing in it is yours.
-3. Your data: SMBCraft's own records are in `%LOCALAPPDATA%\smbcraft\smbcraft.db`. Each embedded app (BillCraft, BuchCraft, StockCraft ...) keeps its own database in its own default folder under `%LOCALAPPDATA%`. There is no one-click backup yet: close SMBCraft and copy those folders.
+3. Your data: SMBCraft's own records are in `%LOCALAPPDATA%\smbcraft\smbcraft.db`. Each embedded app (BillCraft, BuchCraft, StockCraft ...) keeps its own database in its own default folder under `%LOCALAPPDATA%`. Set up **SetupCraft > Backup** to keep encrypted copies of all of them.
 4. Uninstall from Windows Settings. Your data stays where it is.
 
 SMBCraft has not been used for a real company's books yet. Treat every tax figure and export as a draft to check with your accountant.
@@ -105,7 +105,7 @@ cargo test --workspace
   - [08. Workflows, Grounded AI, Skins & 72-Tool MCP Bus](docs/08_workflows_ai_skins_and_mcp.md)
   - [09. Gesellschafter-Verrechnungskonto Watch (planned, § 8 Abs. 2a KStG)](docs/09_verrechnungskonto.md)
 - [Sub-Apps Visual Guide (`docs/SUBAPPS.md`)](docs/SUBAPPS.md) - Screenshots and detailed guides for the embedded apps, Workflows, AI Assistant, and the 10-skin gallery.
-- [Operator Manual & MCP Reference (`HELP.md`)](HELP.md) - Roles (RBAC), CLI reference, Timesheets, Workflows, and the 69 typed MCP tools.
+- [Operator Manual & MCP Reference (`HELP.md`)](HELP.md) - Roles (RBAC), CLI reference, Timesheets, Workflows, and the 70 typed MCP tools.
 - Crate sub-READMEs: [`smbcraft-core`](crates/smbcraft-core/README.md) · [`smbcraft-ai`](crates/smbcraft-ai/README.md) · [`smbcraft-mcp`](crates/smbcraft-mcp/README.md) · [`smbcraft-app`](crates/smbcraft-app/README.md)
 - [Changelog (`CHANGELOG.md`)](CHANGELOG.md) - Release history and integration milestones.
 - [1970s promo poster (`assets/poster_70s.svg`)](assets/poster_70s.svg) - Printable SVG poster (1200x1800).

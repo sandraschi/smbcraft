@@ -45,6 +45,13 @@ Also included: **Fjord**, **Sakura**, **Ember**, and **High Contrast** (WCAG AAA
 
 ![SetupCraft](screenshots/18_setupcraft.png)
 
+### Backup
+
+- **SMBCraft Pages:** `Executive > SetupCraft` (`Backup`)
+- **What it does:** Encrypted daily copies of all craft databases on a second device and outside your premises, a weekly restore test, a recovery key to print, and restore. Details: [HELP](../HELP.md#backup-and-restore).
+
+![Backup](screenshots/23_backup.png)
+
 ---
 
 ## Finance & Billing Domain

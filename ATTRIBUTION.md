@@ -78,6 +78,7 @@ with the Storytold `craft-contrib` SPDX allowlist (`MIT`, `Apache-2.0`, `BSD-2-C
 | `docs/screenshots/21_dealcraft.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
 | `docs/screenshots/21b_dealcraft_activities.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
 | `docs/screenshots/22_shopcraft.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
+| `docs/screenshots/23_backup.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | Sub-app guide screenshot |
 
 ## Release documentation assets
 

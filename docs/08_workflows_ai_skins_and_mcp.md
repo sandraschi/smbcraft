@@ -21,4 +21,4 @@ SMBCraft unifies human-approved automation, local/cloud AI grounding, 10 WCAG-ve
 
 - **Skins**: `Midnight`, `Daylight`, `Fjord`, `Sakura`, `Ember`, `Carbon Studio`, `Star Trek LCARS`, `Baroque Velvet & Gold`, `Synthwave Outrun`, and `High Contrast` (WCAG AAA), with `Ctrl+Shift+T` toggle and `English`/`Deutsch` locale.
 - **Linked Mode**: On a real database (`%LOCALAPPDATA%\smbcraft\smbcraft.db`), SMBCraft reads and writes directly through each embedded craft's own store.
-- **CLI & MCP (`smbcraft-mcp`)**: 72 JSON-RPC `2026-07-28` stdio tools (`smb_status`, `smb_executive_cockpit`, `smb_fleet_status`, `smb_founding_bootstrap`, `smb_bill_time`, `smb_run_workflow`, `smb_bus_watch`, etc.) plus `.\start.ps1 -Cli summary` and `.\start.ps1 -Mcp`.
+- **CLI & MCP (`smbcraft-mcp`)**: 73 JSON-RPC `2026-07-28` stdio tools (`smb_status`, `smb_executive_cockpit`, `smb_fleet_status`, `smb_founding_bootstrap`, `smb_bill_time`, `smb_run_workflow`, `smb_bus_watch`, etc.) plus `.\start.ps1 -Cli summary` and `.\start.ps1 -Mcp`.
