@@ -64,10 +64,34 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
   - `.\start.ps1 -Cli add-expense --vendor "Conrad" --category Hardware --amount-cents 4900`
   - `.\start.ps1 -Cli add-task --title "File VAT" --priority high` / `toggle-task tsk_001`
   - `.\start.ps1 -Cli save-snapshot --note "Monthly close"`
-- **MCP Stdio Server (72 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
+- **MCP Stdio Server (73 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
 - **Shortcuts**: `Ctrl + K` Command Palette, `Ctrl + Z` undo, `Ctrl + Y` redo, `F1` Help, `Ctrl + Mouse Wheel` zoom.
 - **Command Palette by keyboard**: type, press the down arrow to enter the list, `Enter` to run, `Esc` to close.
 - **Demo data**: loading it replaces SMBCraft's own records after you confirm. A dated copy of `smbcraft.db` is saved beside it first; the embedded crafts' databases get demo records added and are not copied.
+
+## Backup and restore
+
+**SetupCraft > Backup** (role `ceo`) keeps two encrypted copies of the data of SMBCraft and all embedded crafts.
+
+1. **Second device**: a folder on a USB drive or network storage, for the day the PC breaks.
+2. **Outside your premises**: an `https://` restic REST server, for fire, theft and ransomware. Start it with `--append-only`: this PC can then add backups but not delete them.
+3. **Recovery key**: print the sheet, keep it away from the PC and type its last 8 characters to confirm. Without the key nobody can open the backups. On this PC the key and the server password are in the Windows Credential Manager.
+
+While SMBCraft is open it backs up once a day. Once a week, and right after a backup that has never been tested, it restores the newest backup of each copy into a work folder and checks every file and database. The page says "Backup OK" only when both copies are recent and tested and the key is confirmed; anything else is in the attention list on the Overview. Old backups are never deleted, so the copies grow slowly. The demo company is not backed up on its own.
+
+**Restore**: pick a backup on the page and confirm. It is checked before anything is replaced, and the present data is kept in a `before-restore-<date>` folder next to it. If a step fails, everything is put back. Close crafts that run in their own window and MCP clients first. On a new PC choose "Restore from a backup" at the first start and enter the place and the key from the sheet.
+
+Command line, for example for the Windows Task Scheduler (set up the copies on the page first):
+
+- `smbcraft-mcp backup status` / `backup list [--off-site]`
+- `smbcraft-mcp backup run [--due]` / `backup test`
+- `smbcraft-mcp backup restore latest --yes [--off-site]`
+
+`smb_backup_status` gives an MCP client the same status, read only.
+
+**Not in the backup**: folders of notes registered in WikiCraft, downloaded language models, window settings, AI provider settings and events waiting on the craft bus. Back up notes folders separately.
+
+The copies are ordinary restic repositories, so the free program restic can open them without SMBCraft: the password is the recovery key including the dashes.
 
 ## Timesheets
 
@@ -205,7 +229,7 @@ Without links (headless demo, tests) SMBCraft uses its own records for all of th
 
 ## MCP Server
 
-`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 72 tools: the 69 typed tools listed below, the app tool, `smb_commands` (every command id with its parameters) and `smb_execute` (run any command by id). It loads the current data before every request and refuses to save over changes it has not loaded, so the desktop app and an agent can be open at the same time. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
+`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 73 tools: the 70 typed tools listed below, the app tool, `smb_commands` (every command id with its parameters) and `smb_execute` (run any command by id). It loads the current data before every request and refuses to save over changes it has not loaded, so the desktop app and an agent can be open at the same time. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
 
 ### Connect a client
 
@@ -264,6 +288,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_insights` | Dashboard insights: monthly cash flow (paid, due, expenses), receivables aging, expense/asset/contract rollups, value per client, cash trend and task/onboarding completion. | `months`? integer (1-120) | ceo, finance |
 | `smb_assistant_context` | Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model. | none | all roles |
 | `smb_attention` | What needs a person today, most pressing first and limited to the active role: short runway, overdue and unsent invoices, contracts about to renew or ended, high-priority tasks, low stock and waiting workflow runs; linked to the embedded crafts also working-time findings, leave requests, expense claims, accounts at risk and open tickets. | none | all roles |
+| `smb_backup_status` | Whether the data is safe: where the two backup copies are, when each was last made and passed its restore test, and what is wrong. Read only; setup and restore are on the Backup page and in `smbcraft-mcp backup`. | none | ceo |
 | `smb_save_snapshot` (writes) | Save a timestamped CEO executive snapshot to SQLite. | `note`? string | ceo |
 | `smb_list_snapshots` | List all saved CEO executive snapshots in SMBCraft. | none | ceo |
 | `smb_fleet_status` | Read-only live KPIs and online status across all 15 embedded omnibus craft databases (BillCraft, SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft, TeamCraft, HireCraft, etc.). | `db_dir`? string | all roles |

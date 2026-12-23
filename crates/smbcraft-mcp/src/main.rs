@@ -7,12 +7,13 @@
 
 use clap::{Parser, Subcommand};
 use serde_json::{json, Value};
-use smbcraft_core::auth::Role;
+use smbcraft_core::auth::{Permission, Role};
 use smbcraft_core::model::TaskPriority;
 use smbcraft_core::{dispatch, Command, SmbEngine};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 
+mod backup_cli;
 mod mcp_app;
 
 #[derive(Parser, Debug)]
@@ -240,6 +241,11 @@ enum FlowAction {
 
 #[derive(Subcommand, Debug)]
 enum CliCommand {
+    /// Encrypted backups of all crafts: status, run, test, list, restore
+    Backup {
+        #[command(subcommand)]
+        action: backup_cli::BackupAction,
+    },
     /// List every command id and its parameters (the registry)
     Commands {
         /// Print the generated Markdown instead of JSON
@@ -995,6 +1001,28 @@ fn main() {
         .db
         .clone()
         .unwrap_or_else(smbcraft_core::db::default_db_path);
+    if let CliCommand::Backup { action } = &cli.command {
+        let role = cli
+            .role
+            .clone()
+            .or_else(|| std::env::var("SMBCRAFT_ROLE").ok());
+        let allowed = role.is_none_or(|raw| {
+            Role::from_str_strict(&raw).is_some_and(|r| r.has(Permission::AdminReset))
+        });
+        if !allowed {
+            eprintln!("This role cannot use the backup.");
+            std::process::exit(1);
+        }
+        match backup_cli::run(&db_path, action) {
+            Ok(result) if cli.json => println!("{result}"),
+            Ok(result) => println!("{result:#}"),
+            Err(err) => {
+                eprintln!("{err}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     let mut engine = match open_engine(&db_path) {
         Ok(engine) => engine,
         Err(err) => {
@@ -1472,6 +1500,7 @@ fn main() {
         | CliCommand::Setup { .. }
         | CliCommand::CapTable { .. }
         | CliCommand::Time { .. }
+        | CliCommand::Backup { .. }
         | CliCommand::Commands { .. }
         | CliCommand::Execute { .. } => return,
     };

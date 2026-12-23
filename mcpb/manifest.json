@@ -35,6 +35,7 @@
     { "name": "smb_insights", "description": "Dashboard insights: monthly cash flow (paid, due, expenses), receivables aging, expense/asset/contract rollups, value per client, cash trend and task/onboarding completion." },
     { "name": "smb_assistant_context", "description": "Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model." },
     { "name": "smb_attention", "description": "What needs a person today, most pressing first and limited to the active role: short runway, overdue and unsent invoices, contracts about to renew or ended, high-priority tasks, low stock and waiting workflow runs; linked to the embedded crafts also working-time findings, leave requests, expense claims, accounts at risk and open tickets." },
+    { "name": "smb_backup_status", "description": "Whether the data is safe: where the two backup copies are, when each was last made and passed its restore test, and what is wrong. Read only; setup and restore are on the Backup page and in `smbcraft-mcp backup`." },
     { "name": "smb_save_snapshot", "description": "Save a timestamped CEO executive snapshot to SQLite." },
     { "name": "smb_list_snapshots", "description": "List all saved CEO executive snapshots in SMBCraft." },
     { "name": "smb_fleet_status", "description": "Read-only live KPIs and online status across all 15 embedded omnibus craft databases (BillCraft, SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft, TeamCraft, HireCraft, etc.)." },
