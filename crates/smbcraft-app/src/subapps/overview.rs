@@ -9,6 +9,7 @@ use crate::ui::theme::Palette;
 use crate::ui::widgets::{self, Kpi};
 use eframe::egui::{Color32, RichText, Ui};
 use smbcraft_core::attention::{AttentionItem, AttentionKind, Severity};
+use smbcraft_core::backup_state::ProblemKind;
 use smbcraft_core::Command;
 
 /// Rows shown before "Show all".
@@ -21,6 +22,7 @@ pub(super) fn to_f(v: &[i64]) -> Vec<f64> {
 /// Page and section where an item can be dealt with.
 pub fn attention_target(kind: AttentionKind) -> (Page, usize) {
     match kind {
+        AttentionKind::Backup => (Page::Backup, 0),
         AttentionKind::ShortRunway => (Page::Cockpit, 0),
         AttentionKind::OverdueInvoice | AttentionKind::DraftInvoices => (Page::Invoices, 0),
         AttentionKind::ExpiredContract | AttentionKind::ContractRenewal => (Page::Contracts, 0),
@@ -43,6 +45,11 @@ pub fn attention_text(item: &AttentionItem, ctx: &SmbContext) -> String {
     let count = item.count.unwrap_or(0);
     let subject = &item.subject;
     match item.kind {
+        AttentionKind::Backup => match (ProblemKind::from_text(&item.message), subject.as_str()) {
+            (Some(kind), "") => ctx.t(kind.text()).to_string(),
+            (Some(kind), _) => format!("{}: {}", ctx.t("Backup"), ctx.t(kind.text())),
+            (None, _) => item.message.clone(),
+        },
         AttentionKind::ShortRunway => {
             format!("{}: {}", ctx.t("Cash runway"), days("day", "days"))
         }

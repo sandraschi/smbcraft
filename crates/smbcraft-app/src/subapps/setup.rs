@@ -21,7 +21,10 @@ use smbcraft_core::founding::{
 };
 use smbcraft_core::{Command, SmbEngine};
 
-const PAGES: &[SubPage] = &[sp(Page::Founding, 0, "Founding")];
+const PAGES: &[SubPage] = &[
+    sp(Page::Founding, 0, "Founding"),
+    sp(Page::Backup, 0, "Backup"),
+];
 
 /// Seconds between two looks into the bus inbox.
 const PENDING_EVERY: f64 = 2.0;
@@ -31,6 +34,7 @@ pub struct SetupCraft {
     shell: Option<Shell<SetupApp>>,
     pending: usize,
     pending_at: Option<f64>,
+    pub backup: super::backup::BackupPage,
 }
 
 impl SubApp for SetupCraft {
@@ -50,7 +54,11 @@ impl SubApp for SetupCraft {
         PAGES
     }
 
-    fn render(&mut self, ui: &mut Ui, _page: Page, _sub: usize, ctx: &mut SmbContext) {
+    fn render(&mut self, ui: &mut Ui, page: Page, _sub: usize, ctx: &mut SmbContext) {
+        if page == Page::Backup {
+            self.backup.show(ui, ctx);
+            return;
+        }
         let now = ui.input(|i| i.time);
         if self.pending_at.is_none_or(|t| now - t >= PENDING_EVERY) {
             self.pending = SmbEngine::setupcraft_pending(None);

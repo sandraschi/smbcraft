@@ -5,6 +5,7 @@
 
 mod assets;
 mod assistant;
+pub mod backup;
 mod bill;
 mod buch;
 mod deal;
@@ -125,7 +126,7 @@ impl Crafts {
     pub fn owner_mut(&mut self, page: Page) -> &mut dyn SubApp {
         match page {
             Page::Dashboard | Page::Cockpit => &mut self.helm,
-            Page::Founding => &mut self.setup,
+            Page::Founding | Page::Backup => &mut self.setup,
             Page::Invoices => &mut self.bill,
             Page::Bookkeeping => &mut self.buch,
             Page::Expenses => &mut self.spend,

@@ -676,3 +676,71 @@
 	60+ days late	Über 60 Tage überfällig
 	No expenses recorded yet.	Noch keine Ausgaben erfasst.
 	Copied invoices CSV to clipboard.	Rechnungen als CSV in die Zwischenablage kopiert.
+	Backup	Datensicherung
+	Restore	Wiederherstellen
+	Restore from a backup	Aus einer Sicherung wiederherstellen
+	Restoring your data...	Ihre Daten werden wiederhergestellt...
+	Please leave SMBCraft open.	Bitte lassen Sie SMBCraft geöffnet.
+	Restored	Wiederhergestellt
+	Your data before that	Ihre Daten davor
+	The data was restored but cannot be loaded. Nothing is saved until SMBCraft is restarted.	Die Daten wurden wiederhergestellt, lassen sich aber nicht laden. Bis zum Neustart von SMBCraft wird nichts gespeichert.
+	Is the data safe?	Sind die Daten sicher?
+	Backup OK	Sicherung in Ordnung
+	This is the demo company. It is not backed up on its own.	Das ist die Demo-Firma. Sie wird nicht automatisch gesichert.
+	There is nothing to back up: SMBCraft has no database open.	Es gibt nichts zu sichern: SMBCraft hat keine Datenbank geöffnet.
+	The backup settings cannot be read. No backup is made.	Die Einstellungen der Sicherung sind nicht lesbar. Es wird nicht gesichert.
+	There is no backup of your data. Set it up now.	Ihre Daten sind nicht gesichert. Richten Sie die Sicherung jetzt ein.
+	No backup on a second device yet.	Noch keine Sicherung auf einem zweiten Gerät.
+	No backup outside your premises yet.	Noch keine Sicherung außer Haus.
+	The recovery key is not confirmed yet.	Der Wiederherstellungsschlüssel ist noch nicht bestätigt.
+	The last backup failed.	Die letzte Sicherung ist fehlgeschlagen.
+	The last backup is more than two days old.	Die letzte Sicherung ist älter als zwei Tage.
+	The restore test failed. This backup may not be usable.	Der Wiederherstellungstest ist fehlgeschlagen. Diese Sicherung ist möglicherweise unbrauchbar.
+	The restore test is missing or more than a week old.	Der Wiederherstellungstest fehlt oder ist älter als eine Woche.
+	Second device	Zweites Gerät
+	Off-site server	Server außer Haus
+	Last backup	Letzte Sicherung
+	Last passed restore test	Letzter bestandener Wiederherstellungstest
+	Back up now	Jetzt sichern
+	Test the backups now	Sicherungen jetzt testen
+	Backing up and testing...	Sicherung und Test laufen...
+	Testing the backups...	Die Sicherungen werden getestet...
+	Setting up the backup...	Die Sicherung wird eingerichtet...
+	Reading the list of backups...	Die Liste der Sicherungen wird gelesen...
+	Backup made and tested.	Gesichert und getestet.
+	Restore test passed.	Wiederherstellungstest bestanden.
+	Set up. The first backup is made and tested.	Eingerichtet. Die erste Sicherung ist erstellt und getestet.
+	Recovery key	Wiederherstellungsschlüssel
+	Without this key nobody can open the backups, not even you. If this PC is lost, the printed sheet is the only way back.	Ohne diesen Schlüssel kann niemand die Sicherungen öffnen, auch Sie nicht. Geht dieser PC verloren, ist das ausgedruckte Blatt der einzige Weg zurück.
+	Show the recovery key	Schlüssel anzeigen
+	Print the recovery sheet	Wiederherstellungsblatt drucken
+	Hide	Ausblenden
+	Opened	Geöffnet
+	Keep the sheet away from this PC. Then type the last 8 characters from the paper:	Bewahren Sie das Blatt nicht bei diesem PC auf. Tippen Sie dann die letzten 8 Zeichen vom Papier ab:
+	Confirm	Bestätigen
+	Recovery key confirmed.	Wiederherstellungsschlüssel bestätigt.
+	That is not the end of the key.	Das ist nicht das Ende des Schlüssels.
+	1. Copy on a second device	1. Kopie auf einem zweiten Gerät
+	A USB drive or a network storage. It helps when this PC breaks.	Ein USB-Laufwerk oder ein Netzwerkspeicher. Hilft, wenn dieser PC kaputtgeht.
+	2. Copy outside your premises	2. Kopie außer Haus
+	A restic REST server elsewhere, started with --append-only so that this PC cannot delete backups. It helps after fire, theft or ransomware.	Ein restic-REST-Server an einem anderen Ort, gestartet mit --append-only, damit dieser PC keine Sicherungen löschen kann. Hilft nach Brand, Diebstahl oder Erpressungssoftware.
+	Server address	Serveradresse
+	Folder or server address	Ordner oder Serveradresse
+	User name	Benutzername
+	Password	Passwort
+	Set up and back up	Einrichten und sichern
+	Change	Ändern
+	Replaces the data of all crafts with a backup. The backup is checked first and the present data is kept in a folder next to it.	Ersetzt die Daten aller Crafts durch eine Sicherung. Die Sicherung wird zuerst geprüft, die jetzigen Daten bleiben in einem Ordner daneben erhalten.
+	Show backups	Sicherungen anzeigen
+	From another PC, with the recovery sheet	Von einem anderen PC, mit dem Wiederherstellungsblatt
+	Find backups	Sicherungen suchen
+	There are no backups in this place.	An diesem Ort gibt es keine Sicherungen.
+	Restore this backup	Diese Sicherung wiederherstellen
+	Replace all data with this backup?	Alle Daten durch diese Sicherung ersetzen?
+	Everything entered since then disappears from SMBCraft and all crafts. A copy of the present data is kept. Close the crafts that run in their own window first.	Alles, was seither eingegeben wurde, verschwindet aus SMBCraft und allen Crafts. Eine Kopie der jetzigen Daten bleibt erhalten. Schließen Sie zuerst Crafts, die in einem eigenen Fenster laufen.
+	Replace the data	Daten ersetzen
+	Not in the backup: WikiCraft notes folders, window settings and AI provider settings. SMBCraft backs up while it is open.	Nicht in der Sicherung: Notizordner von WikiCraft, Fenstereinstellungen und Einstellungen der KI-Anbieter. SMBCraft sichert, solange es geöffnet ist.
+	Recovery sheet for the SMBCraft backup	Wiederherstellungsblatt für die SMBCraft-Sicherung
+	To restore: install SMBCraft on a PC, open Backup, choose "From another PC, with the recovery sheet" and enter one of the places above and this key. The server also needs its user name and password: write them here.	Zum Wiederherstellen: SMBCraft auf einem PC installieren, Datensicherung öffnen, "Von einem anderen PC, mit dem Wiederherstellungsblatt" wählen und einen der Orte oben sowie diesen Schlüssel eingeben. Der Server braucht auch Benutzername und Passwort: hier notieren.
+	The backups are in the restic format. The free program restic opens them too, with the key including the dashes as password.	Die Sicherungen haben das restic-Format. Auch das freie Programm restic öffnet sie, mit dem Schlüssel samt Bindestrichen als Passwort.
+	Only if this place already holds your backups	Nur wenn dieser Ort Ihre Sicherungen schon enthält

@@ -2,6 +2,7 @@
 //! keyboard shortcuts, status bar and preference persistence. Page content is
 //! drawn by the crafts in `subapps`.
 
+mod backup;
 mod palette;
 
 use crate::context::{AppLocale, Page, SmbContext};
@@ -368,6 +369,11 @@ impl SmbCraftApp {
     /// Draw one whole frame. `eframe::App::ui` calls this; tests call it directly.
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let ectx = ui.ctx().clone();
+        self.tick_backup(&ectx);
+        if self.crafts.setup.backup.restoring() {
+            self.show_restoring(ui);
+            return;
+        }
         self.handle_input(&ectx);
         if let Some(msg) = self.crafts.assistant.poll(&ectx) {
             self.ctx.status(msg);
@@ -1212,6 +1218,7 @@ impl SmbCraftApp {
         }
         let loc = self.ctx.locale;
         let mut choice = None;
+        let mut restore = false;
         let shown = egui::Modal::new(egui::Id::unique("welcome_choice")).show(ectx, |ui| {
             ui.set_max_width(440.0);
             ui.heading(loc.t("Welcome to SMBCraft"));
@@ -1231,8 +1238,16 @@ impl SmbCraftApp {
                 if ui.button(loc.t("Explore the demo")).clicked() {
                     choice = Some(false);
                 }
+                if ui.button(loc.t("Restore from a backup")).clicked() {
+                    restore = true;
+                }
             });
         });
+        if restore {
+            self.welcome_done = true;
+            self.goto(Page::Backup, 0);
+            return;
+        }
         match choice {
             Some(true) => self.start_company(),
             Some(false) => self.explore_demo(),
@@ -1296,7 +1311,9 @@ impl SmbCraftApp {
 
 impl eframe::App for SmbCraftApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.ctx.maybe_refresh_live_metrics();
+        if !self.crafts.setup.backup.restoring() {
+            self.ctx.maybe_refresh_live_metrics();
+        }
         self.draw(ui);
     }
 }
@@ -2288,6 +2305,7 @@ mod tests {
     #[test]
     #[ignore = "Manual GPU screenshot capture for docs/screenshots/"]
     fn capture_doc_screenshots() {
+        use smbcraft_core::backup_state::{path_for, BackupState, Place, Target};
         // For a look at other sizes and languages without touching the docs:
         // SMBCRAFT_SHOT_DIR, _WIDTH, _HEIGHT and SMBCRAFT_SHOT_LANG=de.
         let var = |name: &str| std::env::var(name).unwrap_or_default();
@@ -2368,7 +2386,25 @@ mod tests {
             ("18_setupcraft.png", Skin::Midnight, Page::Founding, 0),
             ("19_command_palette.png", Skin::Midnight, Page::Dashboard, 0),
             ("20_treasury.png", Skin::Daylight, Page::Cockpit, 0),
+            ("23_backup.png", Skin::Midnight, Page::Backup, 0),
         ];
+
+        // One copy that works and one that was unplugged for days.
+        let now = chrono::Utc::now();
+        let mut device = Target::new(Place::SecondDevice, "E:\\SMBCraft-Backup");
+        device.last_backup = Some(now - chrono::Duration::days(4));
+        device.last_test = Some(now - chrono::Duration::days(5));
+        let mut server = Target::new(Place::OffSite, "https://backup.example.com/office/");
+        server.last_backup = Some(now);
+        server.last_test = Some(now);
+        let state = BackupState {
+            targets: vec![device, server],
+            key_confirmed: false,
+        };
+        assert_eq!(
+            state.save(&path_for(&smb_db)).map_err(|e| e.to_string()),
+            Ok(())
+        );
 
         let mut engine = SmbEngine::new_with_demo();
         // Linked as in the running app, but to a bus folder of its own.

@@ -40,6 +40,7 @@ pub enum Page {
     Workflows,
     Chat,
     Help,
+    Backup,
 }
 
 impl Page {
@@ -75,6 +76,7 @@ impl Page {
             "flow" | "flowcraft" | "flows" | "workflows" => Some(Page::Workflows),
             "ai" | "chat" | "assistant" => Some(Page::Chat),
             "help" => Some(Page::Help),
+            "backup" | "restore" => Some(Page::Backup),
             _ => None,
         }
     }
@@ -82,7 +84,7 @@ impl Page {
 
 #[cfg(test)]
 impl Page {
-    pub const ALL: [Page; 23] = [
+    pub const ALL: [Page; 24] = [
         Page::Dashboard,
         Page::Founding,
         Page::Cockpit,
@@ -106,6 +108,7 @@ impl Page {
         Page::Workflows,
         Page::Chat,
         Page::Help,
+        Page::Backup,
     ];
 }
 
@@ -355,6 +358,7 @@ impl SmbContext {
             Page::Workflows => r.has(Permission::ViewWorkflows),
             Page::Timesheet => r.has(Permission::ViewTime),
             Page::Chat | Page::Help => true,
+            Page::Backup => r.has(Permission::AdminReset),
         }
     }
 }
