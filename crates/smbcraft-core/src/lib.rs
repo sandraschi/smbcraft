@@ -27,7 +27,11 @@ pub mod tools;
 pub mod workflows;
 
 #[cfg(test)]
+mod first_run_tests;
+#[cfg(test)]
 mod linked_tests;
+#[cfg(test)]
+mod persist_tests;
 
 use crate::auth::{Permission, Role};
 
@@ -455,6 +459,9 @@ pub struct SmbEngine {
     redo_stack: Vec<SmbWorkspace>,
     today_override: Option<chrono::NaiveDate>,
     links: Option<CraftLinks>,
+    /// The database this engine works on and the save it last loaded or
+    /// wrote there (see `db::db_revision`).
+    home: Option<(PathBuf, i64)>,
 }
 
 impl Default for SmbEngine {
@@ -472,6 +479,7 @@ impl SmbEngine {
             redo_stack: Vec::new(),
             today_override: None,
             links: None,
+            home: None,
         }
     }
 
@@ -511,7 +519,29 @@ impl SmbEngine {
             .unwrap_or_else(shopbus::default_root)
     }
 
+    /// A company with no records and no name yet.
+    pub fn new_empty() -> Self {
+        let mut engine = Self::new_with_demo();
+        engine.ws = model::empty_workspace();
+        engine
+    }
+
+    /// Open the user's database. A new one starts as an empty company: the
+    /// demo is loaded only when the user asks for it.
+    pub fn open(db_path: &Path) -> Result<Self, SmbError> {
+        Self::open_or(db_path, Self::new_empty)
+    }
+
+    /// Open a database, filling a new one with the demo company.
     pub fn open_or_seed(db_path: &Path) -> Result<Self, SmbError> {
+        Self::open_or(db_path, Self::new_with_demo)
+    }
+
+    fn open_or(db_path: &Path, fresh: fn() -> Self) -> Result<Self, SmbError> {
+        // The counter is read before the data: if another program saves in
+        // between, this engine holds the older counter and its next save is
+        // refused, which is the safe side.
+        let revision = db::db_revision(db_path)?;
         if let Some(ws) = db::load_from_db(db_path)? {
             Ok(Self {
                 ws,
@@ -520,16 +550,61 @@ impl SmbEngine {
                 redo_stack: Vec::new(),
                 today_override: None,
                 links: None,
+                home: Some((db_path.to_path_buf(), revision)),
             })
         } else {
-            let engine = Self::new_with_demo();
-            db::save_to_db(&engine.ws, db_path)?;
+            let mut engine = fresh();
+            let saved = db::save_to_db_checked(&engine.ws, db_path, Some(revision))?;
+            engine.home = Some((db_path.to_path_buf(), saved));
             Ok(engine)
         }
     }
 
-    pub fn save_db(&self, db_path: &Path) -> Result<(), SmbError> {
-        db::save_to_db(&self.ws, db_path)
+    /// Save to `db_path`. On the database this engine loaded, the save is
+    /// refused with [`SmbError::Stale`] if another program wrote there since.
+    /// Any other file must be new or never saved to: an engine that did not
+    /// load a database cannot replace its contents.
+    pub fn save_db(&mut self, db_path: &Path) -> Result<(), SmbError> {
+        match &mut self.home {
+            Some((home, revision)) if home.as_path() == db_path => {
+                *revision = db::save_to_db_checked(&self.ws, db_path, Some(*revision))?;
+            }
+            Some(_) => {
+                db::save_to_db_checked(&self.ws, db_path, Some(0))?;
+            }
+            None => {
+                let saved = db::save_to_db_checked(&self.ws, db_path, Some(0))?;
+                self.home = Some((db_path.to_path_buf(), saved));
+            }
+        }
+        Ok(())
+    }
+
+    /// Replace the workspace with what `db_path` holds now. Undo history is
+    /// dropped: it belongs to the data that was replaced.
+    pub fn reload_db(&mut self, db_path: &Path) -> Result<(), SmbError> {
+        let revision = db::db_revision(db_path)?;
+        let ws = db::load_from_db(db_path)?
+            .ok_or_else(|| SmbError::NotFound(format!("no workspace in {}", db_path.display())))?;
+        self.ws = ws;
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        self.home = Some((db_path.to_path_buf(), revision));
+        Ok(())
+    }
+
+    /// Load the database again if another program saved to it since this
+    /// engine loaded or saved. Returns whether it reloaded.
+    pub fn refresh_if_changed(&mut self, db_path: &Path) -> Result<bool, SmbError> {
+        let known = match &self.home {
+            Some((home, revision)) if home.as_path() == db_path => Some(*revision),
+            _ => None,
+        };
+        if known == Some(db::db_revision(db_path)?) {
+            return Ok(false);
+        }
+        self.reload_db(db_path)?;
+        Ok(true)
     }
 
     fn snapshot_for_undo(&mut self) {

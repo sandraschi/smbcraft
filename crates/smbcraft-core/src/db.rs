@@ -232,16 +232,75 @@ fn ensure_schema(conn: &Connection) -> Result<(), SmbError> {
     Ok(())
 }
 
+const ADD_DEMO_COLUMN: &str =
+    "ALTER TABLE workspace_meta ADD COLUMN demo INTEGER NOT NULL DEFAULT 0";
+
+/// The save counter of the database a connection is open on: 0 until the
+/// first counted save. Every save adds one, so a program can tell that
+/// another one wrote since it loaded.
+fn read_revision(conn: &Connection) -> Result<i64, SmbError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS store_revision (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            revision INTEGER NOT NULL
+        );",
+    )?;
+    let revision: Option<i64> = conn
+        .query_row(
+            "SELECT revision FROM store_revision WHERE id = 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(revision.unwrap_or(0))
+}
+
+/// The save counter of the database at `path` (0 for a file that does not
+/// exist yet).
+pub fn db_revision(path: &Path) -> Result<i64, SmbError> {
+    if !path.exists() {
+        return Ok(0);
+    }
+    let conn = Connection::open(path)?;
+    read_revision(&conn)
+}
+
+/// Write the workspace, whatever the database holds. For a new file or a
+/// copy; a program that loaded the database saves with
+/// [`save_to_db_checked`].
 pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
+    save_to_db_checked(ws, path, None).map(|_| ())
+}
+
+/// Write the workspace and return the new save counter. With `expected`,
+/// the write happens only if the database is still at that counter;
+/// otherwise another program saved in between and the result is
+/// [`SmbError::Stale`], with the database unchanged.
+pub fn save_to_db_checked(
+    ws: &SmbWorkspace,
+    path: &Path,
+    expected: Option<i64>,
+) -> Result<i64, SmbError> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(|e| SmbError::Io(e.to_string()))?;
         }
     }
     let mut conn = Connection::open(path)?;
-    ensure_schema(&conn)?;
+    // The write lock is taken before the counter is read, so two programs
+    // cannot both see the old counter and both write.
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let revision = read_revision(&tx)?;
+    if let Some(expected) = expected {
+        if expected != revision {
+            return Err(SmbError::Stale(format!(
+                "{} was saved by another program (save {revision}, this program loaded save {expected})",
+                path.display()
+            )));
+        }
+    }
+    ensure_schema(&tx)?;
 
-    let tx = conn.transaction()?;
     let _ = tx.execute(
         "ALTER TABLE workspace_meta ADD COLUMN jurisdiction TEXT NOT NULL DEFAULT 'AT'",
         [],
@@ -254,6 +313,8 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
         "ALTER TABLE workspace_meta ADD COLUMN founding_checklist_done TEXT NOT NULL DEFAULT '[]'",
         [],
     );
+
+    let _ = tx.execute(ADD_DEMO_COLUMN, []);
 
     tx.execute("DELETE FROM workspace_meta", [])?;
     tx.execute("DELETE FROM clients", [])?;
@@ -277,12 +338,13 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
     let checklist_json =
         serde_json::to_string(&ws.founding_checklist_done).unwrap_or_else(|_| "[]".into());
     tx.execute(
-        "INSERT INTO workspace_meta (id, title, jurisdiction, currency, founding_checklist_done) VALUES (1, ?1, ?2, ?3, ?4)",
+        "INSERT INTO workspace_meta (id, title, jurisdiction, currency, founding_checklist_done, demo) VALUES (1, ?1, ?2, ?3, ?4, ?5)",
         params![
             ws.title,
             ws.jurisdiction.code(),
             ws.currency.code(),
-            checklist_json
+            checklist_json,
+            ws.demo
         ],
     )?;
 
@@ -526,8 +588,14 @@ pub fn save_to_db(ws: &SmbWorkspace, path: &Path) -> Result<(), SmbError> {
         }
     }
 
+    let saved = revision + 1;
+    tx.execute(
+        "INSERT INTO store_revision (id, revision) VALUES (1, ?1)
+         ON CONFLICT(id) DO UPDATE SET revision = excluded.revision",
+        params![saved],
+    )?;
     tx.commit()?;
-    Ok(())
+    Ok(saved)
 }
 
 pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
@@ -550,16 +618,33 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         [],
     );
 
-    let meta_row: Option<(String, String, String, String)> = conn
+    // Adding the column succeeds only on a database written before the demo
+    // flag existed; there the demo company is recognised by its title.
+    let before_demo_flag = conn.execute(ADD_DEMO_COLUMN, []).is_ok();
+
+    let meta_row: Option<(String, String, String, String, bool)> = conn
         .query_row(
-            "SELECT title, jurisdiction, currency, founding_checklist_done FROM workspace_meta WHERE id = 1",
+            "SELECT title, jurisdiction, currency, founding_checklist_done, demo FROM workspace_meta WHERE id = 1",
             [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            },
         )
         .optional()?;
-    let Some((title, raw_jur, raw_cur, raw_chk)) = meta_row else {
+    let Some((title, raw_jur, raw_cur, raw_chk, demo_flag)) = meta_row else {
         return Ok(None);
     };
+    let demo = demo_flag || (before_demo_flag && title == crate::model::DEMO_TITLE);
+    if demo && !demo_flag {
+        // Kept in the file, so the next load, which finds the column, agrees.
+        conn.execute("UPDATE workspace_meta SET demo = 1 WHERE id = 1", [])?;
+    }
     let jurisdiction = Jurisdiction::from_str_loose(&raw_jur).unwrap_or_default();
     let currency =
         CurrencyCode::from_str_loose(&raw_cur).unwrap_or_else(|| jurisdiction.default_currency());
@@ -918,5 +1003,6 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
         currency,
         founding_checklist_done,
         shareholders,
+        demo,
     }))
 }

@@ -18,6 +18,11 @@ pub enum SmbError {
     #[error("Database error: {0}")]
     Database(String),
 
+    /// The database holds changes this program has not loaded; writing now
+    /// would erase them.
+    #[error("Not saved, another program changed the data: {0}")]
+    Stale(String),
+
     #[error("Access denied: {0}")]
     Forbidden(String),
 }

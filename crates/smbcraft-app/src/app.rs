@@ -64,6 +64,8 @@ pub struct SmbCraftApp {
     pub palette_filter: String,
     role_locked: bool,
     confirm: Option<Confirm>,
+    /// The first-run choice was answered or closed in this session.
+    welcome_done: bool,
     zoom: f32,
     prefs_path: Option<PathBuf>,
     saved_prefs: Option<UiPrefs>,
@@ -79,24 +81,32 @@ impl SmbCraftApp {
         role: Role,
         role_locked: bool,
     ) -> Self {
-        let (mut engine, status) = match SmbEngine::open_or_seed(&db_path) {
+        let (mut engine, status, open_error) = match SmbEngine::open(&db_path) {
             // Workflows read and write the embedded crafts' data next to it.
             Ok(mut eng) => {
                 eng.set_craft_links(Some(smbcraft_core::CraftLinks::for_smb_db(&db_path)));
                 (
                     eng,
                     format!("Ready ({}) - DB: {}", role.label(), db_path.display()),
+                    None,
                 )
             }
-            Err(err) => (
-                SmbEngine::new_with_demo(),
-                format!("DB open error ({err}); running in-memory"),
-            ),
+            // The file stays as it is: the window shows the demo company and
+            // saves nowhere, so the demo can never replace the user's data.
+            Err(err) => {
+                let message = format!(
+                    "{} could not be opened ({err}). This is the demo company; nothing you do here is saved, and your file was not changed.",
+                    db_path.display()
+                );
+                (SmbEngine::new_with_demo(), message.clone(), Some(message))
+            }
         };
         engine.set_role(role);
         let mut app = Self::with_engine(engine);
         app.ctx.status_message = status;
-        app.ctx.db_path = Some(db_path.clone());
+        app.ctx.status_error = open_error.is_some();
+        app.ctx.db_path = open_error.is_none().then(|| db_path.clone());
+        app.ctx.save_error = open_error;
         app.role_locked = role_locked;
         let path = prefs::path_for(&db_path);
         let p = prefs::load(&path);
@@ -153,6 +163,7 @@ impl SmbCraftApp {
             palette_filter: String::new(),
             role_locked: false,
             confirm: None,
+            welcome_done: false,
             zoom: 1.0,
             prefs_path: None,
             saved_prefs: None,
@@ -675,6 +686,12 @@ impl SmbCraftApp {
                             .status(format!("Switched active role to {}", role.label()));
                     }
                 }
+                if self.ctx.engine.ws.demo {
+                    let pal = self.ctx.pal;
+                    widgets::badge(ui, &pal, loc.t("DEMO"), pal.warn).on_hover_text(loc.t(
+                        "These are the demo company's records, not yours. Start your own company in SetupCraft.",
+                    ));
+                }
                 let waiting = crate::subapps::flows::waiting_runs(&self.ctx);
                 if waiting > 0 {
                     let pal = self.ctx.pal;
@@ -1166,9 +1183,69 @@ impl SmbCraftApp {
         }
     }
 
+    /// A company without a name has not been started yet.
+    fn needs_welcome(&self) -> bool {
+        !self.welcome_done && self.ctx.engine.ws.title.is_empty() && self.confirm.is_none()
+    }
+
+    /// Fill SMBCraft's own records with the demo company. The embedded
+    /// crafts' databases are left alone: demo records added there cannot be
+    /// taken out again.
+    fn explore_demo(&mut self) {
+        self.welcome_done = true;
+        if self.ctx.run_cmd(Command::ResetDemoSeed)["ok"] == true {
+            self.ctx.status(
+                "This is the demo company. Start your own in SetupCraft when you are ready.",
+            );
+        }
+    }
+
+    fn start_company(&mut self) {
+        self.welcome_done = true;
+        self.goto(Page::Founding, 0);
+    }
+
+    /// First run: the user chooses between their own company and the demo.
+    fn render_welcome(&mut self, ectx: &egui::Context) {
+        if !self.needs_welcome() {
+            return;
+        }
+        let loc = self.ctx.locale;
+        let mut choice = None;
+        let shown = egui::Modal::new(egui::Id::unique("welcome_choice")).show(ectx, |ui| {
+            ui.set_max_width(440.0);
+            ui.heading(loc.t("Welcome to SMBCraft"));
+            ui.add_space(6.0);
+            ui.label(loc.t(
+                "This company is empty. Set up your own, or look around in a demo company first. You can switch later: File > Reset Demo Seed loads the demo, SetupCraft starts a company.",
+            ));
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                let own = ui.button(loc.t("Start my company"));
+                if own.clicked() {
+                    choice = Some(true);
+                }
+                if ui.memory(|m| m.focused().is_none()) {
+                    own.request_focus();
+                }
+                if ui.button(loc.t("Explore the demo")).clicked() {
+                    choice = Some(false);
+                }
+            });
+        });
+        match choice {
+            Some(true) => self.start_company(),
+            Some(false) => self.explore_demo(),
+            // Closed without an answer: the company stays empty.
+            None if shown.should_close() => self.welcome_done = true,
+            None => {}
+        }
+    }
+
     fn render_modals(&mut self, ectx: &egui::Context) {
         let loc = self.ctx.locale;
         self.render_confirm(ectx);
+        self.render_welcome(ectx);
         if self.show_about {
             egui::Window::new(loc.tid("ui.menu.about", "About SMBCraft"))
                 .collapsible(false)
@@ -2106,6 +2183,38 @@ mod tests {
         let restored = copy.and_then(|p| SmbEngine::open_or_seed(p).ok());
         assert!(restored.is_some_and(|e| mine(&e.ws)));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A company without a name gets the first-run choice; each answer does
+    /// what it says and the choice does not come back.
+    #[test]
+    fn first_run_offers_own_company_or_demo() {
+        use egui::vec2;
+        use egui_kittest::kittest::Queryable;
+        use egui_kittest::Harness;
+
+        for (button, demo) in [("Explore the demo", true), ("Start my company", false)] {
+            let mut app = SmbCraftApp::with_engine(SmbEngine::new_empty());
+            assert!(app.needs_welcome());
+            {
+                let mut harness = Harness::builder()
+                    .with_size(vec2(1000.0, 700.0))
+                    .build_ui(|ui| app.render_modals(ui.ctx()));
+                harness.run_steps(3);
+                harness.get_by_label(button).click();
+                harness.run_steps(3);
+            }
+            assert!(!app.needs_welcome(), "after {button}");
+            assert_eq!(app.ctx.engine.ws.demo, demo, "after {button}");
+            assert_eq!(
+                app.ctx.engine.ws.accounts.is_empty(),
+                !demo,
+                "after {button}"
+            );
+            assert_eq!(app.page == Page::Founding, !demo, "after {button}");
+        }
+        // The demo company is never asked.
+        assert!(!SmbCraftApp::new_headless().needs_welcome());
     }
 
     /// The ARR / receivables / overdue readout sits right-aligned in the menu bar. At 1280 px

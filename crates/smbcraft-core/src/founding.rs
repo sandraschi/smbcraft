@@ -69,6 +69,16 @@ pub fn bootstrap_company(
         engine.ws.wiki_pages.clear();
         engine.ws.founding_checklist_done.clear();
         engine.ws.shareholders.clear();
+        if engine.ws.demo {
+            // The rest of the demo company goes too, so that what is left
+            // is the user's and no longer carries the demo mark.
+            engine.ws.members.clear();
+            engine.ws.time_entries.clear();
+            engine.ws.bill_reminders.clear();
+            engine.ws.shop_imports.clear();
+            engine.ws.workflow_runs.clear();
+            engine.ws.demo = false;
+        }
     }
 
     engine.ws.title = format!("{clean_name} ({})", form.short_name);

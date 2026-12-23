@@ -634,7 +634,9 @@ fn run_flow_command(
         res["data"]["run"] = run_report(&run);
     }
     if let Err(e) = engine.save_db(db_path) {
-        eprintln!("Failed to persist db {}: {e}", db_path.display());
+        eprintln!("Not saved to {}: {e}", db_path.display());
+        print_value(&res, compact);
+        return 1;
     }
     print_value(&res, compact);
     if res["ok"] == true {
@@ -907,12 +909,7 @@ fn run_mcp_stdio(engine: &mut SmbEngine, db_path: Option<&Path>) -> io::Result<(
 
     for line_res in stdin.lock().lines() {
         let line = line_res?;
-        if let Some(resp) = process_jsonrpc_line(engine, &line) {
-            if let Some(path) = db_path {
-                if let Err(err) = engine.save_db(path) {
-                    eprintln!("Failed to persist db {}: {err}", path.display());
-                }
-            }
+        if let Some(resp) = handle_line(engine, db_path, &line) {
             let serialized = serde_json::to_string(&resp)
                 .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
             writeln!(stdout, "{serialized}")?;
@@ -922,22 +919,90 @@ fn run_mcp_stdio(engine: &mut SmbEngine, db_path: Option<&Path>) -> io::Result<(
     Ok(())
 }
 
+/// One request against the database: load what another program saved since
+/// the last request, run the request, and save if it changed SMBCraft's
+/// records. A request the database could not be read for, or whose change
+/// could not be saved, is answered with an error and leaves the records as
+/// they were. Read-only requests write nothing.
+fn handle_line(engine: &mut SmbEngine, db_path: Option<&Path>, line: &str) -> Option<Value> {
+    let Some(path) = db_path else {
+        return process_jsonrpc_line(engine, line);
+    };
+    if let Err(err) = engine.refresh_if_changed(path) {
+        return storage_error(
+            line,
+            &format!("The database could not be read, so nothing was done: {err}"),
+        );
+    }
+    let before = engine.ws.clone();
+    let resp = process_jsonrpc_line(engine, line);
+    if engine.ws == before {
+        return resp;
+    }
+    match engine.save_db(path) {
+        Ok(()) => resp,
+        Err(err) => {
+            engine.ws = before;
+            storage_error(
+                line,
+                &format!("SMBCraft's records were not saved, the change was dropped: {err}"),
+            )
+        }
+    }
+}
+
+/// The reply to a request that failed at the database: a tool error for a
+/// tool call, a JSON-RPC error otherwise, nothing for a notification.
+fn storage_error(line: &str, message: &str) -> Option<Value> {
+    let request = serde_json::from_str::<Value>(line).ok()?;
+    let id = request.get("id")?.clone();
+    if request["method"] == "tools/call" {
+        return Some(json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": { "isError": true, "content": [{ "type": "text", "text": message }] }
+        }));
+    }
+    Some(json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "error": { "code": -32000, "message": message }
+    }))
+}
+
+/// Open the database, linked to the embedded crafts' data (BillCraft,
+/// StockCraft, TaskCraft) next to it, as the app does. A new database is an
+/// empty company. There is no fallback to demo data: an engine that did not
+/// load the file must never be saved over it.
+fn open_engine(db_path: &Path) -> Result<SmbEngine, smbcraft_core::error::SmbError> {
+    let mut engine = SmbEngine::open(db_path)?;
+    engine.set_craft_links(Some(smbcraft_core::CraftLinks::for_smb_db(db_path)));
+    Ok(engine)
+}
+
+/// Save after a command that succeeded, or end with exit code 1: a change
+/// that is not on disk must not be reported as done.
+fn save_or_exit(engine: &mut SmbEngine, db_path: &Path) {
+    if let Err(err) = engine.save_db(db_path) {
+        eprintln!("Not saved to {}: {err}", db_path.display());
+        std::process::exit(1);
+    }
+}
+
 fn main() {
     let cli = Cli::parse();
     let db_path = cli
         .db
         .clone()
         .unwrap_or_else(smbcraft_core::db::default_db_path);
-    let mut engine = match SmbEngine::open_or_seed(&db_path) {
-        // On a real database, workflows read and write the embedded crafts'
-        // data (BillCraft, StockCraft, TaskCraft) next to it, as the app does.
-        Ok(mut eng) => {
-            eng.set_craft_links(Some(smbcraft_core::CraftLinks::for_smb_db(&db_path)));
-            eng
-        }
+    let mut engine = match open_engine(&db_path) {
+        Ok(engine) => engine,
         Err(err) => {
-            eprintln!("Failed to open db {}: {err}", db_path.display());
-            SmbEngine::new_with_demo()
+            eprintln!(
+                "Cannot open {}: {err}\nNothing was changed. Close other programs that use the file, or pass --db <PATH>.",
+                db_path.display()
+            );
+            std::process::exit(1);
         }
     };
 
@@ -1058,9 +1123,7 @@ fn main() {
         };
         let res = dispatch(&mut engine, cmd);
         if res["ok"] == true {
-            if let Err(e) = engine.save_db(&db_path) {
-                eprintln!("Failed to persist db {}: {e}", db_path.display());
-            }
+            save_or_exit(&mut engine, &db_path);
         }
         print_value(&res, cli.json);
         std::process::exit(if res["ok"] == true { 0 } else { 1 });
@@ -1076,9 +1139,7 @@ fn main() {
         };
         let res = dispatch(&mut engine, cmd);
         if res["ok"] == true {
-            if let Err(e) = engine.save_db(&db_path) {
-                eprintln!("Failed to persist db {}: {e}", db_path.display());
-            }
+            save_or_exit(&mut engine, &db_path);
         }
         print_value(&res, cli.json);
         std::process::exit(if res["ok"] == true { 0 } else { 1 });
@@ -1113,9 +1174,7 @@ fn main() {
         };
         let res = dispatch(&mut engine, cmd);
         if is_write_cap && res["ok"] == true {
-            if let Err(e) = engine.save_db(&db_path) {
-                eprintln!("Failed to persist db {}: {e}", db_path.display());
-            }
+            save_or_exit(&mut engine, &db_path);
         }
         print_value(&res, cli.json);
         std::process::exit(if res["ok"] == true { 0 } else { 1 });
@@ -1436,6 +1495,75 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use smbcraft_core::error::SmbError;
+
+    const ADD_INVOICE: &str = r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"smb_add_invoice","arguments":{"client_id":"cli_tuw","title":"MCP Invoice","amount_cents":50000}}}"#;
+
+    fn temp_db(tag: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default();
+        std::env::temp_dir().join(format!(
+            "smbcraft_mcp_{tag}_{}_{nanos}.db",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn read_only_requests_write_nothing() -> Result<(), SmbError> {
+        let path = temp_db("readonly");
+        let mut engine = SmbEngine::open_or_seed(&path)?;
+        let before = smbcraft_core::db::db_revision(&path)?;
+        for line in [
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#,
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"smb_status","arguments":{}}}"#,
+        ] {
+            assert!(handle_line(&mut engine, Some(&path), line).is_some());
+        }
+        assert_eq!(smbcraft_core::db::db_revision(&path)?, before);
+        let _ = std::fs::remove_file(&path);
+        Ok(())
+    }
+
+    #[test]
+    fn a_tool_call_keeps_what_the_app_saved_meanwhile() -> Result<(), SmbError> {
+        let path = temp_db("both");
+        let mut server = SmbEngine::open_or_seed(&path)?;
+        let mut app = SmbEngine::open_or_seed(&path)?;
+        app.ws.title = "Renamed in the app".into();
+        app.save_db(&path)?;
+
+        let reply = handle_line(&mut server, Some(&path), ADD_INVOICE);
+        assert!(reply.is_some_and(|v| v["result"]["isError"] == false));
+
+        let on_disk = smbcraft_core::db::load_from_db(&path)?;
+        assert!(on_disk.is_some_and(|ws| {
+            ws.title == "Renamed in the app" && ws.invoices.iter().any(|i| i.title == "MCP Invoice")
+        }));
+        let _ = std::fs::remove_file(&path);
+        Ok(())
+    }
+
+    #[test]
+    fn an_unreadable_database_gives_an_error_reply_and_is_not_touched() -> Result<(), SmbError> {
+        let path = temp_db("garbage");
+        let garbage = b"not a database, somebody's damaged file ".repeat(50);
+        std::fs::write(&path, &garbage).map_err(|e| SmbError::Io(e.to_string()))?;
+
+        assert!(open_engine(&path).is_err());
+
+        let mut engine = SmbEngine::new_with_demo();
+        let untouched = engine.ws.clone();
+        let reply = handle_line(&mut engine, Some(&path), ADD_INVOICE);
+        assert!(reply.is_some_and(|v| v["result"]["isError"] == true));
+        assert!(engine.ws == untouched);
+        let after = std::fs::read(&path).map_err(|e| SmbError::Io(e.to_string()))?;
+        assert!(after == garbage, "the unreadable file was changed");
+        let _ = std::fs::remove_file(&path);
+        Ok(())
+    }
 
     #[test]
     fn mcp_initialize_and_tools_list_protocol() {

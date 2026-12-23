@@ -259,15 +259,39 @@ impl SmbContext {
         if let Some(err) = res["error"].as_str() {
             self.fail(format!("Error: {err}"));
         } else if res["ok"].as_bool() == Some(true) {
-            if let Some(ref path) = self.db_path {
-                self.save_error = self
-                    .engine
-                    .save_db(path)
-                    .err()
-                    .map(|err| format!("Not saved to disk: {err}"));
+            if let Some(path) = self.db_path.clone() {
+                self.save_error = match self.engine.save_db(&path) {
+                    Ok(()) => None,
+                    Err(smbcraft_core::error::SmbError::Stale(_)) => {
+                        return self.load_other_programs_changes(&path);
+                    }
+                    Err(err) => Some(format!("Not saved to disk: {err}")),
+                };
             }
         }
         res
+    }
+
+    /// Another program (the MCP server, the CLI, a second window) saved since
+    /// this window loaded. Saving now would erase its work, so the last
+    /// change here is dropped, the saved data is loaded and the user is told.
+    fn load_other_programs_changes(&mut self, path: &std::path::Path) -> serde_json::Value {
+        let message = match self.engine.reload_db(path) {
+            Ok(()) => {
+                self.save_error = None;
+                "Another program changed the data. Your last change was not applied; the current data is loaded. Please repeat it.".to_string()
+            }
+            Err(err) => {
+                let message = format!(
+                    "Another program changed the data and it could not be loaded ({err}). Nothing is saved until SMBCraft is restarted."
+                );
+                self.save_error = Some(message.clone());
+                message
+            }
+        };
+        self.recompute();
+        self.fail(message.clone());
+        serde_json::json!({ "ok": false, "error": message })
     }
 
     /// Write a dated copy of the workspace next to its database. `None` when
@@ -278,8 +302,7 @@ impl SmbContext {
         };
         let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S");
         let copy = path.with_file_name(format!("smbcraft-backup-{stamp}.db"));
-        self.engine
-            .save_db(&copy)
+        smbcraft_core::db::save_to_db(&self.engine.ws, &copy)
             .map_err(|e| format!("{}: {e}", copy.display()))?;
         Ok(Some(copy))
     }

@@ -385,7 +385,44 @@ pub struct SmbWorkspace {
     pub founding_checklist_done: Vec<String>,
     #[serde(default)]
     pub shareholders: Vec<ShareholderGrant>,
+    /// These are the demo company's records, not the user's. Every screen
+    /// that shows figures says so while this is set.
+    #[serde(default)]
+    pub demo: bool,
 }
+
+/// A company with no records: what a new database starts with. The empty
+/// title marks a company that has not been named yet.
+pub fn empty_workspace() -> SmbWorkspace {
+    SmbWorkspace {
+        title: String::new(),
+        clients: Vec::new(),
+        invoices: Vec::new(),
+        expenses: Vec::new(),
+        contracts: Vec::new(),
+        tasks: Vec::new(),
+        accounts: Vec::new(),
+        assets: Vec::new(),
+        members: Vec::new(),
+        wiki_pages: Vec::new(),
+        products: Vec::new(),
+        snapshots: Vec::new(),
+        workflows: Vec::new(),
+        workflow_runs: Vec::new(),
+        shop_imports: Vec::new(),
+        bill_reminders: Vec::new(),
+        time_entries: Vec::new(),
+        jurisdiction: Jurisdiction::default(),
+        currency: CurrencyCode::default(),
+        founding_checklist_done: Vec::new(),
+        shareholders: Vec::new(),
+        demo: false,
+    }
+}
+
+/// Title of the demo company; a database from before the `demo` flag that
+/// carries it is recognised as the demo.
+pub const DEMO_TITLE: &str = "Vienna Studio Backoffice";
 
 pub fn format_money(cents: i64, currency: CurrencyCode) -> String {
     let sign = if cents < 0 { "-" } else { "" };
@@ -399,7 +436,8 @@ pub fn format_eur(cents: i64) -> String {
 
 pub fn seed_demo_workspace() -> SmbWorkspace {
     SmbWorkspace {
-        title: "Vienna Studio Backoffice".into(),
+        title: DEMO_TITLE.into(),
+        demo: true,
         clients: vec![
             Client {
                 id: "cli_tuw".into(),
