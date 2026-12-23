@@ -96,6 +96,25 @@ fn a_fresh_engine_saves_repeatedly_to_a_new_file() -> Result<(), SmbError> {
 }
 
 #[test]
+fn a_real_company_without_a_backup_is_told_first_and_the_demo_is_not() -> Result<(), SmbError> {
+    use crate::attention::AttentionKind;
+    let dir = std::env::temp_dir().join(format!("smb_nb_{}", uuid::Uuid::new_v4().simple()));
+    std::fs::create_dir_all(&dir).map_err(|e| SmbError::Io(e.to_string()))?;
+    let path = dir.join("smbcraft.db");
+    let mut engine = SmbEngine::open_or_seed(&path)?;
+    engine.set_craft_links(Some(crate::CraftLinks::for_smb_db(&path)));
+    let kinds = |e: &SmbEngine| e.attention().iter().map(|i| i.kind).collect::<Vec<_>>();
+    assert!(!kinds(&engine).contains(&AttentionKind::Backup));
+
+    engine.ws.demo = false;
+    assert_eq!(kinds(&engine).first(), Some(&AttentionKind::Backup));
+    engine.set_role(crate::auth::Role::Viewer);
+    assert!(!kinds(&engine).contains(&AttentionKind::Backup));
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
 fn a_copy_to_another_file_leaves_the_engine_on_its_own_database() -> Result<(), SmbError> {
     let path = temp_db("main");
     let copy = temp_db("copy");

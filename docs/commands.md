@@ -275,6 +275,12 @@ Needs attention
 
 No parameters.
 
+## `backup_status`
+
+Backup status
+
+No parameters.
+
 ## `record_reminder`
 
 Record reminder

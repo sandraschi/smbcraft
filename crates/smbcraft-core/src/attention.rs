@@ -5,11 +5,12 @@
 //! Every item is limited to what the active role may see.
 
 use crate::auth::Permission;
+use crate::error::SmbError;
 use crate::model::{
     format_money, Client, ContractStatus, InvoiceStatus, LedgerSummary, TaskPriority,
 };
 use crate::workflows::{covers, RunStatus};
-use crate::{fleet, SmbEngine};
+use crate::{backup_state, fleet, SmbEngine};
 use chrono::NaiveDate;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -33,6 +34,8 @@ pub enum Severity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AttentionKind {
+    /// First in every severity: without a backup everything else can be lost.
+    Backup,
     ShortRunway,
     WorkingTimeFindings,
     OverdueInvoice,
@@ -281,6 +284,7 @@ impl SmbEngine {
             }
         }
         self.linked_items(&mut out);
+        self.backup_items(&mut out);
 
         out.sort_by(|a, b| {
             (a.severity, a.kind)
@@ -336,6 +340,40 @@ impl SmbEngine {
                 .map(|p| (p.sku.clone(), p.name.clone(), p.stock_qty))
                 .collect(),
         }
+    }
+
+    /// What is wrong with the backup. Nothing for the demo company, and
+    /// nothing without a database: there is no data of the user's to lose.
+    fn backup_items(&self, out: &mut Vec<AttentionItem>) {
+        let Some((smb_db, _)) = self.home.as_ref().filter(|_| self.links.is_some()) else {
+            return;
+        };
+        if self.ws.demo || !self.role().has(Permission::AdminReset) {
+            return;
+        }
+        for problem in backup_state::problems_for(smb_db, chrono::Utc::now()) {
+            let severity = if problem.kind.urgent() {
+                Severity::Urgent
+            } else {
+                Severity::Soon
+            };
+            let mut item = AttentionItem::new(
+                severity,
+                AttentionKind::Backup,
+                problem.kind.text().to_string(),
+            );
+            item.subject = problem.place.map_or("", backup_state::Place::text).into();
+            out.push(item);
+        }
+    }
+
+    pub(crate) fn backup_status(&self) -> Result<serde_json::Value, SmbError> {
+        let state = match &self.home {
+            Some((smb_db, _)) => backup_state::BackupState::load(&backup_state::path_for(smb_db))?,
+            // Records in memory only: nothing is backed up.
+            None => backup_state::BackupState::default(),
+        };
+        Ok(state.report(chrono::Utc::now()))
     }
 
     /// Counts from the crafts whose records SMBCraft does not hold itself.

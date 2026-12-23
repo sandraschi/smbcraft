@@ -323,6 +323,12 @@ pub static COMMANDS: &[CommandSpec] = &[
         destructive: false,
     },
     CommandSpec {
+        id: "backup_status",
+        label: "Backup status",
+        params: &[],
+        destructive: false,
+    },
+    CommandSpec {
         id: "record_reminder",
         label: "Record reminder",
         params: &["id"],

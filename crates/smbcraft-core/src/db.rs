@@ -265,6 +265,22 @@ pub fn db_revision(path: &Path) -> Result<i64, SmbError> {
     read_revision(&conn)
 }
 
+/// Put the save counter of the database at `path` above both its own value and
+/// `other`, and return it. A restored database needs this: a program that is
+/// still open on the replaced data then finds a counter it does not know and
+/// is refused, instead of saving over the restored data.
+pub fn raise_revision(path: &Path, other: i64) -> Result<i64, SmbError> {
+    let mut conn = Connection::open(path)?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let raised = read_revision(&tx)?.max(other).saturating_add(1);
+    tx.execute(
+        "INSERT OR REPLACE INTO store_revision (id, revision) VALUES (1, ?1)",
+        params![raised],
+    )?;
+    tx.commit()?;
+    Ok(raised)
+}
+
 /// Write the workspace, whatever the database holds. For a new file or a
 /// copy; a program that loaded the database saves with
 /// [`save_to_db_checked`].

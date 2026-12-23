@@ -8,6 +8,7 @@
 pub mod assistant;
 pub mod attention;
 pub mod auth;
+pub mod backup_state;
 pub mod billing;
 pub mod booking;
 pub mod contracting;
@@ -228,6 +229,8 @@ pub enum Command {
     AssistantContext,
     /// What needs a person today, most pressing first, limited to the role.
     Attention,
+    /// Where the backups are, when they were made and tested, what is wrong.
+    BackupStatus,
     /// Record a payment reminder for a Sent invoice (raises its level).
     RecordReminder {
         id: String,
@@ -844,7 +847,7 @@ impl SmbEngine {
             | Command::AnswerRun { .. }
             | Command::RunDueWorkflows
             | Command::WorkflowEvent { .. } => Some(Permission::EditWorkflows),
-            Command::ResetDemoSeed => Some(Permission::AdminReset),
+            Command::ResetDemoSeed | Command::BackupStatus => Some(Permission::AdminReset),
         }
     }
 
@@ -1543,6 +1546,7 @@ impl SmbEngine {
             }
             Command::AssistantContext => Ok(json!({ "context": assistant::context(self) })),
             Command::Attention => Ok(json!({ "items": self.attention() })),
+            Command::BackupStatus => self.backup_status(),
             Command::ListSnapshots => Ok(json!({ "snapshots": self.ws.snapshots })),
             Command::SaveSnapshot { note } => {
                 let cockpit = self.compute_cockpit();
