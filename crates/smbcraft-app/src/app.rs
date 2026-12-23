@@ -614,7 +614,7 @@ impl SmbCraftApp {
                 }
                 if ui.button(loc.t("Refresh P&L Summary")).clicked() {
                     let _ = self.ctx.run_cmd(Command::Summary);
-                    let net = self.ctx.money(self.ctx.summary.net_cashflow_cents);
+                    let net = self.ctx.figure(&["BillCraft", "BuchCraft"], self.ctx.summary.net_cashflow_cents);
                     self.ctx.status(format!("Net Cashflow: {net}"));
                     ui.close();
                 }
@@ -728,20 +728,29 @@ impl SmbCraftApp {
                     // the first to go when the window is narrow: each is drawn only if it fits
                     // in what is left of the bar. Otherwise it would run left over the menus.
                     // The same figures are always on the Overview page.
-                    if self.ctx.live.sources_online > 0 {
+                    if !self.ctx.live.online.is_empty() {
+                        // Elsewhere the invoices are SMBCraft's own, not BillCraft's.
+                        let austrian = self.ctx.engine.keeps_austrian_books();
                         let overdue = format!(
                             "{}: {}",
                             loc.t("Overdue"),
-                            self.ctx.money(self.ctx.live.bill_overdue_cents)
+                            self.ctx.euros(self.ctx.live.bill_overdue_cents)
                         );
-                        if self.ctx.live.bill_overdue_cents > 0 && fits_in_bar(ui, &overdue) {
+                        if self.ctx.live.bill_overdue_cents > 0 && austrian && fits_in_bar(ui, &overdue) {
                             ui.label(RichText::new(overdue).color(self.ctx.pal.bad).strong());
                         }
+                        let known = |craft: &str, amount: String| {
+                            if self.ctx.live.can_read(craft) {
+                                amount
+                            } else {
+                                loc.t("Unreadable").to_string()
+                            }
+                        };
                         let readout = format!(
                             "ARR: {} | {}: {}",
-                            self.ctx.money(self.ctx.live.gain_arr_cents),
+                            known("GainCraft", self.ctx.money(self.ctx.live.gain_arr_cents)),
                             loc.t("Receivables"),
-                            self.ctx.money(self.ctx.live.bill_receivables_cents),
+                            if austrian { known("BillCraft", self.ctx.euros(self.ctx.live.bill_receivables_cents)) } else { self.ctx.money(self.ctx.summary.outstanding_cents) },
                         );
                         if fits_in_bar(ui, &readout) {
                             ui.label(readout);
@@ -750,7 +759,7 @@ impl SmbCraftApp {
                         let net = format!(
                             "{}: {}",
                             loc.t("Net"),
-                            self.ctx.money(self.ctx.summary.net_cashflow_cents)
+                            self.ctx.figure(&["BillCraft", "BuchCraft"], self.ctx.summary.net_cashflow_cents)
                         );
                         if fits_in_bar(ui, &net) {
                             ui.label(net);
@@ -1926,7 +1935,69 @@ mod tests {
         app.ctx.set_role(Role::Stockroom);
         assert!(app.ctx.attention.iter().all(|i| app
             .ctx
-            .can_view(crate::subapps::overview::attention_target(i.kind).0)));
+            .can_view(crate::subapps::overview::attention_target(i).0)));
+    }
+
+    #[test]
+    fn the_overview_says_unreadable_and_not_zero_for_a_damaged_craft() {
+        use egui_kittest::kittest::Queryable as _;
+
+        let dir = std::env::temp_dir().join(format!("smbcraft_torn_{}", uuid::Uuid::new_v4()));
+        assert!(std::fs::create_dir_all(&dir).is_ok());
+        let garbage = "not a database".repeat(400);
+        assert!(std::fs::write(dir.join("billcraft.db"), garbage).is_ok());
+        let smb_db = dir.join("smbcraft.db");
+        let mut engine = SmbEngine::new_with_demo();
+        engine.set_craft_links(Some(smbcraft_core::CraftLinks {
+            bus_root: dir.join("bus"),
+            ..smbcraft_core::CraftLinks::for_smb_db(&smb_db)
+        }));
+        let mut app = SmbCraftApp::with_engine(engine);
+        app.ctx.db_path = Some(smb_db);
+        app.ctx.recompute();
+        app.ctx.refresh_live_metrics();
+        {
+            let mut harness = Harness::builder()
+                .with_size(vec2(1600.0, 1400.0))
+                .with_context_setup(craft_biz_ui::theme::install_fonts)
+                .build_ui(|ui| app.draw(ui));
+            harness.run_steps(2);
+            // Paid, outstanding and net cash flow need BillCraft; its tile too.
+            assert!(harness.query_all_by_label_contains("Unreadable").count() >= 4);
+            assert!(
+                harness
+                    .query_all_by_label_contains("BillCraft: data cannot be read")
+                    .next()
+                    .is_some(),
+                "the damaged craft is not in the attention list"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn austrian_only_pages_say_so_to_companies_elsewhere() {
+        use egui_kittest::kittest::Queryable as _;
+
+        let shown = |app: &mut SmbCraftApp, page: Page| {
+            app.goto(page, 0);
+            let mut harness = Harness::builder()
+                .with_size(vec2(1280.0, 900.0))
+                .with_context_setup(craft_biz_ui::theme::install_fonts)
+                .build_ui(|ui| app.draw(ui));
+            harness.run_steps(2);
+            let shown = harness
+                .query_all_by_label_contains("Austrian VAT only")
+                .next()
+                .is_some();
+            shown
+        };
+        let mut app = SmbCraftApp::new_headless();
+        assert!(!shown(&mut app, Page::Invoices));
+        app.ctx.engine.ws.jurisdiction = smbcraft_core::model::Jurisdiction::UnitedStates;
+        app.ctx.engine.ws.currency = smbcraft_core::model::CurrencyCode::Usd;
+        assert!(shown(&mut app, Page::Invoices));
+        assert!(shown(&mut app, Page::Bookkeeping));
     }
 
     #[test]
@@ -2251,7 +2322,7 @@ mod tests {
         app.ctx.db_path = Some(smb_db);
         app.ctx.refresh_live_metrics();
         assert!(
-            app.ctx.live.sources_online > 0,
+            !app.ctx.live.online.is_empty(),
             "the seeded craft databases must be online, or the readout is never drawn"
         );
 

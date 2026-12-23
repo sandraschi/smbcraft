@@ -10,6 +10,7 @@ use crate::context::Page;
 use craft_biz_ui::app::SuiteApp;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::json;
+use smbcraft_core::fleet::{query_i64, query_usize, read_craft_file};
 use smbcraft_core::model::format_eur;
 use std::path::{Path, PathBuf};
 
@@ -24,7 +25,11 @@ pub struct FleetSearchHit {
 
 #[derive(Debug, Clone, Default)]
 pub struct LiveFleetMetrics {
-    pub sources_online: usize,
+    /// Crafts whose figures below were read.
+    pub online: Vec<&'static str>,
+    /// Crafts with a database that cannot be read: their figures below are
+    /// unknown, not zero.
+    pub unreadable: Vec<&'static str>,
     pub bill_open_invoices: usize,
     pub bill_overdue_invoices: usize,
     pub bill_receivables_cents: i64,
@@ -72,15 +77,28 @@ fn open_ro(path: &Path) -> Option<Connection> {
     Some(conn)
 }
 
-fn query_i64(conn: &Connection, sql: &str) -> i64 {
-    conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap_or(0)
-}
-
-fn query_usize(conn: &Connection, sql: &str) -> usize {
-    query_i64(conn, sql).max(0) as usize
-}
-
 impl LiveFleetMetrics {
+    /// Fill in one craft's figures: all of them, or none when one fails.
+    fn read(
+        &mut self,
+        craft: &'static str,
+        smb_db: &Path,
+        default_fn: fn() -> PathBuf,
+        fill: impl FnOnce(&mut Self, &Connection) -> rusqlite::Result<()>,
+    ) {
+        let file = format!("{}.db", craft.to_ascii_lowercase());
+        let path = resolve_sibling(smb_db, &file, default_fn);
+        let mut filled = self.clone();
+        match read_craft_file(craft, &path, |c| fill(&mut filled, c)) {
+            Ok(Some(())) => {
+                *self = filled;
+                self.online.push(craft);
+            }
+            Ok(None) => {}
+            Err(_) => self.unreadable.push(craft),
+        }
+    }
+
     /// Collect live metrics from all existing sibling craft SQLite DBs.
     /// Returns zeroed defaults immediately when `smb_db` is `None` (headless tests).
     pub fn collect(smb_db: Option<&Path>) -> Self {
@@ -89,178 +107,160 @@ impl LiveFleetMetrics {
         };
         let mut m = Self::default();
 
-        if let Some(c) = open_ro(&resolve_sibling(
-            smb_db,
-            "billcraft.db",
-            billcraft_app::default_db,
-        )) {
-            m.sources_online += 1;
+        m.read("BillCraft", smb_db, billcraft_app::default_db, |m, c| {
             m.bill_open_invoices =
-                query_usize(&c, "SELECT COUNT(*) FROM invoices WHERE status = 'issued'");
+                query_usize(c, "SELECT COUNT(*) FROM invoices WHERE status = 'issued'")?;
             m.bill_overdue_invoices = query_usize(
-                &c,
+                c,
                 "SELECT COUNT(*) FROM invoices WHERE status = 'overdue' OR (status = 'issued' AND due_date < date('now'))",
-            );
+            )?;
             m.bill_receivables_cents = query_i64(
-                &c,
+                c,
                 "SELECT COALESCE(SUM(gross_cents), 0) FROM invoices WHERE status IN ('issued', 'overdue')",
-            );
+            )?;
             m.bill_overdue_cents = query_i64(
-                &c,
+                c,
                 "SELECT COALESCE(SUM(gross_cents), 0) FROM invoices WHERE status = 'overdue' OR (status = 'issued' AND due_date < date('now'))",
-            );
-        }
+            )?;
+            Ok(())
+        });
 
-        if let Some(c) = open_ro(&resolve_sibling(
-            smb_db,
-            "spendcraft.db",
-            spendcraft_app::default_db,
-        )) {
-            m.sources_online += 1;
+        m.read("SpendCraft", smb_db, spendcraft_app::default_db, |m, c| {
             m.spend_pending_claims = query_usize(
-                &c,
+                c,
                 "SELECT COUNT(*) FROM expense_claims WHERE status = 'submitted'",
-            );
+            )?;
             m.spend_total_cents = query_i64(
-                &c,
+                c,
                 "SELECT COALESCE(SUM(amount_cents), 0) FROM expense_claims",
-            );
-        }
+            )?;
+            Ok(())
+        });
 
-        if let Some(c) = open_ro(&resolve_sibling(
-            smb_db,
-            "gaincraft.db",
-            gaincraft_app::default_db,
-        )) {
-            m.sources_online += 1;
+        m.read("GainCraft", smb_db, gaincraft_app::default_db, |m, c| {
             m.gain_active_accounts =
-                query_usize(&c, "SELECT COUNT(*) FROM accounts WHERE active = 1");
+                query_usize(c, "SELECT COUNT(*) FROM accounts WHERE active = 1")?;
             m.gain_arr_cents = query_i64(
-                &c,
+                c,
                 "SELECT COALESCE(SUM(arr_cents), 0) FROM accounts WHERE active = 1",
-            );
+            )?;
             m.gain_at_risk = query_usize(
-                &c,
+                c,
                 "SELECT COUNT(*) FROM accounts a
                  JOIN snapshots s ON s.account_id = a.id
                  WHERE a.active = 1
                    AND s.date = (SELECT MAX(s2.date) FROM snapshots s2 WHERE s2.account_id = a.id)
                    AND (s.band = 'red' OR s.score < 40)",
-            );
-        }
+            )?;
+            Ok(())
+        });
 
-        if let Some(c) = open_ro(&resolve_sibling(
-            smb_db,
-            "taskcraft.db",
-            taskcraft_app::default_db,
-        )) {
-            m.sources_online += 1;
+        m.read("TaskCraft", smb_db, taskcraft_app::default_db, |m, c| {
             m.task_open_issues = query_usize(
-                &c,
+                c,
                 "SELECT COUNT(*) FROM issues WHERE status NOT IN ('done', 'canceled')",
-            );
-        }
+            )?;
+            Ok(())
+        });
 
-        if let Some(c) = open_ro(&resolve_sibling(
-            smb_db,
-            "deskcraft.db",
-            deskcraft_app::default_db,
-        )) {
-            m.sources_online += 1;
+        m.read("DeskCraft", smb_db, deskcraft_app::default_db, |m, c| {
             m.desk_open_tickets = query_usize(
-                &c,
+                c,
                 "SELECT COUNT(*) FROM tickets WHERE status NOT IN ('solved', 'closed')",
-            );
-        }
+            )?;
+            Ok(())
+        });
 
-        if let Some(c) = open_ro(&resolve_sibling(
-            smb_db,
-            "stockcraft.db",
-            stockcraft_app::default_db,
-        )) {
-            m.sources_online += 1;
+        m.read("StockCraft", smb_db, stockcraft_app::default_db, |m, c| {
             m.stock_low_items = query_usize(
-                &c,
+                c,
                 "SELECT COUNT(*) FROM items WHERE qty_on_hand <= min_stock",
-            );
-        }
+            )?;
+            Ok(())
+        });
 
-        if let Some(c) = open_ro(&resolve_sibling(
-            smb_db,
-            "assetcraft.db",
-            assetcraft_app::default_db,
-        )) {
-            m.sources_online += 1;
+        m.read("AssetCraft", smb_db, assetcraft_app::default_db, |m, c| {
             m.asset_total =
-                query_usize(&c, "SELECT COUNT(*) FROM assets WHERE disposed_on IS NULL");
-        }
+                query_usize(c, "SELECT COUNT(*) FROM assets WHERE disposed_on IS NULL")?;
+            Ok(())
+        });
 
-        if let Some(c) = open_ro(&resolve_sibling(
-            smb_db,
-            "teamcraft.db",
-            teamcraft_app::default_db,
-        )) {
-            m.sources_online += 1;
-            m.team_employees = query_usize(&c, "SELECT COUNT(*) FROM employees WHERE active = 1");
+        m.read("TeamCraft", smb_db, teamcraft_app::default_db, |m, c| {
+            m.team_employees = query_usize(c, "SELECT COUNT(*) FROM employees WHERE active = 1")?;
             m.team_pending_leave =
-                query_usize(&c, "SELECT COUNT(*) FROM leaves WHERE status = 'requested'");
+                query_usize(c, "SELECT COUNT(*) FROM leaves WHERE status = 'requested'")?;
             m.team_azg_violations = query_usize(
-                &c,
+                c,
                 "SELECT COUNT(*) FROM violations WHERE cleared_at IS NULL",
-            );
-        }
+            )?;
+            Ok(())
+        });
 
-        if let Some(c) = open_ro(&resolve_sibling(
-            smb_db,
-            "hirecraft.db",
-            hirecraft_app::default_db,
-        )) {
-            m.sources_online += 1;
+        m.read("HireCraft", smb_db, hirecraft_app::default_db, |m, c| {
             m.hire_open_reqs = query_usize(
-                &c,
+                c,
                 "SELECT COUNT(*) FROM job_requisitions WHERE status = 'open'",
-            );
-        }
+            )?;
+            Ok(())
+        });
 
         m
+    }
+
+    /// False when the craft has a database that cannot be read.
+    pub fn can_read(&self, craft: &str) -> bool {
+        !self.unreadable.contains(&craft)
     }
 
     /// Structured live summary appended to the AI Assistant's grounding context
     /// when sibling craft databases are online.
     pub fn summary_for_ai(&self) -> Option<String> {
-        if self.sources_online == 0 {
+        if self.online.is_empty() && self.unreadable.is_empty() {
             return None;
         }
-        Some(format!(
-            "Live embedded craft databases ({} online):\n\
-             - BillCraft: {} open invoices, {} overdue, receivables {}, overdue {}\n\
-             - GainCraft: {} active accounts, ARR {}, {} at-risk\n\
-             - SpendCraft: {} pending expense claims, total logged {}\n\
-             - TaskCraft: {} open issues\n\
-             - DeskCraft: {} open support tickets\n\
-             - StockCraft: {} low-stock SKU alerts\n\
-             - AssetCraft: {} tracked assets\n\
-             - TeamCraft: {} active employees, {} pending leave requests, {} open AZG findings\n\
-             - HireCraft: {} open job requisitions",
-            self.sources_online,
-            self.bill_open_invoices,
-            self.bill_overdue_invoices,
-            format_eur(self.bill_receivables_cents),
-            format_eur(self.bill_overdue_cents),
-            self.gain_active_accounts,
-            format_eur(self.gain_arr_cents),
-            self.gain_at_risk,
-            self.spend_pending_claims,
-            format_eur(self.spend_total_cents),
-            self.task_open_issues,
-            self.desk_open_tickets,
-            self.stock_low_items,
-            self.asset_total,
-            self.team_employees,
-            self.team_pending_leave,
-            self.team_azg_violations,
-            self.hire_open_reqs,
-        ))
+        let mut out = format!(
+            "Live embedded craft databases ({} online):",
+            self.online.len()
+        );
+        for craft in &self.online {
+            let figures = match *craft {
+                "BillCraft" => format!(
+                    "{} open invoices, {} overdue, receivables {}, overdue {}",
+                    self.bill_open_invoices,
+                    self.bill_overdue_invoices,
+                    format_eur(self.bill_receivables_cents),
+                    format_eur(self.bill_overdue_cents)
+                ),
+                "GainCraft" => format!(
+                    "{} active accounts, ARR {}, {} at-risk",
+                    self.gain_active_accounts,
+                    format_eur(self.gain_arr_cents),
+                    self.gain_at_risk
+                ),
+                "SpendCraft" => format!(
+                    "{} pending expense claims, total logged {}",
+                    self.spend_pending_claims,
+                    format_eur(self.spend_total_cents)
+                ),
+                "TaskCraft" => format!("{} open issues", self.task_open_issues),
+                "DeskCraft" => format!("{} open support tickets", self.desk_open_tickets),
+                "StockCraft" => format!("{} low-stock SKU alerts", self.stock_low_items),
+                "AssetCraft" => format!("{} tracked assets", self.asset_total),
+                "TeamCraft" => format!(
+                    "{} active employees, {} pending leave requests, {} open AZG findings",
+                    self.team_employees, self.team_pending_leave, self.team_azg_violations
+                ),
+                "HireCraft" => format!("{} open job requisitions", self.hire_open_reqs),
+                _ => continue,
+            };
+            out.push_str(&format!("\n- {craft}: {figures}"));
+        }
+        for craft in &self.unreadable {
+            out.push_str(&format!(
+                "\n- {craft}: cannot be read, its figures are unknown, not zero"
+            ));
+        }
+        Some(out)
     }
 }
 
@@ -465,9 +465,9 @@ mod tests {
 
         let metrics = LiveFleetMetrics::collect(Some(&smb_db));
         assert!(
-            metrics.sources_online >= 7,
+            metrics.online.len() >= 7,
             "sources_online={}",
-            metrics.sources_online
+            metrics.online.len()
         );
         assert!(metrics.gain_active_accounts > 0);
         assert!(metrics.team_employees > 0);
@@ -478,6 +478,7 @@ mod tests {
         let ai_ctx = metrics.summary_for_ai().unwrap_or_default();
         assert!(ai_ctx.contains("GainCraft:"));
         assert!(ai_ctx.contains("TeamCraft:"));
+        assert!(metrics.unreadable.is_empty(), "{:?}", metrics.unreadable);
 
         // Every database the search reads must answer: a query naming a
         // column that does not exist returns nothing instead of an error.
@@ -501,6 +502,19 @@ mod tests {
         ] {
             assert!(found(craft), "no search hit in {craft}");
         }
+
+        // A damaged database is named and never read as zero.
+        for file in ["billcraft.db", "billcraft.db-wal", "billcraft.db-shm"] {
+            let _ = std::fs::remove_file(dir.join(file));
+        }
+        let garbage = "not a database".repeat(400);
+        assert!(std::fs::write(dir.join("billcraft.db"), garbage).is_ok());
+        let damaged = LiveFleetMetrics::collect(Some(&smb_db));
+        assert_eq!(damaged.unreadable, ["BillCraft"]);
+        assert!(!damaged.online.contains(&"BillCraft"));
+        let ai_ctx = damaged.summary_for_ai().unwrap_or_default();
+        assert!(ai_ctx.contains("BillCraft: cannot be read"), "{ai_ctx}");
+        assert!(!ai_ctx.contains("receivables"), "{ai_ctx}");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

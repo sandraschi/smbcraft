@@ -79,6 +79,7 @@ impl SubApp for BillCraft {
             ui.label(RichText::new(format!("BillCraft failed to open: {err}")).color(ctx.pal.bad));
             return;
         }
+        super::austrian_books_notice(ui, ctx);
         if let Some(ref mut app) = self.inner {
             app.set_lang_de(ctx.locale == AppLocale::Deutsch);
             app.render_embedded(ui);

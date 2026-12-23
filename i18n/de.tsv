@@ -744,3 +744,9 @@
 	To restore: install SMBCraft on a PC, open Backup, choose "From another PC, with the recovery sheet" and enter one of the places above and this key. The server also needs its user name and password: write them here.	Zum Wiederherstellen: SMBCraft auf einem PC installieren, Datensicherung öffnen, "Von einem anderen PC, mit dem Wiederherstellungsblatt" wählen und einen der Orte oben sowie diesen Schlüssel eingeben. Der Server braucht auch Benutzername und Passwort: hier notieren.
 	The backups are in the restic format. The free program restic opens them too, with the key including the dashes as password.	Die Sicherungen haben das restic-Format. Auch das freie Programm restic öffnet sie, mit dem Schlüssel samt Bindestrichen als Passwort.
 	Only if this place already holds your backups	Nur wenn dieser Ort Ihre Sicherungen schon enthält
+	Unreadable	Nicht lesbar
+	its data cannot be read	Daten sind nicht lesbar
+	data cannot be read, missing from all figures	Daten sind nicht lesbar und fehlen in allen Zahlen
+	records not in your figures (EUR and Austrian VAT only)	Einträge fehlen in Ihren Zahlen (nur EUR und österreichische USt)
+	Incomplete: some data cannot be read	Unvollständig: Einige Daten sind nicht lesbar
+	This page works in EUR with Austrian VAT only. What you enter here is not part of your company's figures.	Diese Seite arbeitet nur in EUR mit österreichischer USt. Was Sie hier eingeben, zählt nicht zu den Zahlen Ihrer Firma.

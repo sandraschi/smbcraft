@@ -20,8 +20,24 @@ pub(super) fn to_f(v: &[i64]) -> Vec<f64> {
 }
 
 /// Page and section where an item can be dealt with.
-pub fn attention_target(kind: AttentionKind) -> (Page, usize) {
-    match kind {
+pub fn attention_target(item: &AttentionItem) -> (Page, usize) {
+    match item.kind {
+        AttentionKind::UnreadableData | AttentionKind::UncountedRecords => {
+            let page = match item.subject.as_str() {
+                "BillCraft" => Page::Invoices,
+                "BuchCraft" => Page::Bookkeeping,
+                "ContractCraft" => Page::Contracts,
+                "StockCraft" => Page::Catalog,
+                "TaskCraft" => Page::Tasks,
+                "SpendCraft" => Page::Expenses,
+                "GainCraft" => Page::Clients,
+                "DeskCraft" => Page::Helpdesk,
+                "AssetCraft" => Page::Assets,
+                "HireCraft" => Page::Hiring,
+                _ => Page::Team,
+            };
+            (page, 0)
+        }
         AttentionKind::Backup => (Page::Backup, 0),
         AttentionKind::ShortRunway => (Page::Cockpit, 0),
         AttentionKind::OverdueInvoice | AttentionKind::DraftInvoices => (Page::Invoices, 0),
@@ -45,6 +61,14 @@ pub fn attention_text(item: &AttentionItem, ctx: &SmbContext) -> String {
     let count = item.count.unwrap_or(0);
     let subject = &item.subject;
     match item.kind {
+        AttentionKind::UnreadableData => format!(
+            "{subject}: {}",
+            ctx.t("data cannot be read, missing from all figures")
+        ),
+        AttentionKind::UncountedRecords => format!(
+            "{subject}: {count} {}",
+            ctx.t("records not in your figures (EUR and Austrian VAT only)")
+        ),
         AttentionKind::Backup => match (ProblemKind::from_text(&item.message), subject.as_str()) {
             (Some(kind), "") => ctx.t(kind.text()).to_string(),
             (Some(kind), _) => format!("{}: {}", ctx.t("Backup"), ctx.t(kind.text())),
@@ -151,7 +175,11 @@ pub(super) fn overview(ui: &mut Ui, ctx: &mut SmbContext, show_all: &mut bool) {
                     ui,
                     &pal,
                     ctx.t("Cash flow, last 6 months"),
-                    Some(ctx.t("Invoices by due month, expenses by date")),
+                    Some(if ctx.summary.lacks(&["BillCraft", "BuchCraft"]) {
+                        ctx.t("Incomplete: some data cannot be read")
+                    } else {
+                        ctx.t("Invoices by due month, expenses by date")
+                    }),
                     |ui| {
                         let series = [
                             Series {
@@ -180,7 +208,7 @@ pub(super) fn overview(ui: &mut Ui, ctx: &mut SmbContext, show_all: &mut bool) {
     .into_iter()
     .for_each(|(p, s)| ctx.navigate(p, s));
     ui.add_space(12.0);
-    if ctx.live.sources_online > 0 {
+    if !(ctx.live.online.is_empty() && ctx.live.unreadable.is_empty()) {
         craft_tiles(ui, ctx);
         ui.add_space(12.0);
     }
@@ -241,33 +269,49 @@ fn key_figures(ui: &mut Ui, ctx: &mut SmbContext, paid: &[f64], due: &[f64], exp
     let tiles = [
         (
             Kpi {
-                trend: Some(paid),
+                trend: (!s.lacks(&["BillCraft"])).then_some(paid),
                 hint: Some(ctx.t("Open invoices").into()),
-                ..tile("Paid Revenue", ctx.money(s.paid_revenue_cents), pal.good)
+                ..tile(
+                    "Paid Revenue",
+                    ctx.figure(&["BillCraft"], s.paid_revenue_cents),
+                    pal.good,
+                )
             },
             Page::Invoices,
         ),
         (
             Kpi {
-                trend: Some(due),
+                trend: (!s.lacks(&["BillCraft"])).then_some(due),
                 hint: Some(ctx.t("Open receivables").into()),
-                ..tile("Outstanding", ctx.money(s.outstanding_cents), pal.warn)
+                ..tile(
+                    "Outstanding",
+                    ctx.figure(&["BillCraft"], s.outstanding_cents),
+                    pal.warn,
+                )
             },
             Page::Invoices,
         ),
         (
             Kpi {
-                trend: Some(exp),
+                trend: (!s.lacks(&["BuchCraft"])).then_some(exp),
                 hint: Some(ctx.t("Open expenses").into()),
-                ..tile("Total Expenses", ctx.money(s.total_expenses_cents), pal.bad)
+                ..tile(
+                    "Total Expenses",
+                    ctx.figure(&["BuchCraft"], s.total_expenses_cents),
+                    pal.bad,
+                )
             },
             Page::Expenses,
         ),
         (
             Kpi {
-                trend: Some(&net),
+                trend: (!s.lacks(&["BillCraft", "BuchCraft"])).then_some(net.as_slice()),
                 hint: Some(ctx.t("Open treasury").into()),
-                ..tile("Net Cashflow", ctx.money(s.net_cashflow_cents), pal.accent)
+                ..tile(
+                    "Net Cashflow",
+                    ctx.figure(&["BillCraft", "BuchCraft"], s.net_cashflow_cents),
+                    pal.accent,
+                )
             },
             Page::Cockpit,
         ),
@@ -285,7 +329,7 @@ fn key_figures(ui: &mut Ui, ctx: &mut SmbContext, paid: &[f64], due: &[f64], exp
                 hint: Some(ctx.t("Open contracts").into()),
                 ..tile(
                     "Active Contracts",
-                    ctx.money(s.active_contract_value_cents),
+                    ctx.figure(&["ContractCraft"], s.active_contract_value_cents),
                     pal.info,
                 )
             },
@@ -335,7 +379,7 @@ fn attention_panel(ui: &mut Ui, ctx: &SmbContext, show_all: &mut bool) -> Option
     let items: Vec<&AttentionItem> = ctx
         .attention
         .iter()
-        .filter(|i| ctx.can_view(attention_target(i.kind).0))
+        .filter(|i| ctx.can_view(attention_target(i).0))
         .collect();
     let urgent = items
         .iter()
@@ -371,7 +415,7 @@ fn attention_panel(ui: &mut Ui, ctx: &SmbContext, show_all: &mut bool) -> Option
                 &amount,
             );
             if row.on_hover_text(&item.message).clicked() {
-                go = Some(attention_target(item.kind));
+                go = Some(attention_target(item));
             }
         }
         if items.len() > ATTENTION_ROWS {
@@ -396,7 +440,7 @@ fn craft_tiles(ui: &mut Ui, ctx: &mut SmbContext) {
     let tiles: Vec<(widgets::Stat, Page)> = [
         (
             "BillCraft",
-            ctx.money(live.bill_receivables_cents),
+            ctx.euros(live.bill_receivables_cents),
             format!(
                 "{} {}, {} {}",
                 live.bill_open_invoices,
@@ -476,6 +520,15 @@ fn craft_tiles(ui: &mut Ui, ctx: &mut SmbContext) {
     .into_iter()
     .filter(|t| ctx.can_view(t.4))
     .map(|(title, value, detail, color, page)| {
+        let (value, detail, color) = if live.can_read(title) {
+            (value, detail, color)
+        } else {
+            (
+                ctx.t("Unreadable").to_string(),
+                ctx.t("its data cannot be read").to_string(),
+                pal.bad,
+            )
+        };
         (
             widgets::Stat {
                 title,
@@ -490,7 +543,7 @@ fn craft_tiles(ui: &mut Ui, ctx: &mut SmbContext) {
     if tiles.is_empty() {
         return;
     }
-    let subtitle = format!("{} {}", live.sources_online, ctx.t("databases online"));
+    let subtitle = format!("{} {}", live.online.len(), ctx.t("databases online"));
     let (mut refresh, mut sync, mut go) = (false, false, None);
     widgets::panel_with(
         ui,

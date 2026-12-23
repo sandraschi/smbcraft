@@ -98,6 +98,7 @@ impl SubApp for BuchCraft {
             ui.label(RichText::new(format!("BuchCraft failed to open: {err}")).color(ctx.pal.bad));
             return;
         }
+        super::austrian_books_notice(ui, ctx);
         if let Some(ref mut app) = self.inner {
             app.set_lang_de(ctx.locale == AppLocale::Deutsch);
             if self.last_sub != Some(sub) {

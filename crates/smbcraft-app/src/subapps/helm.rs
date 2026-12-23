@@ -124,9 +124,9 @@ fn treasury(ui: &mut Ui, ctx: &mut SmbContext) {
         },
         Kpi {
             title: ctx.t("Monthly Burn"),
-            value: ctx.money(s.monthly_burn_cents),
+            value: ctx.figure(&["BuchCraft"], s.monthly_burn_cents),
             accent: pal.bad,
-            trend: Some(&burn),
+            trend: (!s.lacks(&["BuchCraft"])).then_some(burn.as_slice()),
             note: None,
             hint: Some(ctx.t("Average of the last 90 days").into()),
         },

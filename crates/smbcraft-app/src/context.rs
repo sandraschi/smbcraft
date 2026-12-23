@@ -243,6 +243,9 @@ impl SmbContext {
             self.summary.total_cash_cents,
             self.summary.monthly_burn_cents,
         );
+        if self.summary.lacks(&["BuchCraft"]) {
+            return self.t("Unreadable").to_string();
+        }
         if burn <= 0 {
             return self.t("no recent spending").to_string();
         }
@@ -252,6 +255,21 @@ impl SmbContext {
     /// An amount as shown on screen, in the workspace currency.
     pub fn money(&self, cents: i64) -> String {
         money(cents, self.engine.ws.currency, self.locale)
+    }
+
+    /// A summary amount made from these crafts' records, or a word in its
+    /// place when one of them cannot be read.
+    pub fn figure(&self, crafts: &[&str], cents: i64) -> String {
+        if self.summary.lacks(crafts) {
+            self.t("Unreadable").to_string()
+        } else {
+            self.money(cents)
+        }
+    }
+
+    /// An amount from BillCraft, which keeps EUR whatever the company uses.
+    pub fn euros(&self, cents: i64) -> String {
+        money(cents, CurrencyCode::Eur, self.locale)
     }
 
     /// Run a command through the shared dispatcher, refresh the summary and

@@ -29,7 +29,7 @@ mod wiki;
 pub use assistant::{ChatEntry, EntryKind};
 
 use crate::context::{AppLocale, Page, SmbContext};
-use eframe::egui::Ui;
+use eframe::egui::{RichText, Ui};
 
 /// One selectable entry under a craft: a page and a section inside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +48,15 @@ impl SubPage {
 
 pub const fn sp(page: Page, sub: usize, en: &'static str) -> SubPage {
     SubPage { page, sub, en }
+}
+
+/// On the BillCraft and BuchCraft pages of a company without Austrian books:
+/// what is entered there is not part of its figures.
+fn austrian_books_notice(ui: &mut Ui, ctx: &SmbContext) {
+    if !ctx.engine.keeps_austrian_books() {
+        let text = ctx.t("This page works in EUR with Austrian VAT only. What you enter here is not part of your company's figures.");
+        ui.label(RichText::new(text).color(ctx.pal.warn).strong());
+    }
 }
 
 pub trait SubApp {
