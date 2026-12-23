@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Shared window library updated to craft-biz v0.3.9, together with all embedded crafts. StockCraft's Inventory page has sortable columns, Copy CSV and a detail pane.
+
 ## 0.4.0 - 2026-12-22
 
 - MCP server: the protocol version is negotiated with the client instead of being hardcoded, so clients on an older protocol can connect.
