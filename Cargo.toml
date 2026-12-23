@@ -2,6 +2,7 @@
 members = [
     "crates/smbcraft-core",
     "crates/smbcraft-ai",
+    "crates/smbcraft-backup",
     "crates/smbcraft-mcp",
     "crates/smbcraft-app",
     "xtask",
@@ -42,3 +43,10 @@ craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "249a41bd9
 # SMBCraft and every embedded craft pin craft-biz v0.3.9 (2026-12-23), so the graph has one
 # copy of craft-biz-ui without the former [patch] to the sibling checkout. Keep all of them on
 # the same tag: two copies do not type-check (`Shell<DealApp>` from one is not the other's).
+
+# Deriving a key from the backup's recovery key takes seconds in a debug build.
+[profile.dev.package]
+scrypt = { opt-level = 3 }
+salsa20 = { opt-level = 3 }
+pbkdf2 = { opt-level = 3 }
+rustic_cdc = { opt-level = 3 }

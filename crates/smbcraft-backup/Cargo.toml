@@ -1,0 +1,29 @@
+[package]
+name = "smbcraft-backup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Backup of every craft database: consistent copies, encrypted repositories, restore and restore test."
+
+[lints]
+workspace = true
+
+[dependencies]
+smbcraft-core = { path = "../smbcraft-core" }
+# Encrypted, deduplicated repositories in the restic format, the engine
+# LifeboatCraft uses too. Only folders and restic REST servers: the default
+# `opendal` feature pulls in `rsa` 0.9 (RUSTSEC-2023-0071).
+rustic_core = "0.14"
+rustic_backend = { version = "0.8", default-features = false, features = ["rest"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+rusqlite = { workspace = true, features = ["backup"] }
+sha2 = "0.11"
+
+[target."cfg(windows)".dependencies]
+keyring-core = "1"
+windows-native-keyring-store = "1"
