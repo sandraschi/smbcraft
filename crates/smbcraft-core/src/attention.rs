@@ -34,8 +34,14 @@ pub enum Severity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AttentionKind {
-    /// First in every severity: without a backup everything else can be lost.
+    /// First in every severity: a craft's records are missing everywhere else.
+    /// `subject` is the craft.
+    UnreadableData,
+    /// Next: without a backup everything else can be lost.
     Backup,
+    /// Records in BillCraft or BuchCraft (`subject`) that a company outside
+    /// Austria does not see in its figures.
+    UncountedRecords,
     ShortRunway,
     WorkingTimeFindings,
     OverdueInvoice,
@@ -122,8 +128,12 @@ impl SmbEngine {
             // BillCraft knows its customers by name; SMBCraft may not have
             // them as clients.
             let billed: HashMap<String, String> = self
-                .craft_links()
-                .and_then(|l| fleet::bill_invoices(l.db_dir.as_deref(), &["issued", "overdue"]))
+                .book_links()
+                .and_then(|l| {
+                    fleet::bill_invoices(l.db_dir.as_deref(), &["issued", "overdue"])
+                        .ok()
+                        .flatten()
+                })
                 .unwrap_or_default()
                 .into_iter()
                 .filter(|r| !r.customer_name.is_empty())
@@ -283,7 +293,8 @@ impl SmbEngine {
                 out.push(item);
             }
         }
-        self.linked_items(&mut out);
+        self.linked_items(summary, &mut out);
+        self.uncounted_items(&mut out);
         self.backup_items(&mut out);
 
         out.sort_by(|a, b| {
@@ -328,6 +339,8 @@ impl SmbEngine {
     fn low_stock(&self) -> Vec<(String, String, i64)> {
         match self.craft_links() {
             Some(links) => fleet::stock_low(links.db_dir.as_deref(), 0)
+                .ok()
+                .flatten()
                 .unwrap_or_default()
                 .into_iter()
                 .map(|r| (r.sku, r.name, r.qty_on_hand))
@@ -376,13 +389,84 @@ impl SmbEngine {
         Ok(state.report(chrono::Utc::now()))
     }
 
-    /// Counts from the crafts whose records SMBCraft does not hold itself.
-    fn linked_items(&self, out: &mut Vec<AttentionItem>) {
+    /// Records BillCraft and BuchCraft hold from when this company had
+    /// Austrian books, or entered there directly: other currency, other VAT.
+    fn uncounted_items(&self, out: &mut Vec<AttentionItem>) {
+        let Some(links) = self.craft_links().filter(|_| !self.keeps_austrian_books()) else {
+            return;
+        };
+        let role = self.role();
+        for (permission, craft, count, one, many) in [
+            (
+                Permission::ViewInvoices,
+                "BillCraft",
+                self.billcraft_invoices(links).map(|v| v.len()),
+                "invoice",
+                "invoices",
+            ),
+            (
+                Permission::ViewExpenses,
+                "BuchCraft",
+                Self::buchcraft_expenses(links).map(|v| v.len()),
+                "expense",
+                "expenses",
+            ),
+        ] {
+            let count = count.map_or(0, |n| i64::try_from(n).unwrap_or(i64::MAX));
+            if count == 0 || !role.has(permission) {
+                continue;
+            }
+            let mut item = AttentionItem::new(
+                Severity::Soon,
+                AttentionKind::UncountedRecords,
+                format!(
+                    "{} in {craft} not in your figures: {craft} works in EUR with Austrian VAT only",
+                    plural(count, one, many)
+                ),
+            );
+            item.subject = craft.into();
+            item.count = Some(count);
+            out.push(item);
+        }
+    }
+
+    /// Counts from the crafts whose records SMBCraft does not hold itself,
+    /// and every craft that cannot be read.
+    fn linked_items(&self, summary: &LedgerSummary, out: &mut Vec<AttentionItem>) {
         let Some(links) = self.craft_links() else {
             return;
         };
         let role = self.role();
-        let kpis = fleet::collect_status(links.db_dir.as_deref()).kpis;
+        let status = fleet::collect_status(links.db_dir.as_deref());
+        let mut unreadable = summary.unreadable.clone();
+        for u in status.unreadable {
+            if !unreadable.iter().any(|known| known.craft == u.craft) {
+                unreadable.push(u);
+            }
+        }
+        for u in unreadable {
+            let permission = match u.craft.as_str() {
+                "BillCraft" => Permission::ViewInvoices,
+                "BuchCraft" | "SpendCraft" => Permission::ViewExpenses,
+                "ContractCraft" => Permission::ViewContracts,
+                "StockCraft" => Permission::ViewCatalog,
+                "TaskCraft" | "DeskCraft" => Permission::ViewTasks,
+                "GainCraft" => Permission::ViewClients,
+                "AssetCraft" => Permission::ViewAssets,
+                _ => Permission::ViewTeam,
+            };
+            if !role.has(permission) {
+                continue;
+            }
+            let mut item = AttentionItem::new(
+                Severity::Urgent,
+                AttentionKind::UnreadableData,
+                format!("{}. Its records are missing from all figures.", u.reason),
+            );
+            item.subject = u.craft;
+            out.push(item);
+        }
+        let kpis = status.kpis;
         for (permission, severity, kind, count, one, many) in [
             (
                 Permission::ViewTeam,

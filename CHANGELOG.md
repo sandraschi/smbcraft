@@ -10,6 +10,9 @@
 - A new database starts as an empty company. The first start asks "Start my company" or "Explore the demo". Demo records show a DEMO badge in the top bar. The CLI and MCP server also start empty, so examples that use demo ids need the demo loaded first.
 - Importing your company from SetupCraft now removes the demo's records, such as its bank balance of EUR 24,650 and its two assets. They used to stay in your company. Records you added yourself stay, and undo brings the demo back.
 - Starting a company over the demo now also removes the demo's team members, time entries, reminders and workflow runs.
+- A BillCraft, BuchCraft, ContractCraft, StockCraft or TaskCraft database that is damaged or cannot be read is no longer shown as "no records" or EUR 0.00. Commands and MCP tools that need it fail and name it, the Overview says "Unreadable", the attention list has an urgent item, workflow conditions do not fire on the missing figures, and the assistant is told they are unknown. A craft that has not been used yet still reads as empty.
+- Companies outside Austria, or with a currency other than EUR, no longer get EUR invoices with 20% Austrian VAT or expenses booked on Austrian accounts. SMBCraft keeps their invoices and expenses itself: in the company's currency, the amount as entered, no tax calculated. Records such a company already has in BillCraft or BuchCraft stay there, are not added to its figures, and are named in the attention list. The BillCraft and BuchCraft pages say that they work in EUR with Austrian VAT only.
+- `smbcraft-mcp` commands that print an error now always exit with code 1.
 - README has an Install section and corrected figures (72 MB app, 24 MB installer, 18 embedded apps, 72 MCP tools). The Storytold checklist no longer claims a fresh-clone build.
 
 ## 0.4.0 - 2026-12-22

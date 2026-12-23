@@ -6,7 +6,7 @@
 
 use crate::auth::Permission;
 use crate::insights::client_name;
-use crate::model::{format_eur, format_money};
+use crate::model::format_money;
 use crate::SmbEngine;
 use std::fmt::Write as _;
 
@@ -29,9 +29,22 @@ pub fn context(engine: &SmbEngine) -> String {
         cur.code()
     );
 
+    // Without a craft's records every total would be wrong: say so instead.
+    let unreadable = engine.unreadable_crafts();
+    if !unreadable.is_empty() {
+        let _ = writeln!(
+            out,
+            "\n## Data that cannot be read\nThe records below leave these out and the totals are left out. They are unknown, not zero: do not state or estimate them."
+        );
+        for u in &unreadable {
+            let _ = writeln!(out, "- {}", u.craft);
+        }
+    }
+
     if role.has(Permission::ViewDashboard) {
         let s = engine.compute_summary();
-        let _ = writeln!(
+        if unreadable.is_empty() {
+            let _ = writeln!(
             out,
             "\n## Summary\nPaid revenue {} | Outstanding {} | Expenses {} (deductible {}) | Net cashflow {} | Active contracts {} | Bank cash {} | Asset value {} | Clients {} | Open tasks {} | Active team {}",
             format_money(s.paid_revenue_cents, cur),
@@ -46,6 +59,7 @@ pub fn context(engine: &SmbEngine) -> String {
             s.open_task_count,
             s.active_member_count,
         );
+        }
         let attention = engine.attention();
         if !attention.is_empty() {
             let _ = writeln!(out, "\n## Needs attention ({})", attention.len());
@@ -97,7 +111,7 @@ pub fn context(engine: &SmbEngine) -> String {
             ws.shop_imports.len(),
         );
     }
-    if role.has(Permission::ViewCockpit) {
+    if role.has(Permission::ViewCockpit) && unreadable.is_empty() {
         let c = engine.compute_cockpit();
         let _ = writeln!(out, "\n## Executive briefing");
         let _ = writeln!(out, "{}", c["briefing"].as_str().unwrap_or(""));
@@ -122,7 +136,7 @@ pub fn context(engine: &SmbEngine) -> String {
                 i.id,
                 i.title,
                 client_name(ws, &i.client_id),
-                format_eur(i.amount_cents),
+                format_money(i.amount_cents, cur),
                 i.status.label(),
                 i.due_date
             );
@@ -138,7 +152,7 @@ pub fn context(engine: &SmbEngine) -> String {
                 e.date,
                 e.vendor,
                 e.category,
-                format_eur(e.amount_cents),
+                format_money(e.amount_cents, cur),
                 if e.deductible {
                     "deductible"
                 } else {
@@ -156,7 +170,7 @@ pub fn context(engine: &SmbEngine) -> String {
                 k.id,
                 k.title,
                 client_name(ws, &k.client_id),
-                format_eur(k.value_cents),
+                format_money(k.value_cents, cur),
                 k.status.label(),
                 k.renewal_date
             );
@@ -171,7 +185,7 @@ pub fn context(engine: &SmbEngine) -> String {
                 a.id,
                 a.name,
                 a.institution,
-                format_eur(a.balance_cents)
+                format_money(a.balance_cents, cur)
             );
         }
     }
@@ -215,7 +229,7 @@ pub fn context(engine: &SmbEngine) -> String {
                 a.id,
                 a.name,
                 a.category,
-                format_eur(a.value_cents),
+                format_money(a.value_cents, cur),
                 if a.assigned_to.trim().is_empty() {
                     "nobody"
                 } else {
@@ -232,7 +246,7 @@ pub fn context(engine: &SmbEngine) -> String {
                 "- {} | {} | {} | stock {}",
                 p.sku,
                 p.name,
-                format_eur(p.unit_price_cents),
+                format_money(p.unit_price_cents, cur),
                 p.stock_qty
             );
         }

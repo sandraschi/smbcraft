@@ -1519,6 +1519,9 @@ fn main() {
     } else if let Ok(text) = serde_json::to_string_pretty(&res) {
         println!("{text}");
     }
+    if res["ok"].as_bool() != Some(true) {
+        std::process::exit(1);
+    }
 }
 
 #[cfg(test)]

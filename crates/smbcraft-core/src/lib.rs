@@ -17,6 +17,7 @@ pub mod error;
 pub mod fleet;
 pub mod founding;
 pub mod insights;
+pub mod linked;
 pub mod model;
 pub mod onboarding;
 pub mod registry;
@@ -27,6 +28,8 @@ pub mod timesheet;
 pub mod tools;
 pub mod workflows;
 
+#[cfg(test)]
+mod books_tests;
 #[cfg(test)]
 mod first_run_tests;
 #[cfg(test)]
@@ -675,6 +678,7 @@ impl SmbEngine {
             active_member_count,
             wiki_page_count: self.ws.wiki_pages.len(),
             product_count: self.products_view().len(),
+            unreadable: self.unreadable_crafts(),
         }
     }
 
@@ -685,14 +689,16 @@ impl SmbEngine {
     /// [`Self::compute_cockpit`] for a summary that is already at hand.
     pub fn cockpit_from(&self, s: &LedgerSummary) -> Value {
         let money = |cents: i64| model::format_money(cents, self.ws.currency);
-        let runway_label = if s.monthly_burn_cents <= 0 {
+        let runway_label = if s.lacks(&["BuchCraft"]) {
+            "unknown (expenses cannot be read)".to_string()
+        } else if s.monthly_burn_cents <= 0 {
             "Infinite (zero burn)".to_string()
         } else {
             let months = (s.total_cash_cents as f64) / (s.monthly_burn_cents as f64);
             format!("{months:.1} months")
         };
 
-        let mut risks: Vec<String> = Vec::new();
+        let mut risks: Vec<String> = s.unreadable.iter().map(|u| u.reason.clone()).collect();
         for inv in &self.invoices_view() {
             if inv.status != InvoiceStatus::Paid {
                 risks.push(format!(
@@ -717,8 +723,17 @@ impl SmbEngine {
             }
         }
 
+        let gaps = if s.unreadable.is_empty() {
+            String::new()
+        } else {
+            let names: Vec<&str> = s.unreadable.iter().map(|u| u.craft.as_str()).collect();
+            format!(
+                "\nINCOMPLETE: these cannot be read and are missing below: {}",
+                names.join(", ")
+            )
+        };
         let briefing = format!(
-            "CEO Briefing - {}\nTreasury Cash: {} | Monthly Burn: {} | Runway: {}\nPaid Revenue: {} | Outstanding: {} | Net Cashflow: {}\nActive Contracts: {} | Asset Base: {} | Active Team: {}\nOpen Risks: {}",
+            "CEO Briefing - {}{gaps}\nTreasury Cash: {} | Monthly Burn: {} | Runway: {}\nPaid Revenue: {} | Outstanding: {} | Net Cashflow: {}\nActive Contracts: {} | Asset Base: {} | Active Team: {}\nOpen Risks: {}",
             self.ws.title,
             money(s.total_cash_cents),
             money(s.monthly_burn_cents),
@@ -861,6 +876,7 @@ impl SmbEngine {
                 )));
             }
         }
+        self.check_linked_data(&cmd)?;
 
         match cmd {
             Command::Status => Ok(json!({
@@ -952,7 +968,7 @@ impl SmbEngine {
                     client_id,
                     title,
                     amount_cents,
-                    currency: "EUR".into(),
+                    currency: self.ws.currency.code().into(),
                     status: InvoiceStatus::Draft,
                     due_date: due_date.unwrap_or_else(|| days_from_today(DEFAULT_PAYMENT_DAYS)),
                     reminder_count: 0,
@@ -1037,7 +1053,7 @@ impl SmbEngine {
                         category.trim().to_string()
                     },
                     amount_cents,
-                    currency: "EUR".into(),
+                    currency: self.ws.currency.code().into(),
                     date: date.unwrap_or_else(today_iso),
                     deductible: deductible.unwrap_or(true),
                     notes: notes.unwrap_or_default(),
@@ -1095,7 +1111,7 @@ impl SmbEngine {
                     client_id,
                     title,
                     value_cents,
-                    currency: "EUR".into(),
+                    currency: self.ws.currency.code().into(),
                     status: ContractStatus::Active,
                     renewal_date: renewal_date.unwrap_or_else(|| days_from_today(365)),
                 };
@@ -1186,7 +1202,7 @@ impl SmbEngine {
                     id: aid,
                     name,
                     institution: institution.unwrap_or_else(|| "Bank".into()),
-                    currency: "EUR".into(),
+                    currency: self.ws.currency.code().into(),
                     balance_cents,
                 };
                 let val = json!({ "account": acc });
@@ -1650,9 +1666,9 @@ impl SmbEngine {
             Command::RecordReminder { id } => {
                 let today = self.today().format("%Y-%m-%d").to_string();
                 let linked_invoice = self
-                    .links
-                    .as_ref()
-                    .map(|l| fleet::bill_invoice(l.db_dir.as_deref(), &id));
+                    .book_links()
+                    .map(|l| fleet::bill_invoice(l.db_dir.as_deref(), &id))
+                    .transpose()?;
                 if let Some(found) = linked_invoice {
                     let inv = found.ok_or_else(|| SmbError::NotFound(format!("invoice:{id}")))?;
                     if !matches!(inv.status.as_str(), "issued" | "overdue") {

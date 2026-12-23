@@ -8,7 +8,7 @@
 //! must come after an approval step; validation refuses anything else.
 
 use crate::auth::{Permission, Role};
-use crate::model::{format_eur, ContractStatus, InvoiceStatus};
+use crate::model::{format_eur, format_money, ContractStatus, InvoiceStatus};
 use crate::tools::{self, Group};
 use crate::{SmbEngine, SmbError};
 use chrono::{Local, NaiveDate};
@@ -24,6 +24,10 @@ pub const RESERVED: &[&str] = &[
 ];
 /// Runway reported when there is no burn, so conditions stay numeric.
 pub const NO_BURN_RUNWAY: f64 = 999.0;
+
+/// A craft and its records: `None` without a database, an error when it
+/// cannot be read.
+type LinkedRows = (&'static str, Result<Option<Vec<Value>>, SmbError>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -744,11 +748,28 @@ impl SmbEngine {
             "top_client_share_pct": share,
         });
         // Linked: receivables come from BillCraft and stock from StockCraft;
-        // cash and runway stay on SMBCraft's own accounts.
+        // cash and runway stay on SMBCraft's own accounts. A figure whose
+        // craft cannot be read is null, and no condition holds on it.
+        if s.lacks(&["BuchCraft"]) {
+            m["runway_months"] = Value::Null;
+        }
         if let Some(links) = self.links.as_ref() {
+            m["low_stock_items"] = crate::fleet::stock_low(links.db_dir.as_deref(), 5)
+                .map_or(Value::Null, |rows| json!(rows.map_or(0, |rows| rows.len())));
+        }
+        if let Some(links) = self.book_links() {
             let dir = links.db_dir.as_deref();
-            let bills = crate::fleet::bill_invoices(dir, &["issued", "overdue", "paid"])
-                .unwrap_or_default();
+            let Ok(bills) = crate::fleet::bill_invoices(dir, &["issued", "overdue", "paid"]) else {
+                for key in [
+                    "outstanding_cents",
+                    "overdue_invoices",
+                    "top_client_share_pct",
+                ] {
+                    m[key] = Value::Null;
+                }
+                return m;
+            };
+            let bills = bills.unwrap_or_default();
             let open: Vec<&crate::fleet::BillInvoiceRow> = bills
                 .iter()
                 .filter(|i| i.status == "issued" || i.status == "overdue")
@@ -771,16 +792,13 @@ impl SmbEngine {
             } else {
                 0.0
             });
-            m["low_stock_items"] =
-                json!(crate::fleet::stock_low(dir, 5).map_or(0, |rows| rows.len()));
         }
         m
     }
 
-    fn metric_value(&self, m: Metric, today: NaiveDate) -> f64 {
-        self.workflow_metrics(today)[m.key()]
-            .as_f64()
-            .unwrap_or(0.0)
+    /// `None` when the figure's craft cannot be read.
+    fn metric_value(&self, m: Metric, today: NaiveDate) -> Option<f64> {
+        self.workflow_metrics(today)[m.key()].as_f64()
     }
 
     fn client_name(&self, id: &str) -> (String, String) {
@@ -801,21 +819,21 @@ impl SmbEngine {
 
     /// Records of a source the embedded crafts own, read from their database
     /// when SMBCraft is linked to them: the craft and its rows (`None` when the
-    /// craft has no database yet). `None` for sources SMBCraft keeps itself.
-    fn linked_source(
-        &self,
-        source: &Source,
-        today: NaiveDate,
-    ) -> Option<(&'static str, Option<Vec<Value>>)> {
-        let dir = self.links.as_ref()?.db_dir.clone();
-        let dir = dir.as_deref();
+    /// craft has no database yet, an error when it cannot be read). `None` for
+    /// sources SMBCraft keeps itself.
+    fn linked_source(&self, source: &Source, today: NaiveDate) -> Option<LinkedRows> {
+        let links = match source {
+            Source::OverdueInvoices { .. } | Source::DraftInvoices => self.book_links()?,
+            _ => self.links.as_ref()?,
+        };
+        let dir = links.db_dir.as_deref();
         Some(match source {
             Source::OverdueInvoices {
                 min_days,
                 rest_days,
             } => (
                 "billcraft",
-                crate::fleet::bill_invoices(dir, &["issued", "overdue"]).map(|rows| {
+                crate::fleet::bill_invoices(dir, &["issued", "overdue"]).map(|rows| rows.map(|rows| {
                     rows.into_iter()
                         .filter_map(|i| {
                             let days = (today - parse_day(&i.due_date)?).num_days();
@@ -844,11 +862,11 @@ impl SmbEngine {
                             }))
                         })
                         .collect()
-                }),
+                })),
             ),
             Source::DraftInvoices => (
                 "billcraft",
-                crate::fleet::bill_invoices(dir, &["draft"]).map(|rows| {
+                crate::fleet::bill_invoices(dir, &["draft"]).map(|rows| rows.map(|rows| {
                     rows.into_iter()
                         .map(|i| {
                             json!({
@@ -859,11 +877,11 @@ impl SmbEngine {
                             })
                         })
                         .collect()
-                }),
+                })),
             ),
             Source::LowStock { at_most } => (
                 "stockcraft",
-                crate::fleet::stock_low(dir, *at_most).map(|rows| {
+                crate::fleet::stock_low(dir, *at_most).map(|rows| rows.map(|rows| {
                     rows.into_iter()
                         .map(|p| {
                             json!({
@@ -872,11 +890,11 @@ impl SmbEngine {
                             })
                         })
                         .collect()
-                }),
+                })),
             ),
             Source::OpenTasks { project } => (
                 "taskcraft",
-                crate::fleet::open_issues(dir).map(|rows| {
+                crate::fleet::open_issues(dir).map(|rows| rows.map(|rows| {
                     rows.into_iter()
                         .filter(|t| {
                             project.as_deref().is_none_or(|p| {
@@ -892,7 +910,7 @@ impl SmbEngine {
                             })
                         })
                         .collect()
-                }),
+                })),
             ),
             _ => return None,
         })
@@ -905,7 +923,7 @@ impl SmbEngine {
         let mut extra = serde_json::Map::new();
         if let Some((craft, rows)) = self.linked_source(source, today) {
             extra.insert("from".into(), json!(craft));
-            let items = rows.unwrap_or_else(|| {
+            let items = rows.map_err(|e| e.to_string())?.unwrap_or_else(|| {
                 extra.insert(
                     "note".into(),
                     json!(format!("{craft} has no database yet; nothing to read")),
@@ -941,7 +959,7 @@ impl SmbEngine {
                     Some(json!({
                         "id": i.id, "client_id": i.client_id, "client_name": name,
                         "client_email": email, "title": i.title,
-                        "amount_cents": i.amount_cents, "amount": format_eur(i.amount_cents),
+                        "amount_cents": i.amount_cents, "amount": format_money(i.amount_cents, self.ws.currency),
                         "due_date": i.due_date, "days_overdue": days,
                         "reminders_sent": i.reminder_count, "level": level, "tone": tone,
                     }))
@@ -957,7 +975,7 @@ impl SmbEngine {
                     json!({
                         "id": i.id, "client_name": name, "client_email": email,
                         "title": i.title, "amount_cents": i.amount_cents,
-                        "amount": format_eur(i.amount_cents), "due_date": i.due_date,
+                        "amount": format_money(i.amount_cents, self.ws.currency), "due_date": i.due_date,
                     })
                 })
                 .collect(),
@@ -969,7 +987,7 @@ impl SmbEngine {
                 .map(|p| {
                     json!({
                         "id": p.id, "sku": p.sku, "name": p.name, "stock_qty": p.stock_qty,
-                        "unit_price": format_eur(p.unit_price_cents),
+                        "unit_price": format_money(p.unit_price_cents, self.ws.currency),
                     })
                 })
                 .collect(),
@@ -1477,8 +1495,11 @@ impl SmbEngine {
                     threshold,
                 } => {
                     let ran_today = last.is_some_and(|d| d.format("%Y-%m-%d").to_string() == day);
-                    (!ran_today && op.holds(self.metric_value(*metric, today), *threshold))
-                        .then_some("condition")
+                    (!ran_today
+                        && self
+                            .metric_value(*metric, today)
+                            .is_some_and(|v| op.holds(v, *threshold)))
+                    .then_some("condition")
                 }
                 Trigger::Manual | Trigger::Event { .. } => None,
             };
