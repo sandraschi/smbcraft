@@ -180,6 +180,10 @@ fn a_server_that_refuses_to_delete_takes_backups_and_gives_them_back() -> Result
             .is_some_and(|m| !m.contains("wr0ng-secret")),
         "{message:?}"
     );
+    assert!(matches!(
+        wrong.open_or_create().err(),
+        Some(BackupError::SignIn)
+    ));
     let _ = std::fs::remove_dir_all(&root);
     Ok(())
 }

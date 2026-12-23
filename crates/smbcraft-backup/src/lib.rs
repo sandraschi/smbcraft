@@ -35,6 +35,12 @@ pub enum BackupError {
     #[error("{0} cannot be reached. Is the drive plugged in?")]
     NotReachable(String),
     #[error(
+        "{0} cannot be reached. Check the address, the connection and the certificate of the server."
+    )]
+    NoServer(String),
+    #[error("The server refused the user name or password.")]
+    SignIn,
+    #[error(
         "There is no backup in {0}. Check the drive or address, and the user name and password."
     )]
     NoRepository(String),

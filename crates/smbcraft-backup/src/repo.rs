@@ -14,6 +14,7 @@ use rustic_core::{
     LocalDestination, LsOptions, PathList, Repository, RepositoryBackends, RepositoryOptions,
     RestoreOptions, RusticError, SnapshotOptions,
 };
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -71,6 +72,14 @@ fn encode(text: &str) -> String {
 impl Access {
     fn failed(&self, e: &RusticError) -> BackupError {
         let mut text = e.display_log();
+        if is_server(&self.location) {
+            if text.contains("401 Unauthorized") {
+                return BackupError::SignIn;
+            }
+            if text.contains("client error (Connect)") {
+                return BackupError::NoServer(self.location.clone());
+            }
+        }
         let mut secrets = vec![self.key.clone()];
         if let Some(login) = &self.login {
             secrets.extend([encode(&login.password), login.password.clone()]);
@@ -222,21 +231,22 @@ impl Repo {
                 false,
             )
             .map_err(failed)?;
-        self.inner
-            .restore(
-                plan,
-                &options,
-                self.inner.ls(&node, &listing).map_err(failed)?,
-                &target,
-            )
-            .map_err(failed)
+        // The library panics on a data file it cannot decrypt. That is a damaged
+        // copy, and the job must live on to record it.
+        catch_unwind(AssertUnwindSafe(|| {
+            self.inner
+                .restore(plan, &options, self.inner.ls(&node, &listing)?, &target)
+        }))
+        .map_err(|_| BackupError::BadCopy("a file in it is damaged".into()))?
+        .map_err(failed)
     }
 
     /// Check the structure of the whole repository.
     pub fn check(&self) -> Result<()> {
         self.inner
             .check(CheckOptions::default())
-            .and_then(|results| results.is_ok())
-            .map_err(|e| self.access.failed(&e))
+            .map_err(|e| self.access.failed(&e))?
+            .is_ok()
+            .map_err(|_| BackupError::BadCopy("files in it are damaged or missing".into()))
     }
 }

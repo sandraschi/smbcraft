@@ -417,3 +417,27 @@ fn a_copy_must_be_somewhere_else() {
     assert!(validate_target(&db, Place::OffSite, "http://backup.example/smb").is_err());
     assert!(validate_target(&db, Place::OffSite, "https://me:pw@backup.example/").is_err());
 }
+
+#[test]
+fn a_damaged_file_in_the_copy_fails_the_test_and_is_recorded() -> Result<()> {
+    let office = Office::new()?;
+    office.back_up()?;
+    office.test()?;
+    let packs = files_below(&office.root.join("device").join("data"))?;
+    assert!(!packs.is_empty());
+    for pack in packs {
+        let good = std::fs::read(&pack)?;
+        let mut bad = good.clone();
+        bad[40] ^= 1;
+        // The copies are write-protected.
+        std::fs::remove_file(&pack)?;
+        std::fs::write(&pack, &bad)?;
+        let result = office.test();
+        assert!(matches!(result, Err(BackupError::BadCopy(_))), "{result:?}");
+        let state = office.state()?;
+        assert!(state.targets[0].test_error.is_some() && !state.ok(Utc::now()));
+        std::fs::remove_file(&pack)?;
+        std::fs::write(&pack, &good)?;
+    }
+    office.test()
+}
