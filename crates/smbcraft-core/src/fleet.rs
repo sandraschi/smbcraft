@@ -4,7 +4,9 @@
 //! Queries sibling craft SQLite databases in read-only mode without pulling any
 //! GUI or subapp crate dependencies into `smbcraft-core`.
 
-use rusqlite::{Connection, OpenFlags};
+use crate::model::UnreadableCraft;
+use crate::SmbError;
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -162,6 +164,9 @@ pub struct FleetStatus {
     pub crafts_total: usize,
     pub crafts_online: usize,
     pub kpi_sources_online: usize,
+    /// Crafts whose database is there but cannot be read; their figures in
+    /// `kpis` are not known, whatever they say.
+    pub unreadable: Vec<UnreadableCraft>,
     pub kpis: FleetKpis,
     pub crafts: Vec<FleetCraftStatus>,
 }
@@ -187,13 +192,48 @@ fn resolve_craft_db(db_dir: Option<&Path>, craft_id: &str, filename: &str) -> Pa
     PathBuf::from(filename)
 }
 
-/// A craft's database, read-only; `None` when it is not there.
-pub(crate) fn open_craft_ro(
+/// The error for a craft's database that is there but cannot be read.
+pub(crate) fn unreadable(craft: &str, path: &Path, why: impl std::fmt::Display) -> SmbError {
+    SmbError::Database(format!(
+        "{craft}'s data cannot be read ({}): {why}",
+        path.display()
+    ))
+}
+
+/// Read from a craft's database: `None` when it is not there yet, an error
+/// when it is there but cannot be read. Never an empty result for damage.
+pub(crate) fn read_craft<T>(
     db_dir: Option<&Path>,
-    craft_id: &str,
-    filename: &str,
-) -> Option<Connection> {
-    open_ro(&resolve_craft_db(db_dir, craft_id, filename))
+    craft: &str,
+    read: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+) -> Result<Option<T>, SmbError> {
+    let id = craft.to_ascii_lowercase();
+    read_craft_file(
+        craft,
+        &resolve_craft_db(db_dir, &id, &format!("{id}.db")),
+        read,
+    )
+}
+
+/// [`read_craft`] for a database whose place is already known.
+pub fn read_craft_file<T>(
+    craft: &str,
+    path: &Path,
+    read: impl FnOnce(&Connection) -> rusqlite::Result<T>,
+) -> Result<Option<T>, SmbError> {
+    match path.try_exists() {
+        Ok(true) => {}
+        Ok(false) => return Ok(None),
+        Err(e) => return Err(unreadable(craft, path, e)),
+    }
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    Connection::open_with_flags(path, flags)
+        .and_then(|conn| {
+            conn.busy_timeout(std::time::Duration::from_millis(250))?;
+            read(&conn)
+        })
+        .map(Some)
+        .map_err(|e| unreadable(craft, path, e))
 }
 
 fn open_ro(path: &Path) -> Option<Connection> {
@@ -206,12 +246,12 @@ fn open_ro(path: &Path) -> Option<Connection> {
     Some(conn)
 }
 
-fn query_i64(conn: &Connection, sql: &str) -> i64 {
-    conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap_or(0)
+pub fn query_i64(conn: &Connection, sql: &str) -> rusqlite::Result<i64> {
+    conn.query_row(sql, [], |r| r.get(0))
 }
 
-fn query_usize(conn: &Connection, sql: &str) -> usize {
-    query_i64(conn, sql).max(0) as usize
+pub fn query_usize(conn: &Connection, sql: &str) -> rusqlite::Result<usize> {
+    query_i64(conn, sql).map(|n| n.max(0) as usize)
 }
 
 /// Where the embedded crafts keep their databases, resolved as the app does:
@@ -266,29 +306,33 @@ fn bill_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<BillInvoiceRow> {
 }
 
 /// BillCraft invoices with one of `statuses`, oldest due first. `None` when
-/// BillCraft has no database yet or it cannot be read.
-pub fn bill_invoices(db_dir: Option<&Path>, statuses: &[&str]) -> Option<Vec<BillInvoiceRow>> {
-    let conn = open_ro(&resolve_craft_db(db_dir, "billcraft", "billcraft.db"))?;
+/// BillCraft has no database yet.
+pub fn bill_invoices(
+    db_dir: Option<&Path>,
+    statuses: &[&str],
+) -> Result<Option<Vec<BillInvoiceRow>>, SmbError> {
     let marks = vec!["?"; statuses.len()].join(", ");
     let sql = format!(
         "SELECT {BILL_COLUMNS} FROM invoices WHERE status IN ({marks}) ORDER BY due_date, id"
     );
-    let mut stmt = conn.prepare(&sql).ok()?;
-    let rows = stmt
-        .query_map(rusqlite::params_from_iter(statuses.iter()), bill_row)
-        .ok()?;
-    Some(rows.filter_map(Result::ok).collect())
+    read_craft(db_dir, "BillCraft", |c| {
+        c.prepare(&sql)?
+            .query_map(rusqlite::params_from_iter(statuses.iter()), bill_row)?
+            .collect()
+    })
 }
 
 /// One BillCraft invoice by id.
-pub fn bill_invoice(db_dir: Option<&Path>, id: &str) -> Option<BillInvoiceRow> {
-    let conn = open_ro(&resolve_craft_db(db_dir, "billcraft", "billcraft.db"))?;
-    conn.query_row(
-        &format!("SELECT {BILL_COLUMNS} FROM invoices WHERE id = ?1"),
-        [id],
-        bill_row,
-    )
-    .ok()
+pub fn bill_invoice(db_dir: Option<&Path>, id: &str) -> Result<Option<BillInvoiceRow>, SmbError> {
+    read_craft(db_dir, "BillCraft", |c| {
+        c.query_row(
+            &format!("SELECT {BILL_COLUMNS} FROM invoices WHERE id = ?1"),
+            [id],
+            bill_row,
+        )
+        .optional()
+    })
+    .map(Option::flatten)
 }
 
 /// One StockCraft item, read-only.
@@ -301,50 +345,38 @@ pub struct StockRow {
     pub unit_cost_cents: i64,
 }
 
-/// StockCraft items at or below `at_most` units, or at or below their own
-/// minimum stock, lowest first.
-pub fn stock_low(db_dir: Option<&Path>, at_most: i64) -> Option<Vec<StockRow>> {
-    let conn = open_ro(&resolve_craft_db(db_dir, "stockcraft", "stockcraft.db"))?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT sku, name, qty_on_hand, min_stock, unit_cost_cents FROM items
-             WHERE qty_on_hand <= ?1 OR qty_on_hand <= min_stock ORDER BY qty_on_hand, sku",
-        )
-        .ok()?;
-    let rows = stmt
-        .query_map([at_most], |r| {
-            Ok(StockRow {
-                sku: r.get(0)?,
-                name: r.get(1)?,
-                qty_on_hand: r.get(2)?,
-                min_stock: r.get(3)?,
-                unit_cost_cents: r.get(4)?,
-            })
-        })
-        .ok()?;
-    Some(rows.filter_map(Result::ok).collect())
+fn stock_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<StockRow> {
+    Ok(StockRow {
+        sku: r.get(0)?,
+        name: r.get(1)?,
+        qty_on_hand: r.get(2)?,
+        min_stock: r.get(3)?,
+        unit_cost_cents: r.get(4)?,
+    })
 }
 
-/// Every StockCraft item, by SKU.
-pub fn stock_items(db_dir: Option<&Path>) -> Option<Vec<StockRow>> {
-    let conn = open_ro(&resolve_craft_db(db_dir, "stockcraft", "stockcraft.db"))?;
-    let mut stmt = conn
-        .prepare(
+/// StockCraft items at or below `at_most` units, or at or below their own
+/// minimum stock, lowest first. `None` when StockCraft has no database yet.
+pub fn stock_low(db_dir: Option<&Path>, at_most: i64) -> Result<Option<Vec<StockRow>>, SmbError> {
+    read_craft(db_dir, "StockCraft", |c| {
+        c.prepare(
+            "SELECT sku, name, qty_on_hand, min_stock, unit_cost_cents FROM items
+             WHERE qty_on_hand <= ?1 OR qty_on_hand <= min_stock ORDER BY qty_on_hand, sku",
+        )?
+        .query_map([at_most], stock_row)?
+        .collect()
+    })
+}
+
+/// Every StockCraft item, by SKU. `None` when StockCraft has no database yet.
+pub fn stock_items(db_dir: Option<&Path>) -> Result<Option<Vec<StockRow>>, SmbError> {
+    read_craft(db_dir, "StockCraft", |c| {
+        c.prepare(
             "SELECT sku, name, qty_on_hand, min_stock, unit_cost_cents FROM items ORDER BY sku",
-        )
-        .ok()?;
-    let rows = stmt
-        .query_map([], |r| {
-            Ok(StockRow {
-                sku: r.get(0)?,
-                name: r.get(1)?,
-                qty_on_hand: r.get(2)?,
-                min_stock: r.get(3)?,
-                unit_cost_cents: r.get(4)?,
-            })
-        })
-        .ok()?;
-    Some(rows.filter_map(Result::ok).collect())
+        )?
+        .query_map([], stock_row)?
+        .collect()
+    })
 }
 
 /// One open TaskCraft issue, read-only.
@@ -361,26 +393,23 @@ pub struct IssueRow {
 }
 
 /// TaskCraft issues not done or canceled, by project and number.
-pub fn open_issues(db_dir: Option<&Path>) -> Option<Vec<IssueRow>> {
+pub fn open_issues(db_dir: Option<&Path>) -> Result<Option<Vec<IssueRow>>, SmbError> {
     issues_where(db_dir, "i.status NOT IN ('done', 'canceled')")
 }
 
 /// TaskCraft issues that are not canceled, done ones included.
-pub fn live_issues(db_dir: Option<&Path>) -> Option<Vec<IssueRow>> {
+pub fn live_issues(db_dir: Option<&Path>) -> Result<Option<Vec<IssueRow>>, SmbError> {
     issues_where(db_dir, "i.status <> 'canceled'")
 }
 
-fn issues_where(db_dir: Option<&Path>, filter: &str) -> Option<Vec<IssueRow>> {
-    let conn = open_ro(&resolve_craft_db(db_dir, "taskcraft", "taskcraft.db"))?;
-    let mut stmt = conn
-        .prepare(&format!(
+fn issues_where(db_dir: Option<&Path>, filter: &str) -> Result<Option<Vec<IssueRow>>, SmbError> {
+    read_craft(db_dir, "TaskCraft", |c| {
+        c.prepare(&format!(
             "SELECT p.key || '-' || i.number, i.title, p.key, p.name, i.status, i.priority,
                     COALESCE(i.due_date, '')
              FROM issues i JOIN projects p ON p.id = i.project_id
              WHERE {filter} ORDER BY p.key, i.number"
-        ))
-        .ok()?;
-    let rows = stmt
+        ))?
         .query_map([], |r| {
             Ok(IssueRow {
                 key: r.get(0)?,
@@ -391,9 +420,9 @@ fn issues_where(db_dir: Option<&Path>, filter: &str) -> Option<Vec<IssueRow>> {
                 priority: r.get(5)?,
                 due_date: r.get(6)?,
             })
-        })
-        .ok()?;
-    Some(rows.filter_map(Result::ok).collect())
+        })?
+        .collect()
+    })
 }
 
 /// Collect live omnibus status and KPIs across all 15 embedded craft databases.
@@ -401,13 +430,9 @@ fn issues_where(db_dir: Option<&Path>, filter: &str) -> Option<Vec<IssueRow>> {
 /// otherwise standard per-user `%LOCALAPPDATA%\<craft>\<craft>.db` paths are checked.
 pub fn collect_status(db_dir: Option<&Path>) -> FleetStatus {
     let mut crafts = Vec::with_capacity(OMNIBUS_CRAFTS.len());
-    let mut crafts_online = 0usize;
     for meta in OMNIBUS_CRAFTS {
         let path = resolve_craft_db(db_dir, meta.id, meta.db_filename);
         let online = path.is_file();
-        if online {
-            crafts_online += 1;
-        }
         crafts.push(FleetCraftStatus {
             id: meta.id,
             name: meta.name,
@@ -420,106 +445,124 @@ pub fn collect_status(db_dir: Option<&Path>) -> FleetStatus {
 
     let mut k = FleetKpis::default();
     let mut kpi_sources = 0usize;
+    let mut unreadable: Vec<UnreadableCraft> = Vec::new();
+    let mut source =
+        |craft: &str, fill: &mut dyn FnMut(&Connection) -> rusqlite::Result<()>| match read_craft(
+            db_dir,
+            craft,
+            |c| fill(c),
+        ) {
+            Ok(Some(())) => kpi_sources += 1,
+            Ok(None) => {}
+            Err(e) => unreadable.push(UnreadableCraft {
+                craft: craft.into(),
+                reason: e.to_string(),
+            }),
+        };
 
-    if let Some(c) = open_ro(&resolve_craft_db(db_dir, "billcraft", "billcraft.db")) {
-        kpi_sources += 1;
+    source("BillCraft", &mut |c| {
         k.bill_open_invoices =
-            query_usize(&c, "SELECT COUNT(*) FROM invoices WHERE status = 'issued'");
+            query_usize(c, "SELECT COUNT(*) FROM invoices WHERE status = 'issued'")?;
         k.bill_overdue_invoices = query_usize(
-            &c,
+            c,
             "SELECT COUNT(*) FROM invoices WHERE status = 'overdue' OR (status = 'issued' AND due_date < date('now'))",
-        );
+        )?;
         k.bill_receivables_cents = query_i64(
-            &c,
+            c,
             "SELECT COALESCE(SUM(gross_cents), 0) FROM invoices WHERE status IN ('issued', 'overdue')",
-        );
+        )?;
         k.bill_overdue_cents = query_i64(
-            &c,
+            c,
             "SELECT COALESCE(SUM(gross_cents), 0) FROM invoices WHERE status = 'overdue' OR (status = 'issued' AND due_date < date('now'))",
-        );
-    }
+        )?;
+        Ok(())
+    });
 
-    if let Some(c) = open_ro(&resolve_craft_db(db_dir, "spendcraft", "spendcraft.db")) {
-        kpi_sources += 1;
+    source("SpendCraft", &mut |c| {
         k.spend_pending_claims = query_usize(
-            &c,
+            c,
             "SELECT COUNT(*) FROM expense_claims WHERE status = 'submitted'",
-        );
+        )?;
         k.spend_total_cents = query_i64(
-            &c,
+            c,
             "SELECT COALESCE(SUM(amount_cents), 0) FROM expense_claims",
-        );
-    }
+        )?;
+        Ok(())
+    });
 
-    if let Some(c) = open_ro(&resolve_craft_db(db_dir, "gaincraft", "gaincraft.db")) {
-        kpi_sources += 1;
-        k.gain_active_accounts = query_usize(&c, "SELECT COUNT(*) FROM accounts WHERE active = 1");
+    source("GainCraft", &mut |c| {
+        k.gain_active_accounts = query_usize(c, "SELECT COUNT(*) FROM accounts WHERE active = 1")?;
         k.gain_arr_cents = query_i64(
-            &c,
+            c,
             "SELECT COALESCE(SUM(arr_cents), 0) FROM accounts WHERE active = 1",
-        );
+        )?;
         k.gain_at_risk = query_usize(
-            &c,
+            c,
             "SELECT COUNT(*) FROM accounts a
              JOIN snapshots s ON s.account_id = a.id
              WHERE a.active = 1
                AND s.date = (SELECT MAX(s2.date) FROM snapshots s2 WHERE s2.account_id = a.id)
                AND (s.band = 'red' OR s.score < 40)",
-        );
-    }
+        )?;
+        Ok(())
+    });
 
-    if let Some(c) = open_ro(&resolve_craft_db(db_dir, "taskcraft", "taskcraft.db")) {
-        kpi_sources += 1;
+    source("TaskCraft", &mut |c| {
         k.task_open_issues = query_usize(
-            &c,
+            c,
             "SELECT COUNT(*) FROM issues WHERE status NOT IN ('done', 'canceled')",
-        );
-    }
+        )?;
+        Ok(())
+    });
 
-    if let Some(c) = open_ro(&resolve_craft_db(db_dir, "deskcraft", "deskcraft.db")) {
-        kpi_sources += 1;
+    source("DeskCraft", &mut |c| {
         k.desk_open_tickets = query_usize(
-            &c,
+            c,
             "SELECT COUNT(*) FROM tickets WHERE status NOT IN ('solved', 'closed')",
-        );
-    }
+        )?;
+        Ok(())
+    });
 
-    if let Some(c) = open_ro(&resolve_craft_db(db_dir, "stockcraft", "stockcraft.db")) {
-        kpi_sources += 1;
+    source("StockCraft", &mut |c| {
         k.stock_low_items = query_usize(
-            &c,
+            c,
             "SELECT COUNT(*) FROM items WHERE qty_on_hand <= min_stock",
-        );
-    }
+        )?;
+        Ok(())
+    });
 
-    if let Some(c) = open_ro(&resolve_craft_db(db_dir, "assetcraft", "assetcraft.db")) {
-        kpi_sources += 1;
-        k.asset_total = query_usize(&c, "SELECT COUNT(*) FROM assets WHERE disposed_on IS NULL");
-    }
+    source("AssetCraft", &mut |c| {
+        k.asset_total = query_usize(c, "SELECT COUNT(*) FROM assets WHERE disposed_on IS NULL")?;
+        Ok(())
+    });
 
-    if let Some(c) = open_ro(&resolve_craft_db(db_dir, "teamcraft", "teamcraft.db")) {
-        kpi_sources += 1;
-        k.team_employees = query_usize(&c, "SELECT COUNT(*) FROM employees WHERE active = 1");
+    source("TeamCraft", &mut |c| {
+        k.team_employees = query_usize(c, "SELECT COUNT(*) FROM employees WHERE active = 1")?;
         k.team_pending_leave =
-            query_usize(&c, "SELECT COUNT(*) FROM leaves WHERE status = 'requested'");
+            query_usize(c, "SELECT COUNT(*) FROM leaves WHERE status = 'requested'")?;
         k.team_azg_violations = query_usize(
-            &c,
+            c,
             "SELECT COUNT(*) FROM violations WHERE cleared_at IS NULL",
-        );
-    }
+        )?;
+        Ok(())
+    });
 
-    if let Some(c) = open_ro(&resolve_craft_db(db_dir, "hirecraft", "hirecraft.db")) {
-        kpi_sources += 1;
+    source("HireCraft", &mut |c| {
         k.hire_open_reqs = query_usize(
-            &c,
+            c,
             "SELECT COUNT(*) FROM job_requisitions WHERE status = 'open'",
-        );
-    }
+        )?;
+        Ok(())
+    });
 
+    for craft in &mut crafts {
+        craft.online = craft.online && !unreadable.iter().any(|u| u.craft == craft.name);
+    }
     FleetStatus {
         crafts_total: OMNIBUS_CRAFTS.len(),
-        crafts_online,
+        crafts_online: crafts.iter().filter(|c| c.online).count(),
         kpi_sources_online: kpi_sources,
+        unreadable,
         kpis: k,
         crafts,
     }
@@ -690,7 +733,7 @@ mod tests {
     fn row_readers_read_bill_stock_and_task_dbs_and_miss_cleanly() -> Result<(), String> {
         let dir = std::env::temp_dir().join(format!("smbcraft_rows_{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        assert!(bill_invoices(Some(&dir), &["issued"]).is_none());
+        assert_eq!(bill_invoices(Some(&dir), &["issued"]), Ok(None));
         let c = Connection::open(dir.join("billcraft.db")).map_err(|e| e.to_string())?;
         c.execute_batch(
             "CREATE TABLE invoices (id TEXT PRIMARY KEY, customer_id TEXT, customer_name TEXT, customer_email TEXT,
@@ -717,20 +760,26 @@ mod tests {
              INSERT INTO issues VALUES (2, 1, 2, 'Closed', 'done', 'low', NULL);",
         )
         .map_err(|e| e.to_string())?;
-        let open = bill_invoices(Some(&dir), &["issued", "overdue"]).ok_or("no bill db")?;
+        let text = |e: SmbError| e.to_string();
+        let open = bill_invoices(Some(&dir), &["issued", "overdue"])
+            .map_err(text)?
+            .ok_or("no bill db")?;
         assert_eq!(open.len(), 1);
         assert_eq!(open[0].customer_email, "a@x.invalid");
         assert_eq!(
-            bill_invoice(Some(&dir), "INV-2").map(|i| i.notes),
+            bill_invoice(Some(&dir), "INV-2")
+                .map_err(text)?
+                .map(|i| i.notes),
             Some("x".into())
         );
         let low: Vec<String> = stock_low(Some(&dir), 5)
+            .map_err(text)?
             .ok_or("no stock db")?
             .into_iter()
             .map(|r| r.sku)
             .collect();
         assert_eq!(low, vec!["MUG", "TEE"]);
-        let issues = open_issues(Some(&dir)).ok_or("no task db")?;
+        let issues = open_issues(Some(&dir)).map_err(text)?.ok_or("no task db")?;
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].key, "OPS-1");
         let _ = std::fs::remove_dir_all(&dir);

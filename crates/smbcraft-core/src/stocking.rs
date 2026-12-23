@@ -53,11 +53,16 @@ impl SmbEngine {
 
     /// The products everything reads: SMBCraft's own, or StockCraft's items
     /// in SMBCraft's shape when linked (price = average unit cost).
+    /// Empty when StockCraft cannot be read; [`Self::unreadable_crafts`] says so.
     pub fn products_view(&self) -> Vec<ProductItem> {
+        self.read_products().unwrap_or_default()
+    }
+
+    pub(crate) fn read_products(&self) -> Result<Vec<ProductItem>, SmbError> {
         let Some(links) = self.links.as_ref() else {
-            return self.ws.products.clone();
+            return Ok(self.ws.products.clone());
         };
-        fleet::stock_items(links.db_dir.as_deref())
+        Ok(fleet::stock_items(links.db_dir.as_deref())?
             .unwrap_or_default()
             .into_iter()
             .map(|r| ProductItem {
@@ -67,7 +72,7 @@ impl SmbEngine {
                 unit_price_cents: r.unit_cost_cents,
                 stock_qty: r.qty_on_hand,
             })
-            .collect()
+            .collect())
     }
 
     /// A new StockCraft item, with `stock_qty` received at `unit_cost_cents`

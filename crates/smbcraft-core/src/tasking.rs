@@ -88,11 +88,16 @@ impl SmbEngine {
 
     /// The tasks everything reads: SMBCraft's own, or TaskCraft's issues in
     /// SMBCraft's shape when linked (canceled left out).
+    /// Empty when TaskCraft cannot be read; [`Self::unreadable_crafts`] says so.
     pub fn tasks_view(&self) -> Vec<TaskItem> {
+        self.read_tasks().unwrap_or_default()
+    }
+
+    pub(crate) fn read_tasks(&self) -> Result<Vec<TaskItem>, SmbError> {
         let Some(links) = self.links.as_ref() else {
-            return self.ws.tasks.clone();
+            return Ok(self.ws.tasks.clone());
         };
-        fleet::live_issues(links.db_dir.as_deref())
+        Ok(fleet::live_issues(links.db_dir.as_deref())?
             .unwrap_or_default()
             .into_iter()
             .map(|r| TaskItem {
@@ -102,7 +107,7 @@ impl SmbEngine {
                 title: r.title,
                 project: r.project_key,
             })
-            .collect()
+            .collect())
     }
 
     /// File a task in TaskCraft. `None` when SMBCraft is not linked.

@@ -260,6 +260,27 @@ pub struct LedgerSummary {
     pub active_member_count: usize,
     pub wiki_page_count: usize,
     pub product_count: usize,
+    /// Linked crafts that could not be read: the figures above leave their
+    /// records out and must not be shown as complete.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unreadable: Vec<UnreadableCraft>,
+}
+
+impl LedgerSummary {
+    /// One of these crafts could not be read.
+    pub fn lacks(&self, crafts: &[&str]) -> bool {
+        self.unreadable
+            .iter()
+            .any(|u| crafts.contains(&u.craft.as_str()))
+    }
+}
+
+/// An embedded craft whose database is there but cannot be read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnreadableCraft {
+    /// Its name, e.g. BillCraft.
+    pub craft: String,
+    pub reason: String,
 }
 
 /// Reminders sent for one BillCraft invoice.

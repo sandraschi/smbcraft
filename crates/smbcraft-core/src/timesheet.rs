@@ -492,7 +492,7 @@ impl SmbEngine {
                     .map(|i| self.ws.time_entries[*i].date.clone())
                     .max()
                     .unwrap_or_default();
-                if let Some(root) = self.craft_links().map(|l| l.bus_root.clone()) {
+                if let Some(root) = self.book_links().map(|l| l.bus_root.clone()) {
                     return self
                         .bill_time_in_billcraft(&root, &client_id, &picked, minutes, amount);
                 }

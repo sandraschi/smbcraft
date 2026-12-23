@@ -122,25 +122,29 @@ impl SmbEngine {
 
     /// The contracts everything reads: SMBCraft's own, or ContractCraft's in
     /// SMBCraft's shape when linked (cancelled left out).
+    /// Empty when ContractCraft cannot be read; [`Self::unreadable_crafts`]
+    /// says so.
     pub fn contracts_view(&self) -> Vec<Contract> {
+        self.read_contracts().unwrap_or_default()
+    }
+
+    pub(crate) fn read_contracts(&self) -> Result<Vec<Contract>, SmbError> {
         let Some(links) = self.links.as_ref() else {
-            return self.ws.contracts.clone();
+            return Ok(self.ws.contracts.clone());
         };
         let path =
             fleet::craft_db_path(links.db_dir.as_deref(), "contractcraft", "contractcraft.db");
-        if !path.exists() {
-            return Vec::new();
+        let fail = |why: String| fleet::unreadable("ContractCraft", &path, why);
+        if !path.try_exists().map_err(|e| fail(e.to_string()))? {
+            return Ok(Vec::new());
         }
-        let Ok(store) = Contracts::open(&path) else {
-            return Vec::new();
-        };
         let today = self.today();
-        store
-            .contracts(None, None)
-            .unwrap_or_default()
+        Ok(Contracts::open(&path)
+            .and_then(|store| store.contracts(None, None))
+            .map_err(|e| fail(e.to_string()))?
             .iter()
             .filter_map(|c| self.contract_of(c, today))
-            .collect()
+            .collect())
     }
 
     /// A ContractCraft draft for an SMBCraft client. `None` when not linked.

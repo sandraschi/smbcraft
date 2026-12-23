@@ -21,10 +21,11 @@
 //! - Deleting discards an open draft, or reverses (Storno) a booked entry; a
 //!   ledger never loses an entry. Changes are not undoable from SMBCraft.
 //!
-//! Unlinked (headless demo, tests) SMBCraft keeps using its own expenses.
+//! Unlinked (headless demo, tests) and outside Austria (see [`crate::linked`])
+//! SMBCraft keeps using its own expenses.
 
 use crate::model::Expense;
-use crate::{fleet, SmbEngine, SmbError};
+use crate::{fleet, CraftLinks, SmbEngine, SmbError};
 use buchcraft_store::{BuchError, EntryInput, Kreis, Ledger};
 use chrono::NaiveDate;
 use craft_biz::Money;
@@ -126,28 +127,37 @@ impl SmbEngine {
     /// BuchCraft's ledger on the linked `buchcraft.db` (created when it is
     /// not there yet, as BuchCraft does); `None` when SMBCraft is not linked.
     fn ledger(&self) -> Option<Result<Ledger, SmbError>> {
-        let links = self.links.as_ref()?;
+        let links = self.book_links()?;
         let path = fleet::craft_db_path(links.db_dir.as_deref(), "buchcraft", "buchcraft.db");
         Some(Ledger::open(&path).map_err(buch_err))
     }
 
     /// The expenses everything reads: SMBCraft's own, or BuchCraft's booked
     /// expense lines and SMBCraft's open drafts (net) when linked.
+    /// Empty when BuchCraft cannot be read; [`Self::unreadable_crafts`] says so.
     pub fn expenses_view(&self) -> Vec<Expense> {
-        let Some(links) = self.links.as_ref() else {
-            return self.ws.expenses.clone();
-        };
-        let Some(conn) = fleet::open_craft_ro(links.db_dir.as_deref(), "buchcraft", "buchcraft.db")
-        else {
-            return Vec::new();
-        };
+        self.read_expenses().unwrap_or_default()
+    }
+
+    pub(crate) fn read_expenses(&self) -> Result<Vec<Expense>, SmbError> {
+        match self.book_links() {
+            Some(links) => Self::buchcraft_expenses(links),
+            None => Ok(self.ws.expenses.clone()),
+        }
+    }
+
+    pub(crate) fn buchcraft_expenses(links: &CraftLinks) -> Result<Vec<Expense>, SmbError> {
+        fleet::read_craft(links.db_dir.as_deref(), "BuchCraft", Self::expense_rows)
+            .map(Option::unwrap_or_default)
+    }
+
+    fn expense_rows(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<Expense>> {
         let names: BTreeMap<i64, String> = conn
             .prepare("SELECT number, name FROM accounts")
             .and_then(|mut s| {
                 s.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?
                     .collect()
-            })
-            .unwrap_or_default();
+            })?;
         let mut out: Vec<Expense> = conn
             .prepare(
                 "SELECT e.id, e.entry_date, e.description, l.account, SUM(l.amount_cents),
@@ -176,8 +186,7 @@ impl SmbEngine {
                     })
                 })?
                 .collect()
-            })
-            .unwrap_or_default();
+            })?;
         let drafts: Vec<(i64, String)> = conn
             .prepare(
                 "SELECT id, input_json FROM drafts WHERE status = 'open' AND source = ?1 AND kind = ?2 ORDER BY id",
@@ -185,12 +194,15 @@ impl SmbEngine {
             .and_then(|mut s| {
                 s.query_map([SOURCE, KIND], |r| Ok((r.get(0)?, r.get(1)?)))?
                     .collect()
-            })
-            .unwrap_or_default();
+            })?;
         for (id, json) in drafts {
-            let Ok(input) = serde_json::from_str::<EntryInput>(&json) else {
-                continue;
-            };
+            let input: EntryInput = serde_json::from_str(&json).map_err(|e| {
+                rusqlite::Error::FromSqlConversionFailure(
+                    1,
+                    rusqlite::types::Type::Text,
+                    Box::new(e),
+                )
+            })?;
             let Some(line) = input.lines.first() else {
                 continue;
             };
@@ -209,7 +221,7 @@ impl SmbEngine {
                 notes: "draft, waiting for approval in BuchCraft".into(),
             });
         }
-        out
+        Ok(out)
     }
 
     /// A BuchCraft draft booking for a paid vendor bill. `None` when SMBCraft

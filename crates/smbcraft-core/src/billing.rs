@@ -13,10 +13,11 @@
 //! - BillCraft keeps no reminder count; SMBCraft's `bill_reminders` do.
 //! - Changes in BillCraft are not undoable from SMBCraft.
 //!
-//! Unlinked (headless demo, tests) SMBCraft keeps using its own invoices.
+//! Unlinked (headless demo, tests) and outside Austria (see [`crate::linked`])
+//! SMBCraft keeps using its own invoices.
 
 use crate::model::{Invoice, InvoiceStatus, SmbWorkspace};
-use crate::{fleet, SmbEngine, SmbError};
+use crate::{fleet, CraftLinks, SmbEngine, SmbError};
 use billcraft_core::{BillService, BillStore, InvoiceStatus as BillStatus};
 use chrono::NaiveDate;
 use craft_biz::bus::Bus;
@@ -53,7 +54,7 @@ impl SmbEngine {
     /// BillCraft's service on the linked `billcraft.db` (created when it is
     /// not there yet, as BillCraft does); `None` when SMBCraft is not linked.
     pub(crate) fn bill_service(&self) -> Option<Result<BillService, SmbError>> {
-        let links = self.links.as_ref()?;
+        let links = self.book_links()?;
         let path = fleet::craft_db_path(links.db_dir.as_deref(), "billcraft", "billcraft.db");
         Some((|| {
             if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
@@ -69,14 +70,23 @@ impl SmbEngine {
 
     /// The invoices everything reads: SMBCraft's own, or BillCraft's in
     /// SMBCraft's shape when linked (amount = gross, canceled left out).
+    /// Empty when BillCraft cannot be read; [`Self::unreadable_crafts`] says so.
     pub fn invoices_view(&self) -> Vec<Invoice> {
-        let Some(links) = self.links.as_ref() else {
-            return self.ws.invoices.clone();
-        };
-        fleet::bill_invoices(
+        self.read_invoices().unwrap_or_default()
+    }
+
+    pub(crate) fn read_invoices(&self) -> Result<Vec<Invoice>, SmbError> {
+        match self.book_links() {
+            Some(links) => self.billcraft_invoices(links),
+            None => Ok(self.ws.invoices.clone()),
+        }
+    }
+
+    pub(crate) fn billcraft_invoices(&self, links: &CraftLinks) -> Result<Vec<Invoice>, SmbError> {
+        let rows = fleet::bill_invoices(
             links.db_dir.as_deref(),
             &["draft", "issued", "overdue", "paid"],
-        )
+        )?
         .unwrap_or_default()
         .into_iter()
         .filter_map(|r| {
@@ -98,7 +108,8 @@ impl SmbEngine {
                 last_reminder: sent.map(|x| x.last.clone()).unwrap_or_default(),
             })
         })
-        .collect()
+        .collect();
+        Ok(rows)
     }
 
     /// The workspace with BillCraft's invoices, TaskCraft's tasks,
