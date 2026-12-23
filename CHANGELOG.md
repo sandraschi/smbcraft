@@ -8,6 +8,7 @@
 - A database that cannot be opened is never replaced by the demo. `smbcraft-mcp` exits with an error; the app shows the demo company, says so, and saves nowhere.
 - A change that could not be saved is reported as an error: the MCP tool call fails and the change is dropped, and CLI commands exit with code 1.
 - A new database starts as an empty company. The first start asks "Start my company" or "Explore the demo". Demo records show a DEMO badge in the top bar. The CLI and MCP server also start empty, so examples that use demo ids need the demo loaded first.
+- Importing your company from SetupCraft now removes the demo's records, such as its bank balance of EUR 24,650 and its two assets. They used to stay in your company. Records you added yourself stay, and undo brings the demo back.
 - Starting a company over the demo now also removes the demo's team members, time entries, reminders and workflow runs.
 - README has an Install section and corrected figures (72 MB app, 24 MB installer, 18 embedded apps, 72 MCP tools). The Storytold checklist no longer claims a fresh-clone build.
 

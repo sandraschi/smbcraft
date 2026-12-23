@@ -80,6 +80,8 @@ pub fn bootstrap_company(
             engine.ws.demo = false;
         }
     }
+    // Without a reset the user's own records stay, but never the demo's.
+    engine.ws.drop_demo_records();
 
     engine.ws.title = format!("{clean_name} ({})", form.short_name);
     engine.ws.jurisdiction = country;

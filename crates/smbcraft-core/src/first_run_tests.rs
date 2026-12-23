@@ -106,3 +106,47 @@ fn a_named_company_from_before_the_mark_is_not_taken_for_the_demo() -> Result<()
     let _ = std::fs::remove_file(&path);
     Ok(())
 }
+
+/// Both SetupCraft hand-overs name the company without a reset, so the demo's
+/// records have to go by themselves and the user's own have to stay.
+#[test]
+fn a_setupcraft_hand_over_drops_the_demo_but_keeps_the_users_records() -> Result<(), SmbError> {
+    let founding = serde_json::json!({
+        "company_name": "Probe Werkstatt", "country": "AT", "currency": "EUR",
+        "mode": "solo", "form_id": "at_epu"
+    });
+    let onboarded = serde_json::json!({"company": {"name": "Probe Werkstatt"}});
+    for payload in [founding, onboarded] {
+        let demo = SmbEngine::new_with_demo().ws;
+        let mut engine = SmbEngine::new_with_demo();
+        let own_asset = crate::model::Asset {
+            id: "ast_own".into(),
+            ..demo.assets[0].clone()
+        };
+        let own_invoice = crate::model::Invoice {
+            id: "inv_own".into(),
+            ..demo.invoices[0].clone()
+        };
+        engine.ws.assets.push(own_asset.clone());
+        engine.ws.invoices.push(own_invoice.clone());
+        if payload.get("form_id").is_some() {
+            engine.import_founding_payload(&payload)?;
+        } else {
+            engine.import_setupcraft_payload(&payload)?;
+        }
+        let ws = &engine.ws;
+        assert!(!ws.demo);
+        assert_eq!(ws.assets, [own_asset]);
+        assert_eq!(ws.invoices, std::slice::from_ref(&own_invoice));
+        // The client of the user's invoice stays, the other demo clients go.
+        assert!(ws.clients.iter().all(|c| c.id == own_invoice.client_id));
+        assert_eq!(ws.clients.len(), 1);
+        assert!(ws.members.is_empty() && ws.expenses.is_empty() && ws.contracts.is_empty());
+        assert_eq!(ws.accounts.iter().map(|a| a.balance_cents).sum::<i64>(), 0);
+        // One undo brings the demo back.
+        assert_eq!(dispatch(&mut engine, Command::Undo)["ok"], true);
+        assert!(engine.ws.demo);
+        assert_eq!(engine.ws.accounts, demo.accounts);
+    }
+    Ok(())
+}

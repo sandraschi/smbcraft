@@ -72,6 +72,10 @@ impl SmbEngine {
             .and_then(Value::as_str)
             .filter(|s| !s.trim().is_empty())
         {
+            if self.ws.demo {
+                self.snapshot_for_undo();
+                self.ws.drop_demo_records();
+            }
             self.ws.title = name.to_string();
             report.company_name = name.to_string();
         }

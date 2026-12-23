@@ -391,6 +391,52 @@ pub struct SmbWorkspace {
     pub demo: bool,
 }
 
+impl SmbWorkspace {
+    /// Take the demo company's records out and drop the mark; does nothing
+    /// without the mark. Records the user added stay, and so do the demo
+    /// clients, contracts and people they refer to.
+    pub(crate) fn drop_demo_records(&mut self) {
+        if !self.demo {
+            return;
+        }
+        let demo = seed_demo_workspace();
+        self.time_entries
+            .retain(|t| demo.time_entries.iter().all(|d| d.id != t.id));
+        self.invoices
+            .retain(|i| demo.invoices.iter().all(|d| d.id != i.id));
+        let (times, invoices) = (&self.time_entries, &self.invoices);
+        self.contracts.retain(|c| {
+            demo.contracts.iter().all(|d| d.id != c.id)
+                || times.iter().any(|t| t.contract_id == c.id)
+        });
+        let contracts = &self.contracts;
+        self.clients.retain(|c| {
+            demo.clients.iter().all(|d| d.id != c.id)
+                || times.iter().any(|t| t.client_id == c.id)
+                || invoices.iter().any(|i| i.client_id == c.id)
+                || contracts.iter().any(|k| k.client_id == c.id)
+        });
+        self.members.retain(|m| {
+            demo.members.iter().all(|d| d.id != m.id) || times.iter().any(|t| t.member_id == m.id)
+        });
+        self.expenses
+            .retain(|e| demo.expenses.iter().all(|d| d.id != e.id));
+        self.tasks
+            .retain(|t| demo.tasks.iter().all(|d| d.id != t.id));
+        self.accounts
+            .retain(|a| demo.accounts.iter().all(|d| d.id != a.id));
+        self.assets
+            .retain(|a| demo.assets.iter().all(|d| d.id != a.id));
+        self.wiki_pages
+            .retain(|w| demo.wiki_pages.iter().all(|d| d.id != w.id));
+        self.products
+            .retain(|p| demo.products.iter().all(|d| d.id != p.id));
+        // Every snapshot taken so far holds the demo's figures.
+        self.snapshots.clear();
+        self.demo = false;
+    }
+}
+
 /// A company with no records: what a new database starts with. The empty
 /// title marks a company that has not been named yet.
 pub fn empty_workspace() -> SmbWorkspace {
