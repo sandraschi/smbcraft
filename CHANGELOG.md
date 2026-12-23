@@ -3,6 +3,12 @@
 ## Unreleased
 
 - Shared window library updated to craft-biz v0.3.9, together with all embedded crafts. StockCraft's Inventory page has sortable columns, Copy CSV and a detail pane.
+- Two programs on one database no longer erase each other's work. Every save is counted; the app, the CLI and the MCP server refuse to save over changes they have not loaded. The MCP server loads the current data before each request and writes nothing for read-only requests. When the app's save is refused it loads the current data and asks you to repeat the last change.
+- A database that cannot be opened is never replaced by the demo. `smbcraft-mcp` exits with an error; the app shows the demo company, says so, and saves nowhere.
+- A change that could not be saved is reported as an error: the MCP tool call fails and the change is dropped, and CLI commands exit with code 1.
+- A new database starts as an empty company. The first start asks "Start my company" or "Explore the demo". Demo records show a DEMO badge in the top bar. The CLI and MCP server also start empty, so examples that use demo ids need the demo loaded first.
+- Starting a company over the demo now also removes the demo's team members, time entries, reminders and workflow runs.
+- README has an Install section and corrected figures (72 MB app, 24 MB installer, 18 embedded apps, 72 MCP tools). The Storytold checklist no longer claims a fresh-clone build.
 
 ## 0.4.0 - 2026-12-22
 

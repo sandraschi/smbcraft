@@ -13,6 +13,7 @@ SMBCraft is a **pure-Rust, local-first Small Business & Freelancer Backoffice Su
 SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (`helmcraft`, `billcraft`, `buchcraft`, `spendcraft`, `moneycraft`, `gaincraft`, `contractcraft`, `assetcraft`, `stockcraft`, `taskcraft`, `deskcraft`, `teamcraft`, `hirecraft`, `wikicraft`, `formcraft`), plus SMBCraft's own Workflows (`FlowCraft`), Timesheets (`TimeCraft`), and live-grounded `AI Assistant`.
 
 - Launch with `.\start.ps1` (or `start.bat`, or `target\release\smbcraft-app.exe`).
+- The first start shows an empty company and asks **Start my company** (opens SetupCraft) or **Explore the demo** (loads the demo company into SMBCraft's own records only). Demo records show a **DEMO** badge in the top bar.
 - Open **File > Seed All Craft DBs (Demo Company)** to seed SMBCraft and the embedded SuiteApp databases in one click.
 - Use the **Sun/Moon** button or **Skin** menu in the status bar (`Ctrl+Shift+T`) to switch between **10 WCAG-verified skins** (`Midnight`, `Daylight`, `Fjord`, `Sakura`, `Ember`, `Carbon Studio`, `Star Trek LCARS`, `Baroque Velvet & Gold`, `Synthwave Outrun`, `High Contrast`).
 - Press **`Ctrl+K`** to run any command OR search live records across `WikiCraft`, `GainCraft`, `BillCraft`, `TaskCraft`, `DeskCraft`, and `StockCraft`.
@@ -63,7 +64,7 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
   - `.\start.ps1 -Cli add-expense --vendor "Conrad" --category Hardware --amount-cents 4900`
   - `.\start.ps1 -Cli add-task --title "File VAT" --priority high` / `toggle-task tsk_001`
   - `.\start.ps1 -Cli save-snapshot --note "Monthly close"`
-- **MCP Stdio Server (69 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
+- **MCP Stdio Server (72 tools, protocol `2026-07-28`, see [MCP Server](#mcp-server))**: `.\start.ps1 -Mcp` (or `cargo run -p smbcraft-mcp -- mcp`; `.mcpb` manifest in `mcpb/manifest.json`)
 - **Shortcuts**: `Ctrl + K` Command Palette, `Ctrl + Z` undo, `Ctrl + Y` redo, `F1` Help, `Ctrl + Mouse Wheel` zoom.
 - **Command Palette by keyboard**: type, press the down arrow to enter the list, `Enter` to run, `Esc` to close.
 - **Demo data**: loading it replaces SMBCraft's own records after you confirm. A dated copy of `smbcraft.db` is saved beside it first; the embedded crafts' databases get demo records added and are not copied.
@@ -204,7 +205,7 @@ Without links (headless demo, tests) SMBCraft uses its own records for all of th
 
 ## MCP Server
 
-`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 69 tools. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
+`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 72 tools: the 69 typed tools listed below, the app tool, `smb_commands` (every command id with its parameters) and `smb_execute` (run any command by id). It loads the current data before every request and refuses to save over changes it has not loaded, so the desktop app and an agent can be open at the same time. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
 
 ### Connect a client
 
