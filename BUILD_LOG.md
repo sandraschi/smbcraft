@@ -1,5 +1,16 @@
 # SMBCraft Build Log
 
+## 2026-12-24 -- v0.5.0 (full release)
+
+- **Gates**: `cargo run -p xtask -- ci`, all 7 steps (fmt, clippy, 302 tests passed and 1 ignored, assets, layers, wasm, deny) on the release commit's content. `scripts/release.ps1` then ran with `-SkipGates`, because those gates had just passed on the same files.
+- **Where it was built**: `D:\Dev\_relbuild\smbcraft-0.5.0`, clean clones from GitHub of smbcraft, its 18 sibling crafts and databasecraft (moneycraft needs it), `CARGO_TARGET_DIR` outside the repo, `LOCALAPPDATA` pointed at an empty folder. Another session was pushing to the crafts that morning, so the commits were recorded before the build.
+- **Commits built from**: smbcraft 38300e6 (release commit on 0682fb1), assetcraft 6af2df0, billcraft 959a943, buchcraft 7a7e8ed, contractcraft 49456fa, dealcraft 14ec2ee, deskcraft 9061aa3, formcraft ce7f062, gaincraft 338be1a, helmcraft 18b9ae6, hirecraft 0780a4e, moneycraft eba4141, setupcraft 7f0fc29, shopcraft ff09ec4, spendcraft 8a0720f, stockcraft bd07bfd, taskcraft f98d984, teamcraft f2aefac, wikicraft d890f54, databasecraft 539f023. craft-biz is the git tag v0.3.11.
+- **First release build failed**: `rustc-LLVM ERROR: out of memory` in `lopdf` with 6 build jobs while other sessions were compiling. The second run with `CARGO_BUILD_JOBS=3` passed.
+- **Installer audit**: `installer/craft-installer.nsi` is the vendored per-user script, unchanged since v0.4.0. `TAURI_PRODUCTION_PITFALLS.md` sections A to J are about a Tauri webview with a Python backend; of them only the per-user paths and the close-the-running-app hook apply here, and both are in the script.
+- **Checks on the shipped files**: checksums, silent install, MCP `initialize` and `tools/list` (73 tools) and `status` from the installed programs, `smbcraft-app --smoke`, silent uninstall with no folder, registry key or Start Menu entry left. The window was not opened and not looked at.
+- **Sizes**: app 80.6 MB, mcp 19.3 MB (9.5 MB in v0.4.0; the backup code is new), setup 28.3 MB, portable zip 40.2 MB, mcpb 7.7 MB.
+- **Result**: GitHub release v0.5.0 with 6 assets; digests on GitHub match the local files. The manual was not rebuilt; README links to the v0.4.0 manual.
+
 ## 2026-12-22 -- v0.4.0 (full release)
 
 - **Gates**: `cargo run -p xtask -- ci`, all 7 steps (fmt, clippy, 248 tests passed and 1 ignored, assets, layers, wasm, deny), then the same tests again in `scripts/release.ps1`.

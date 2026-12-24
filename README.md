@@ -2,7 +2,7 @@
 
 Pure-Rust, local-first Small Business & Freelancer Backoffice Suite embedding **18 full standalone back-office craft applications** in-process, with a unified CLI + MCP `2026-07-28` command bus, live cross-DB executive telemetry, 10 DJCraft-inspired WCAG-checked skins, and SQLite (`rusqlite 0.43`) persistence.
 
-SMBCraft consolidates complete small-business operations into a single 72 MB native GPU desktop workbench (`smbcraft-app`; the installer is 24 MB) and headless automation server (`smbcraft-mcp`) with zero Electron, zero cloud lock-in, and zero runtime dependencies.
+SMBCraft consolidates complete small-business operations into a single 81 MB native GPU desktop workbench (`smbcraft-app`; the installer is 28 MB) and headless automation server (`smbcraft-mcp`) with zero Electron, zero cloud lock-in, and zero runtime dependencies.
 
 ![SMBCraft Executive Overview](docs/screenshots/00_overview_midnight.png)
 
