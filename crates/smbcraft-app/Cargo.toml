@@ -14,7 +14,7 @@ workspace = true
 smbcraft-core = { path = "../smbcraft-core" }
 smbcraft-ai = { path = "../smbcraft-ai" }
 smbcraft-backup = { path = "../smbcraft-backup" }
-craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", tag = "v0.3.10" }
+craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", tag = "v0.3.11" }
 assetcraft-app = { path = "../../../assetcraft/crates/assetcraft-app" }
 billcraft-app = { path = "../../../billcraft/crates/billcraft-app" }
 buchcraft-app = { path = "../../../buchcraft/crates/buchcraft-app" }
