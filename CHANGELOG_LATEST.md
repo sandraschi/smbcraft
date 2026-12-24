@@ -1,3 +1,43 @@
+# SmbCraft v0.5.0
+
+Changes since v0.4.0.
+
+## What is new
+
+- A new database starts as an empty company. The first start asks "Start my company" or "Explore the demo". Demo records show a DEMO badge in the top bar.
+- Starting your company removes the demo's records, such as its bank balance, assets, team members and time entries. They used to stay in your company.
+- Backup and restore of all databases (SetupCraft > Backup): encrypted daily copies to a second device and to a restic REST server elsewhere, a weekly restore test, a recovery key to print, and restore on a new PC. Also as `smbcraft-mcp backup` and the MCP tool `smb_backup_status`.
+- Two programs on one database no longer erase each other's work. The app, the CLI and the MCP server refuse to save over changes they have not loaded.
+- A database that cannot be opened is never replaced by the demo, and a change that could not be saved is reported as an error.
+- A damaged or unreadable BillCraft, BuchCraft, ContractCraft, StockCraft or TaskCraft database shows as "Unreadable", not as "no records" or EUR 0.00.
+- Companies outside Austria, or with a currency other than EUR, no longer get EUR invoices with 20% Austrian VAT. SMBCraft keeps their invoices and expenses itself, in their currency, with no tax calculated.
+- BuchCraft has tax keys for reverse charge, intra-EU supply, export and small businesses. StockCraft has a sales forecast per item, and its Inventory page has sortable columns, Copy CSV and a detail pane.
+- The sidebar, menus, pickers, welcome screen and command palette have stable automation ids for screen readers and UI tests.
+- `smbcraft-mcp` commands that print an error now always exit with code 1. The MCP server has 73 tools.
+
+## Known limits
+
+- An invoice needs your company address before it can be issued. Enter it in BillCraft; SMBCraft's own commands cannot set it yet.
+- `add-invoice` reads the amount as gross with 20% VAT for Austrian companies. Other tax treatments are entered in BillCraft.
+- The CLI and MCP server start with an empty company, so examples that use demo ids need the demo loaded first.
+
+## Downloads (Windows x64)
+
+- `smbcraft-0.5.0-setup.exe`: installer for your user account, no admin rights needed.
+- `smbcraft-app.exe`: the desktop window.
+- `smbcraft-mcp.exe`: command line and MCP server.
+- `smbcraft-v0.5.0.mcpb`: extension for Claude Desktop.
+- `smbcraft-0.5.0-windows-x64-portable.zip`: the same programs in one folder.
+- `SHA256SUMS.txt`: checksums.
+
+The manual is unchanged since v0.4.0 and is attached to that release.
+
+The files are not code-signed. If Windows SmartScreen warns, choose More info > Run anyway.
+
+---
+
+Earlier releases:
+
 # SmbCraft v0.4.0
 
 Changes since v0.3.2.
@@ -27,10 +67,6 @@ Changes since v0.3.2.
 - `SHA256SUMS.txt`: checksums.
 
 The files are not code-signed. If Windows SmartScreen warns, choose More info > Run anyway.
-
----
-
-Earlier releases:
 
 # SmbCraft v0.3.2
 

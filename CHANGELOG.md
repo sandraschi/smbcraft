@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-24
 
 - The sidebar, crafts, menus, filter, skin and layout pickers, welcome screen and command palette have stable automation ids, so screen readers and UI tests can address them. Two tests keep them there.
 - Backup and restore of all databases (SetupCraft > Backup): encrypted daily copies to a second device and to a restic REST server elsewhere, a weekly restore test of each copy, a recovery key to print, and restore with a safety copy, also on a new PC. Problems show in the attention list. Also as `smbcraft-mcp backup` and the read-only MCP tool `smb_backup_status` (73 tools).
