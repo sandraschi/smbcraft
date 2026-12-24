@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The sidebar, crafts, menus, filter, skin and layout pickers, welcome screen and command palette have stable automation ids, so screen readers and UI tests can address them. Two tests keep them there.
 - Backup and restore of all databases (SetupCraft > Backup): encrypted daily copies to a second device and to a restic REST server elsewhere, a weekly restore test of each copy, a recovery key to print, and restore with a safety copy, also on a new PC. Problems show in the attention list. Also as `smbcraft-mcp backup` and the read-only MCP tool `smb_backup_status` (73 tools).
 - Shared window library updated to craft-biz v0.3.11, together with all embedded crafts. StockCraft's Inventory page has sortable columns, Copy CSV and a detail pane.
 - Two programs on one database no longer erase each other's work. Every save is counted; the app, the CLI and the MCP server refuse to save over changes they have not loaded. The MCP server loads the current data before each request and writes nothing for read-only requests. When the app's save is refused it loads the current data and asks you to repeat the last change.

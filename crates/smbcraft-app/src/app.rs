@@ -10,6 +10,7 @@ use crate::prefs::{self, Layout, UiPrefs};
 use crate::subapps::{Crafts, SubPage};
 use crate::ui::theme::{self, Skin};
 use crate::ui::widgets;
+use craft_biz_ui::a11y::AutomationId as _;
 use eframe::egui::{
     self, vec2, CornerRadius, Key, KeyboardShortcut, Margin, Modifiers, RichText, Stroke,
 };
@@ -23,6 +24,16 @@ use std::path::PathBuf;
 enum Confirm {
     ResetDemo,
     SeedAll,
+}
+
+/// Automation id of a page entry, e.g. `nav.invoices.0`: the same in every language and layout.
+fn nav_id(page: Page, sub: usize) -> String {
+    format!("nav.{page:?}.{sub}").to_lowercase()
+}
+
+/// Automation id of a craft in the sidebar, tabs or rail, e.g. `craft.billcraft`.
+fn craft_nav_id(id: &str) -> String {
+    format!("craft.{id}")
 }
 
 /// Sidebar data for one craft, collected before drawing so the shell can
@@ -481,7 +492,9 @@ impl SmbCraftApp {
                 if ui.button(loc.t("Exit")).clicked() {
                     ectx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
-            });
+            })
+            .response
+            .automation_id("menu.file");
             ui.menu_button(loc.t("Edit"), |ui| {
                 if ui
                     .add_enabled(
@@ -503,7 +516,9 @@ impl SmbCraftApp {
                     self.redo();
                     ui.close();
                 }
-            });
+            })
+            .response
+            .automation_id("menu.edit");
             ui.menu_button(loc.t("View"), |ui| {
                 ui.menu_button(loc.t("Skin"), |ui| {
                     for s in Skin::ALL {
@@ -544,7 +559,9 @@ impl SmbCraftApp {
                     ectx.set_zoom_factor(1.0);
                     ui.close();
                 }
-            });
+            })
+            .response
+            .automation_id("menu.view");
             ui.menu_button(loc.t("Insert"), |ui| {
                 for (lbl, p, s) in [
                     (loc.t("New Invoice..."), Page::Invoices, 0),
@@ -559,7 +576,9 @@ impl SmbCraftApp {
                         ui.close();
                     }
                 }
-            });
+            })
+            .response
+            .automation_id("menu.insert");
             ui.menu_button(loc.t("Modify"), |ui| {
                 // Each entry names the record it changes; the oldest due sent
                 // invoice and the first open task are the ones offered.
@@ -606,7 +625,9 @@ impl SmbCraftApp {
                         ui.close();
                     }
                 }
-            });
+            })
+            .response
+            .automation_id("menu.modify");
             ui.menu_button(loc.t("Commands"), |ui| {
                 if ui.button(loc.t("Command Palette (Ctrl+K)")).clicked() {
                     self.open_palette();
@@ -618,7 +639,9 @@ impl SmbCraftApp {
                     self.ctx.status(format!("Net Cashflow: {net}"));
                     ui.close();
                 }
-            });
+            })
+            .response
+            .automation_id("menu.commands");
             ui.menu_button(loc.t("Window"), |ui| {
                 for e in self.entries() {
                     ui.menu_button(e.title, |ui| {
@@ -630,7 +653,9 @@ impl SmbCraftApp {
                         }
                     });
                 }
-            });
+            })
+            .response
+            .automation_id("menu.window");
             ui.menu_button(loc.t("Help"), |ui| {
                 if ui.button(loc.t("Command Palette (Ctrl+K)")).clicked() {
                     self.open_palette();
@@ -656,7 +681,9 @@ impl SmbCraftApp {
                     self.show_about = true;
                     ui.close();
                 }
-            });
+            })
+            .response
+            .automation_id("menu.help");
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if widgets::theme_toggle_button(ui, &self.ctx.pal) {
@@ -798,7 +825,8 @@ impl SmbCraftApp {
             let text = problem.unwrap_or(&self.ctx.status_message);
             let label = ui
                 .add(egui::Label::new(RichText::new(text).color(pal.text)).truncate())
-                .on_hover_text(text);
+                .on_hover_text(text)
+                .automation_id("status.message");
             // Screen readers speak a new message without moving to it.
             ui.ctx().accesskit_node_builder(label.id, |node| {
                 node.set_live(if problem.is_some() {
@@ -819,25 +847,32 @@ impl SmbCraftApp {
         ui.menu_button(
             small(format!("{}: {}", loc.t("Skin"), self.ctx.skin.label())),
             |ui| {
-                for s in Skin::ALL {
-                    if ui.radio(self.ctx.skin == s, s.label()).clicked() {
+                for (i, s) in Skin::ALL.into_iter().enumerate() {
+                    let pick = ui.radio(self.ctx.skin == s, s.label());
+                    if pick.automation_id(&format!("skin.{i}")).clicked() {
                         self.set_skin(s);
                         ui.close();
                     }
                 }
             },
-        );
+        )
+        .response
+        .automation_id("view.skin");
         ui.menu_button(
             small(format!("{}: {}", loc.t("Layout"), self.layout.label())),
             |ui| {
                 for l in Layout::ALL {
-                    if ui.radio(self.layout == l, l.label()).clicked() {
+                    let pick = ui.radio(self.layout == l, l.label());
+                    let id = format!("layout.{l:?}").to_lowercase();
+                    if pick.automation_id(&id).clicked() {
                         self.set_layout(l);
                         ui.close();
                     }
                 }
             },
-        );
+        )
+        .response
+        .automation_id("view.layout");
     }
 
     fn search_box(&mut self, ui: &mut egui::Ui, width: f32) {
@@ -848,8 +883,14 @@ impl SmbCraftApp {
                 egui::TextEdit::singleline(&mut self.ctx.search_query)
                     .desired_width(width)
                     .hint_text(hint),
-            );
-            if !self.ctx.search_query.is_empty() && ui.small_button(loc.t("Clear")).clicked() {
+            )
+            .automation_id("page.filter");
+            if !self.ctx.search_query.is_empty()
+                && ui
+                    .small_button(loc.t("Clear"))
+                    .automation_id("page.filter_clear")
+                    .clicked()
+            {
                 self.ctx.search_query.clear();
             }
         });
@@ -913,13 +954,15 @@ impl SmbCraftApp {
                         for s in &e.pages {
                             let label = s.label(self.ctx.locale);
                             let active = self.is_active(s);
-                            if widgets::nav_row(ui, &pal, label, active, e.accent).clicked() {
+                            let row = widgets::nav_row(ui, &pal, label, active, e.accent)
+                                .automation_id(&nav_id(s.page, s.sub));
+                            if row.clicked() {
                                 nav = Some((s.page, s.sub));
                             }
                         }
                     });
+                    let head = shown.header_response.automation_id(&craft_nav_id(e.id));
                     if e.badge > 0 {
-                        let head = shown.header_response;
                         let at = egui::pos2(right, head.rect.center().y);
                         widgets::paint_count(ui, &pal, at, e.badge, pal.warn);
                         let name = format!("{}, {} {}", e.title, e.badge, loc.t("waiting"));
@@ -950,6 +993,7 @@ impl SmbCraftApp {
                 let active = e.pages.iter().any(|s| self.is_active(s));
                 if ui
                     .selectable_label(active, RichText::new(e.title).strong())
+                    .automation_id(&craft_nav_id(e.id))
                     .clicked()
                 {
                     if let Some(first) = e.pages.first() {
@@ -981,6 +1025,7 @@ impl SmbCraftApp {
                     for s in &e.pages {
                         if ui
                             .selectable_label(this.is_active(s), s.label(this.ctx.locale))
+                            .automation_id(&nav_id(s.page, s.sub))
                             .clicked()
                         {
                             nav = Some((s.page, s.sub));
@@ -1031,7 +1076,8 @@ impl SmbCraftApp {
                         ))
                         .corner_radius(CornerRadius::same(10))
                         .min_size(vec2(50.0, 42.0));
-                if ui.add(btn).on_hover_text(e.title).clicked() {
+                let craft = ui.add(btn).on_hover_text(e.title);
+                if craft.automation_id(&craft_nav_id(e.id)).clicked() {
                     if let Some(first) = e.pages.first() {
                         nav = Some((first.page, first.sub));
                     }
@@ -1237,17 +1283,21 @@ impl SmbCraftApp {
             ));
             ui.add_space(12.0);
             ui.horizontal(|ui| {
-                let own = ui.button(loc.t("Start my company"));
+                let own = ui
+                    .button(loc.t("Start my company"))
+                    .automation_id("welcome.own_company");
                 if own.clicked() {
                     choice = Some(true);
                 }
                 if ui.memory(|m| m.focused().is_none()) {
                     own.request_focus();
                 }
-                if ui.button(loc.t("Explore the demo")).clicked() {
+                let demo = ui.button(loc.t("Explore the demo"));
+                if demo.automation_id("welcome.explore_demo").clicked() {
                     choice = Some(false);
                 }
-                if ui.button(loc.t("Restore from a backup")).clicked() {
+                let backup = ui.button(loc.t("Restore from a backup"));
+                if backup.automation_id("welcome.restore").clicked() {
                     restore = true;
                 }
             });
@@ -2191,6 +2241,62 @@ mod tests {
                 app.goto(Page::Dashboard, 0);
                 draw_once(&mut app);
             }
+        }
+    }
+
+    /// The ids a driver finds in the window drawn by `f`.
+    fn drawn_ids(mut f: impl FnMut(&mut egui::Ui)) -> Vec<String> {
+        use egui_kittest::kittest::{By, NodeT as _};
+        let mut harness = Harness::builder()
+            .with_size(vec2(1360.0, 860.0))
+            .with_context_setup(craft_biz_ui::theme::install_fonts)
+            .build_ui(|ui| f(ui));
+        harness.run_steps(3);
+        harness
+            .query_all(By::new().predicate(|n| n.author_id().is_some()))
+            .filter_map(|n| n.accesskit_node().author_id().map(str::to_string))
+            .collect()
+    }
+
+    #[test]
+    fn a_driver_can_reach_every_craft_in_every_layout_and_language() {
+        for layout in Layout::ALL {
+            for locale in [AppLocale::English, AppLocale::Deutsch] {
+                let mut app = SmbCraftApp::new_headless();
+                app.layout = layout;
+                app.ctx.locale = locale;
+                app.goto(Page::Invoices, 0);
+                let crafts = app
+                    .entries()
+                    .iter()
+                    .map(|e| craft_nav_id(e.id))
+                    .collect::<Vec<_>>();
+                let ids = drawn_ids(|ui| app.draw(ui));
+                for wanted in crafts.iter().map(String::as_str).chain([
+                    "nav.invoices.0",
+                    "page.filter",
+                    "view.skin",
+                    "view.layout",
+                    "status.message",
+                    "menu.edit",
+                ]) {
+                    let found = ids.iter().filter(|id| *id == wanted).count();
+                    assert_eq!(found, 1, "{wanted} in {layout:?}/{locale:?}: {ids:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_driver_can_answer_the_first_run_question() {
+        let mut app = SmbCraftApp::with_engine(SmbEngine::new_empty());
+        let ids = drawn_ids(|ui| app.render_modals(ui.ctx()));
+        for wanted in [
+            "welcome.own_company",
+            "welcome.explore_demo",
+            "welcome.restore",
+        ] {
+            assert!(ids.iter().any(|id| id == wanted), "{wanted}: {ids:?}");
         }
     }
 

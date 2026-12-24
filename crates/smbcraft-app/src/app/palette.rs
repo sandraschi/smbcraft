@@ -193,6 +193,7 @@ impl SmbCraftApp {
     }
 
     pub(super) fn render_palette(&mut self, ectx: &egui::Context) {
+        use craft_biz_ui::a11y::AutomationId as _;
         if !self.show_command_palette {
             return;
         }
@@ -221,6 +222,7 @@ impl SmbCraftApp {
                         .font(egui::FontId::proportional(17.0))
                         .hint_text(loc.t("Search actions, pages and records")),
                 );
+                let field = field.automation_id("palette.query");
                 if std::mem::take(&mut self.palette.focus_field) {
                     field.request_focus();
                 }
