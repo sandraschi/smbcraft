@@ -54,8 +54,8 @@ pub fn bootstrap_company(
 
     let currency = currency_override.unwrap_or_else(|| country.default_currency());
 
-    engine.snapshot_for_undo();
     if reset_demo {
+        engine.snapshot_before_clearing();
         engine.ws.clients.clear();
         engine.ws.invoices.clear();
         engine.ws.expenses.clear();
@@ -79,6 +79,8 @@ pub fn bootstrap_company(
             engine.ws.workflow_runs.clear();
             engine.ws.demo = false;
         }
+    } else {
+        engine.snapshot_for_undo();
     }
     // Without a reset the user's own records stay, but never the demo's.
     engine.ws.drop_demo_records();

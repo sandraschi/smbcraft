@@ -202,7 +202,6 @@ fn fresh(created: &str, now: DateTime<Utc>) -> bool {
 
 impl SmbEngine {
     fn bus_record(&mut self, ev: &BusEvent, app: &str, outcome: &str, note: String) {
-        self.history_also_needs(&[self.running.unwrap_or(Permission::AdminReset)]);
         self.ws.shop_imports.push(ImportRecord {
             id: ev.id.clone(),
             inbox: app.into(),

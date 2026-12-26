@@ -504,5 +504,37 @@ fn undo_does_not_bring_an_approval_back() -> Result<(), SmbError> {
     assert!(e.ws.workflow_runs.is_empty());
     assert_eq!(dispatch(&mut e, Command::Undo)["ok"], true);
     assert_eq!(e.ws.workflow_runs.len(), runs.len());
+    // Doing it again empties the list again.
+    assert_eq!(dispatch(&mut e, Command::Redo)["ok"], true);
+    assert!(e.ws.workflow_runs.is_empty());
+    Ok(())
+}
+
+/// The bus history says which events already started their workflows. Taken
+/// back by undo, the next watch would start them a second time.
+#[test]
+fn undo_keeps_the_bus_history() -> Result<(), SmbError> {
+    let dir = temp_dir("undo_bus")?;
+    let io = |err: std::io::Error| SmbError::Io(err.to_string());
+    let done = dir.0.join("billcraft").join("done");
+    std::fs::create_dir_all(&done).map_err(io)?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let event = serde_json::json!({
+        "id": id, "source": "webshopcraft", "target": "billcraft", "kind": "order.paid",
+        "created": chrono::Utc::now().to_rfc3339(), "payload": {},
+    });
+    std::fs::write(done.join(format!("{id}.json")), event.to_string()).map_err(io)?;
+    let mut e = SmbEngine::new_with_demo();
+    let watch = || Command::WatchBus {
+        root: Some(dir.0.display().to_string()),
+        dry_run: false,
+    };
+    assert_eq!(dispatch(&mut e, stock(1))["ok"], true);
+    assert_eq!(dispatch(&mut e, watch())["ok"], true);
+    assert_eq!(e.ws.shop_imports.len(), 1);
+    assert_eq!(dispatch(&mut e, Command::Undo)["data"]["undone"], true);
+    assert_eq!(e.ws.shop_imports.len(), 1);
+    assert_eq!(dispatch(&mut e, watch())["ok"], true);
+    assert_eq!(e.ws.shop_imports.len(), 1);
     Ok(())
 }

@@ -420,9 +420,10 @@ fn is_name(s: &str) -> bool {
 
 /// Runs are a record of what happened, so undo and redo leave them as they
 /// are: going back to a run a person had just approved would let it write a
-/// second time. One that comes back because starting over is undone has to be
-/// approved again.
-pub(crate) fn keep_runs(restored: &mut Vec<WorkflowRun>, now: &[WorkflowRun]) {
+/// second time. One that comes back because starting over is undone loses its
+/// approval and has to be started afresh. `clearing`: the company is started
+/// over again, so runs from before are left out.
+pub(crate) fn keep_runs(restored: &mut Vec<WorkflowRun>, now: &[WorkflowRun], clearing: bool) {
     for run in restored.iter_mut() {
         match now.iter().find(|r| r.id == run.id) {
             Some(current) => *run = current.clone(),
@@ -430,7 +431,7 @@ pub(crate) fn keep_runs(restored: &mut Vec<WorkflowRun>, now: &[WorkflowRun]) {
             None => {}
         }
     }
-    for run in now {
+    for run in now.iter().filter(|_| !clearing) {
         if !restored.iter().any(|r| r.id == run.id) {
             restored.push(run.clone());
         }

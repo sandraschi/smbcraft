@@ -482,6 +482,8 @@ pub struct SmbEngine {
 struct UndoStep {
     ws: SmbWorkspace,
     needs: Vec<Permission>,
+    /// The change started the company over.
+    clears: bool,
 }
 
 impl Default for SmbEngine {
@@ -657,14 +659,23 @@ impl SmbEngine {
         self.undo_stack.push(UndoStep {
             ws: self.ws.clone(),
             needs: vec![self.running.unwrap_or(Permission::AdminReset)],
+            clears: false,
         });
         self.redo_stack.clear();
     }
 
+    /// As [`Self::snapshot_for_undo`], for a change that starts the company
+    /// over: doing it again clears the runs and the bus history too.
+    fn snapshot_before_clearing(&mut self) {
+        self.snapshot_for_undo();
+        if let Some(step) = self.undo_stack.last_mut() {
+            step.clears = true;
+        }
+    }
+
     /// Going back or forward from here also needs `perms`. For what the
-    /// command's own permission does not say, and for changes that make no
-    /// step of their own: a step restores all records, so it takes those
-    /// back too.
+    /// command's own permission does not say. A step restores the records as
+    /// they were, so every later change goes back with it.
     fn history_also_needs(&mut self, perms: &[Permission]) {
         for step in [self.undo_stack.last_mut(), self.redo_stack.last_mut()]
             .into_iter()
@@ -714,11 +725,23 @@ impl SmbEngine {
             require(self.active_role, *p)?;
         }
         if let Some(mut step) = from.pop() {
-            workflows::keep_runs(&mut step.ws.workflow_runs, &self.ws.workflow_runs);
+            let clearing = step.clears && !undo;
+            workflows::keep_runs(&mut step.ws.workflow_runs, &self.ws.workflow_runs, clearing);
+            // The bus history stays too: an event taken out of it would start
+            // its workflows again.
+            if !clearing {
+                let back = &mut step.ws.shop_imports;
+                for record in &self.ws.shop_imports {
+                    if !back.iter().any(|r| r.id == record.id) {
+                        back.push(record.clone());
+                    }
+                }
+            }
             let ws = std::mem::replace(&mut self.ws, step.ws);
             to.push(UndoStep {
                 ws,
                 needs: step.needs,
+                clears: step.clears,
             });
         }
         Ok(true)
@@ -2091,7 +2114,7 @@ impl SmbEngine {
                 }))
             }
             Command::ResetDemoSeed => {
-                self.snapshot_for_undo();
+                self.snapshot_before_clearing();
                 self.ws = seed_demo_workspace();
                 Ok(json!({ "reset": true }))
             }
