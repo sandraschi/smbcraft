@@ -1546,20 +1546,28 @@ impl SmbEngine {
         json!({ "started": started, "skipped": skipped })
     }
 
-    /// Start every enabled workflow listening for `event`.
+    /// Start every enabled workflow listening for `event`. One whose role may
+    /// not see the craft the event was for starts without its content.
     pub fn workflow_event(&mut self, event: &str, payload: Value) -> Vec<WorkflowRun> {
-        let ids: Vec<String> = self
+        let listening: Vec<(String, Role)> = self
             .ws
             .workflows
             .iter()
             .filter(|w| {
                 w.enabled && matches!(&w.trigger, Trigger::Event { event: e } if e == event)
             })
-            .map(|w| w.id.clone())
+            .map(|w| (w.id.clone(), w.run_as))
             .collect();
-        ids.iter()
-            .filter_map(|id| {
-                self.workflow_start(id, false, &format!("event:{event}"), payload.clone())
+        let without_content = json!({
+            "source": payload["source"], "event_id": payload["event_id"], "craft": payload["craft"],
+        });
+        let craft = payload["craft"].as_str();
+        listening
+            .into_iter()
+            .filter_map(|(id, run_as)| {
+                let sees = craft.is_none_or(|c| crate::shopbus::may_see_events(run_as, c));
+                let content = if sees { &payload } else { &without_content };
+                self.workflow_start(&id, false, &format!("event:{event}"), content.clone())
                     .ok()
             })
             .collect()
@@ -1919,12 +1927,22 @@ impl SmbEngine {
         id
     }
 
+    /// What everybody who sees workflows may know about a run. The question
+    /// it waits with is filled from its data, so that needs more.
+    pub(crate) fn run_brief(&self, r: &WorkflowRun) -> Value {
+        let mut brief = r.summary();
+        if !covers(self.active_role, r.workflow.run_as) {
+            brief["waiting"] = json!("");
+        }
+        brief
+    }
+
     /// Run details are shown in full only to roles that cover the run-as role.
     fn run_view(&self, r: &WorkflowRun) -> Value {
         if covers(self.active_role, r.workflow.run_as) {
             json!(r)
         } else {
-            r.summary()
+            self.run_brief(r)
         }
     }
 
@@ -1944,7 +1962,7 @@ impl SmbEngine {
                             .iter()
                             .rev()
                             .find(|r| r.workflow_id == w.id)
-                            .map(WorkflowRun::summary);
+                            .map(|r| self.run_brief(r));
                         json!({
                             "id": w.id, "name": w.name, "description": w.description,
                             "run_as": w.run_as, "trigger": w.trigger,
@@ -2048,7 +2066,10 @@ impl SmbEngine {
                 Ok(json!({ "run": run }))
             }
             C::ApproveRun { id } => Ok(json!({ "run": self.workflow_approve(&id)? })),
-            C::RejectRun { id } => Ok(json!({ "run": self.workflow_reject(&id)? })),
+            C::RejectRun { id } => {
+                let run = self.workflow_reject(&id)?;
+                Ok(json!({ "run": self.run_view(&run) }))
+            }
             C::AnswerRun { id, answers } => {
                 Ok(json!({ "run": self.workflow_answer(&id, answers)? }))
             }
@@ -2060,7 +2081,7 @@ impl SmbEngine {
                     .rev()
                     .filter(|r| workflow_id.as_deref().is_none_or(|w| r.workflow_id == w))
                     .take(50)
-                    .map(WorkflowRun::summary)
+                    .map(|r| self.run_brief(r))
                     .collect();
                 Ok(json!({ "runs": runs }))
             }
@@ -2073,7 +2094,7 @@ impl SmbEngine {
                 let runs: Vec<Value> = self
                     .workflow_event(&event, payload)
                     .iter()
-                    .map(WorkflowRun::summary)
+                    .map(|r| self.run_brief(r))
                     .collect();
                 Ok(json!({ "event": event, "runs": runs }))
             }

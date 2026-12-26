@@ -1,9 +1,9 @@
 //! TimeCraft: log time, watch contract budgets, bill unbilled time.
 //!
 //! Every change goes through `Command::LogTime`, `DeleteTimeEntry` and
-//! `BillTime`. Money figures (time value at the member's rate) are shown
-//! only to roles that see the team or invoices; hours to everyone with
-//! timesheet access.
+//! `BillTime`. What one person's time is worth shows only to roles that see
+//! the team, totals per client and contract also to roles that see invoices,
+//! hours to everyone with timesheet access.
 
 use super::{sp, SubApp, SubPage};
 use crate::context::{AppLocale, Page, SmbContext};
@@ -183,7 +183,7 @@ impl TimeCraft {
         let pal = ctx.pal;
         let role = ctx.engine.role();
         let can_edit = role.has(Permission::EditTime);
-        let money = ctx.engine.sees_time_money();
+        let money = ctx.engine.sees_time_cost();
         let members: Vec<(String, String)> = ctx
             .engine
             .ws

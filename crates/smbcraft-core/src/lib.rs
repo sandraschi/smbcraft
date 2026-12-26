@@ -22,6 +22,7 @@ pub mod linked;
 pub mod model;
 pub mod onboarding;
 pub mod registry;
+pub mod role_view;
 pub mod shopbus;
 pub mod stocking;
 pub mod tasking;
@@ -1787,7 +1788,7 @@ impl SmbEngine {
                 }))
             }
             Command::ExportCsv { entity } => {
-                let csv = export_csv(&self.workspace_view(), &entity)?;
+                let csv = export_csv(&role_view::for_role(self, self.active_role), &entity)?;
                 Ok(json!({ "entity": entity, "csv": csv }))
             }
             Command::RecordReminder { id } => {

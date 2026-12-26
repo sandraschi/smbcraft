@@ -25,7 +25,7 @@
 //! - [`emit`]: SMBCraft's own events, written as craft-biz `Bus::emit` does
 //!   (`task.requested` to TaskCraft, `timesheet.approved` to BillCraft).
 
-use crate::auth::Permission;
+use crate::auth::{Permission, Role};
 use crate::{SmbEngine, SmbError};
 use chrono::{DateTime, Local, Utc};
 use serde::{Deserialize, Serialize};
@@ -45,6 +45,18 @@ pub const WATCHED: &[(&str, Permission)] = &[
     ("dealcraft", Permission::ViewClients),
     ("contractcraft", Permission::ViewContracts),
 ];
+
+/// Whether `role` may see a record of the bus history.
+pub(crate) fn may_see_record(role: Role, record: &ImportRecord) -> bool {
+    may_see_events(role, &record.inbox)
+}
+
+/// Whether `role` may see the events for a craft. One not in [`WATCHED`] is
+/// for the CEO.
+pub(crate) fn may_see_events(role: Role, craft: &str) -> bool {
+    let watched = WATCHED.iter().find(|(app, _)| *app == craft);
+    role.has(watched.map_or(Permission::AdminReset, |(_, needs)| *needs))
+}
 /// The source name SMBCraft's own events carry.
 pub const SOURCE: &str = "smbcraft";
 /// Watched and sent events remembered (to skip duplicates and show history).
@@ -241,17 +253,12 @@ impl SmbEngine {
                 })
             })
             .collect();
-        let may_see = |inbox: &str| {
-            let perm = WATCHED.iter().find(|(app, _)| *app == inbox);
-            self.role()
-                .has(perm.map_or(Permission::AdminReset, |(_, p)| *p))
-        };
         let recent: Vec<&ImportRecord> = self
             .ws
             .shop_imports
             .iter()
             .rev()
-            .filter(|r| may_see(&r.inbox))
+            .filter(|r| may_see_record(self.role(), r))
             .take(50)
             .collect();
         json!({
@@ -316,7 +323,7 @@ impl SmbEngine {
             }
             for (kind, payload) in flows {
                 for r in self.workflow_event(&kind, payload) {
-                    runs.push(r.summary());
+                    runs.push(self.run_brief(&r));
                 }
             }
         }

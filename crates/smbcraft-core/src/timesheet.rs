@@ -8,9 +8,9 @@
 //! of the time logged is compared with the contract value ("used %"), which
 //! is what the contract-budget workflow watches.
 //!
-//! Rates are team data, so money figures (time value, invoice amounts) are
-//! shown only to roles that see the team or invoices; hours are shown to
-//! every role with timesheet access.
+//! Rates are team data, and so is what one person's time is worth. What the
+//! time for a client or on a contract adds up to also shows to roles that see
+//! invoices; hours show to every role with timesheet access.
 
 use crate::auth::Permission;
 use crate::model::{format_eur, Contract, TimeEntry};
@@ -98,7 +98,8 @@ impl SmbEngine {
             .any(|m| m.id == member_id && m.cost_rate_cents > 0)
     }
 
-    /// Whether the active role may see cost rates and profit (team data).
+    /// Whether the active role may see cost rates, profit and what one
+    /// person's time is worth (team data: it gives away the hourly rate).
     pub fn sees_time_cost(&self) -> bool {
         self.role().has(Permission::ViewTeam)
     }
@@ -108,7 +109,8 @@ impl SmbEngine {
         (self.rate_of(&e.member_id) * e.minutes + 30) / 60
     }
 
-    /// Whether the active role may see money figures derived from rates.
+    /// Whether the active role may see what the time for a client or on a
+    /// contract adds up to.
     pub fn sees_time_money(&self) -> bool {
         self.role().has(Permission::ViewTeam) || self.role().has(Permission::ViewInvoices)
     }
@@ -139,14 +141,46 @@ impl SmbEngine {
             "id": e.id, "member_id": e.member_id, "member": self.member_name(&e.member_id),
             "date": e.date, "minutes": e.minutes, "hours": hours(e.minutes),
             "contract_id": e.contract_id,
-            "contract": contracts.iter().find(|c| c.id == e.contract_id).map(|c| c.title.clone()).unwrap_or_default(),
+            "contract": contracts.iter().find(|c| c.id == e.contract_id && self.role().has(Permission::ViewContracts)).map(|c| c.title.clone()).unwrap_or_default(),
             "client_id": e.client_id,
-            "client": if e.client_id.is_empty() { String::new() } else { self.client_label(&e.client_id) },
-            "project": e.project, "note": e.note, "billable": e.billable, "invoice_id": e.invoice_id,
+            "client": if e.client_id.is_empty() || !self.role().has(Permission::ViewClients) { String::new() } else { self.client_label(&e.client_id) },
+            "project": e.project, "note": e.note, "billable": e.billable, "invoice_id": crate::role_view::invoice_number(self.role(), &e.invoice_id),
         });
-        if self.sees_time_money() {
+        if self.sees_time_cost() {
             v["value_cents"] = json!(self.time_value_cents(e));
             v["value"] = json!(format_eur(self.time_value_cents(e)));
+        }
+        v
+    }
+
+    /// Take the amounts out that the active role may not see. Workflows read
+    /// these lists too, so this belongs here and not where they are shown.
+    fn hide_amounts(&self, mut v: Value) -> Value {
+        let Some(o) = v.as_object_mut() else {
+            return v;
+        };
+        if !self.sees_time_money() {
+            for k in [
+                "value_cents",
+                "value",
+                "contract_value_cents",
+                "contract_value",
+            ] {
+                o.remove(k);
+            }
+        }
+        if !self.sees_time_cost() {
+            for k in [
+                "cost_cents",
+                "cost",
+                "profit_cents",
+                "profit",
+                "margin_pct",
+                "time_margin_pct",
+                "cost_estimated",
+            ] {
+                o.remove(k);
+            }
         }
         v
     }
@@ -172,11 +206,11 @@ impl SmbEngine {
         }
         by.into_iter()
             .map(|(cid, (min, cents, n, since))| {
-                json!({
+                self.hide_amounts(json!({
                     "client_id": cid, "client_name": self.client_label(&cid),
                     "minutes": min, "hours": hours(min), "entries": n, "since": since,
                     "value_cents": cents, "value": format_eur(cents),
-                })
+                }))
             })
             .collect()
     }
@@ -212,7 +246,7 @@ impl SmbEngine {
                 } else {
                     0.0
                 };
-                Some(json!({
+                Some(self.hide_amounts(json!({
                     "contract_id": c.id, "title": c.title, "client_name": self.client_label(&c.client_id),
                     "status": c.status.label(), "minutes": minutes, "hours": hours(minutes),
                     "value_cents": value, "value": format_eur(value),
@@ -221,13 +255,12 @@ impl SmbEngine {
                     "cost_cents": cost, "cost": format_eur(cost),
                     "profit_cents": profit, "profit": format_eur(profit),
                     "margin_pct": margin, "time_margin_pct": time_margin, "cost_estimated": estimated,
-                }))
+                })))
             })
             .collect()
     }
 
     pub(crate) fn time_command(&mut self, cmd: Command) -> Result<Value, SmbError> {
-        let money = self.sees_time_money();
         match cmd {
             Command::LogTime {
                 id,
@@ -322,7 +355,10 @@ impl SmbEngine {
                 if !self.ws.time_entries[i].invoice_id.is_empty() {
                     return Err(SmbError::Validation(format!(
                         "Time entry {id} is billed on {}; it stays",
-                        self.ws.time_entries[i].invoice_id
+                        crate::role_view::invoice_number(
+                            self.role(),
+                            &self.ws.time_entries[i].invoice_id
+                        )
                     )));
                 }
                 self.snapshot_for_undo();
@@ -356,7 +392,7 @@ impl SmbEngine {
                     "entries": list.iter().map(|e| self.entry_view(e, &contracts)).collect::<Vec<_>>(),
                     "minutes": minutes, "hours": hours(minutes),
                 });
-                if money {
+                if self.sees_time_cost() {
                     let cents: i64 = list.iter().map(|e| self.time_value_cents(e)).sum();
                     out["value_cents"] = json!(cents);
                     out["value"] = json!(format_eur(cents));
@@ -364,6 +400,7 @@ impl SmbEngine {
                 Ok(out)
             }
             Command::TimeSummary { from, to } => {
+                let cost_visible = self.sees_time_cost();
                 let from = from.as_deref().and_then(day);
                 let to = to.as_deref().and_then(day);
                 let in_range = |e: &&TimeEntry| {
@@ -390,49 +427,20 @@ impl SmbEngine {
                             "billable_hours": hours(bill),
                             "billable_pct": if min > 0 { (bill * 100 + min / 2) / min } else { 0 },
                         });
-                        if money {
+                        if cost_visible {
                             let cents: i64 = mine.iter().map(|e| self.time_value_cents(e)).sum();
                             v["value_cents"] = json!(cents);
                         }
                         v
                     })
                     .collect();
-                let cost_visible = self.sees_time_cost();
-                let strip = |mut v: Value| {
-                    if let Some(o) = v.as_object_mut() {
-                        if !money {
-                            for k in [
-                                "value_cents",
-                                "value",
-                                "contract_value_cents",
-                                "contract_value",
-                            ] {
-                                o.remove(k);
-                            }
-                        }
-                        if !cost_visible {
-                            for k in [
-                                "cost_cents",
-                                "cost",
-                                "profit_cents",
-                                "profit",
-                                "margin_pct",
-                                "time_margin_pct",
-                                "cost_estimated",
-                            ] {
-                                o.remove(k);
-                            }
-                        }
-                    }
-                    v
-                };
                 let contracts: Vec<Value> = if self.role().has(Permission::ViewContracts) {
-                    self.contract_budgets().into_iter().map(strip).collect()
+                    self.contract_budgets()
                 } else {
                     Vec::new()
                 };
                 let unbilled: Vec<Value> = if self.role().has(Permission::ViewClients) {
-                    self.unbilled_time(None).into_iter().map(strip).collect()
+                    self.unbilled_time(None)
                 } else {
                     Vec::new()
                 };
@@ -580,7 +588,11 @@ impl SmbEngine {
                     "client_id": client_id, "from": first, "to": last, "entries": entries.len(),
                 }),
             )?;
-            events.push(json!({ "event": ev.id, "hours": hours(mins), "rate_cents": rate }));
+            let mut sent = json!({ "event": ev.id, "hours": hours(mins) });
+            if self.sees_time_cost() {
+                sent["rate_cents"] = json!(rate);
+            }
+            events.push(sent);
             billed.extend(entries);
         }
         for i in &billed {
@@ -733,6 +745,48 @@ mod tests {
             .unbilled_time(None)
             .iter()
             .all(|c| c["client_id"] != "cli_storytold"));
+    }
+
+    /// Hours and an amount for one person are that person's hourly rate.
+    #[test]
+    fn amounts_per_person_are_for_roles_that_see_the_team() {
+        let mut e = SmbEngine::new_with_demo();
+        for role in Role::all() {
+            if !role.has(Permission::ViewTime) {
+                continue;
+            }
+            e.set_role(*role);
+            let list = dispatch(
+                &mut e,
+                Command::ListTimeEntries {
+                    member_id: Some("mem_steve".into()),
+                    from: None,
+                    to: None,
+                    unbilled_only: false,
+                },
+            );
+            let summary = dispatch(
+                &mut e,
+                Command::TimeSummary {
+                    from: None,
+                    to: None,
+                },
+            );
+            let team = role.has(Permission::ViewTeam);
+            let has = |v: &Value| v.get("value_cents").is_some();
+            assert_eq!(has(&list["data"]["entries"][0]), team, "{}", role.label());
+            assert_eq!(has(&list["data"]), team, "{}", role.label());
+            assert_eq!(
+                has(&summary["data"]["members"][0]),
+                team,
+                "{}",
+                role.label()
+            );
+            if role.has(Permission::ViewInvoices) {
+                let client = &summary["data"]["unbilled"][0];
+                assert!(has(client), "what a client owes stays visible: {client}");
+            }
+        }
     }
 
     #[test]
