@@ -55,7 +55,11 @@ pub fn bootstrap_company(
     let currency = currency_override.unwrap_or_else(|| country.default_currency());
 
     if reset_demo {
-        engine.snapshot_before_clearing();
+        if engine.ws.demo {
+            engine.snapshot_before_clearing();
+        } else {
+            engine.snapshot_for_undo();
+        }
         engine.ws.clients.clear();
         engine.ws.invoices.clear();
         engine.ws.expenses.clear();
@@ -71,11 +75,11 @@ pub fn bootstrap_company(
         engine.ws.shareholders.clear();
         if engine.ws.demo {
             // The rest of the demo company goes too, so that what is left
-            // is the user's and no longer carries the demo mark.
+            // is the user's and no longer carries the demo mark. The bus
+            // history stays: without it events would start workflows again.
             engine.ws.members.clear();
             engine.ws.time_entries.clear();
             engine.ws.bill_reminders.clear();
-            engine.ws.shop_imports.clear();
             engine.ws.workflow_runs.clear();
             engine.ws.demo = false;
         }

@@ -538,3 +538,215 @@ fn undo_keeps_the_bus_history() -> Result<(), SmbError> {
     assert_eq!(e.ws.shop_imports.len(), 1);
     Ok(())
 }
+
+fn paid_order(root: &Path, inbox: &str) -> Result<(), SmbError> {
+    let io = |err: std::io::Error| SmbError::Io(err.to_string());
+    let done = root.join(inbox).join("done");
+    std::fs::create_dir_all(&done).map_err(io)?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let event = serde_json::json!({
+        "id": id, "source": "webshopcraft", "target": inbox, "kind": "order.paid",
+        "created": chrono::Utc::now().to_rfc3339(), "payload": { "customer": "Secret Ltd" },
+    });
+    std::fs::write(done.join(format!("{id}.json")), event.to_string()).map_err(io)
+}
+
+fn on_paid_order(run_as: Role) -> Result<Command, SmbError> {
+    let mut workflow = workflow(run_as)?;
+    workflow.trigger = crate::workflows::Trigger::Event {
+        event: "order.paid".into(),
+    };
+    Ok(Command::SaveWorkflow { workflow })
+}
+
+/// However the company is started over, an event starts its workflows once.
+#[test]
+fn starting_over_does_not_replay_bus_events() -> Result<(), SmbError> {
+    let restart = || Command::BootstrapCompany {
+        company_name: "New".into(),
+        country: "AT".into(),
+        mode: "solo".into(),
+        form_id: "at_epu".into(),
+        currency: None,
+        reset_demo: true,
+    };
+    for demo in [true, false] {
+        let dir = temp_dir("restart_bus")?;
+        paid_order(&dir.0, "billcraft")?;
+        let watch = || Command::WatchBus {
+            root: Some(dir.0.display().to_string()),
+            dry_run: false,
+        };
+        let mut e = SmbEngine::new_with_demo();
+        e.ws.demo = demo;
+        assert_eq!(dispatch(&mut e, on_paid_order(Role::Ceo)?)["ok"], true);
+        let started = |res: &Value| res["data"]["workflow_runs"].as_array().map(Vec::len);
+
+        assert_eq!(dispatch(&mut e, restart())["ok"], true);
+        assert_eq!(dispatch(&mut e, Command::Undo)["data"]["undone"], true);
+        assert_eq!(started(&dispatch(&mut e, watch())), Some(1));
+        assert_eq!(dispatch(&mut e, Command::Redo)["data"]["redone"], true);
+        assert_eq!(started(&dispatch(&mut e, watch())), Some(0), "demo {demo}");
+        if !demo {
+            assert_eq!(e.ws.workflow_runs.len(), 1, "the run is still on record");
+        }
+        assert_eq!(dispatch(&mut e, restart())["ok"], true);
+        assert_eq!(started(&dispatch(&mut e, watch())), Some(0), "demo {demo}");
+        assert_eq!(dispatch(&mut e, Command::ResetDemoSeed)["ok"], true);
+        assert_eq!(e.ws.shop_imports.len(), 1, "demo {demo}");
+    }
+    Ok(())
+}
+
+/// Old finished runs are dropped from the list. Undo must not bring one back
+/// as it was while it still waited for its approval.
+#[test]
+fn undo_does_not_reopen_a_run_that_was_dropped() -> Result<(), SmbError> {
+    let mut e = SmbEngine::new_with_demo();
+    let id = saved_workflow(&mut e, Role::Ceo)?;
+    let run = Command::RunWorkflow { id, dry_run: false };
+    assert_eq!(dispatch(&mut e, run)["ok"], true);
+    assert!(e.ws.workflow_runs[0].status.is_open());
+    assert_eq!(dispatch(&mut e, stock(1))["ok"], true);
+    e.ws.workflow_runs.clear();
+    assert_eq!(dispatch(&mut e, Command::Undo)["data"]["undone"], true);
+    assert!(e.ws.workflow_runs.is_empty());
+    Ok(())
+}
+
+/// Workflows read for their own role, not for the one who looks at the run.
+#[test]
+fn a_run_holds_only_what_its_role_may_see() -> Result<(), SmbError> {
+    let mut e = SmbEngine::new_with_demo();
+    for (run_as, total) in [(Role::Ceo, true), (Role::Finance, true), (Role::Ops, false)] {
+        let mut workflow = workflow(run_as)?;
+        workflow.steps.insert(
+            0,
+            crate::workflows::Step::Query {
+                source: crate::workflows::Source::ContractBudget { at_least_pct: 0 },
+                into: "budgets".into(),
+            },
+        );
+        let saved = as_role(&mut e, Role::Ceo, Command::SaveWorkflow { workflow });
+        let id = saved["data"]["workflow"]["id"].as_str().unwrap_or_default();
+        let run = Command::RunWorkflow {
+            id: id.into(),
+            dry_run: false,
+        };
+        let res = as_role(&mut e, run_as, run);
+        let item = &res["data"]["run"]["context"]["budgets"]["items"][0];
+        assert!(item["used_pct"].is_number(), "{res}");
+        assert_eq!(item.get("value_cents").is_some(), total, "{run_as:?}");
+        let team = run_as.has(crate::auth::Permission::ViewTeam);
+        assert_eq!(item.get("cost_cents").is_some(), team, "{run_as:?}");
+        assert_eq!(item.get("profit_cents").is_some(), team, "{run_as:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_run_gets_an_events_content_only_if_its_role_may_see_the_craft() -> Result<(), SmbError> {
+    for (run_as, sees) in [(Role::Finance, true), (Role::Stockroom, false)] {
+        let dir = temp_dir("event_payload")?;
+        paid_order(&dir.0, "billcraft")?;
+        let mut e = SmbEngine::new_with_demo();
+        assert_eq!(dispatch(&mut e, on_paid_order(run_as)?)["ok"], true);
+        let watch = Command::WatchBus {
+            root: Some(dir.0.display().to_string()),
+            dry_run: false,
+        };
+        assert_eq!(dispatch(&mut e, watch)["ok"], true);
+        assert_eq!(e.ws.workflow_runs.len(), 1, "it starts either way");
+        let run = serde_json::to_string(&e.ws.workflow_runs[0]).unwrap_or_default();
+        assert_eq!(run.contains("Secret Ltd"), sees, "{run_as:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn rejecting_a_run_does_not_show_it() -> Result<(), SmbError> {
+    let mut e = SmbEngine::new_with_demo();
+    let id = saved_workflow(&mut e, Role::Ceo)?;
+    let run = Command::RunWorkflow { id, dry_run: false };
+    let res = as_role(&mut e, Role::Ceo, run);
+    let id = res["data"]["run"]["id"].as_str().unwrap_or_default();
+    let reject = Command::RejectRun { id: id.into() };
+    let res = as_role(&mut e, Role::Stockroom, reject);
+    assert_eq!(res["data"]["run"]["status"], "rejected", "{res}");
+    assert!(res["data"]["run"].get("context").is_none(), "{res}");
+    Ok(())
+}
+
+/// The number of an invoice BillCraft makes from time holds the client's name.
+#[test]
+fn time_entries_do_not_name_clients_to_roles_that_may_not_see_them() -> Result<(), SmbError> {
+    let mut e = SmbEngine::new_with_demo();
+    for t in &mut e.ws.time_entries {
+        t.invoice_id = "INV-TS-Secret Ltd-20261226".into();
+    }
+    let id = e.ws.time_entries[0].id.clone();
+    let list = || Command::ListTimeEntries {
+        member_id: None,
+        from: None,
+        to: None,
+        unbilled_only: false,
+    };
+    let export = || Command::ExportCsv {
+        entity: "time".into(),
+    };
+    for (role, sees) in [
+        (Role::Finance, true),
+        (Role::Stockroom, false),
+        (Role::Hr, false),
+    ] {
+        for cmd in [list(), export()] {
+            let res = as_role(&mut e, role, cmd);
+            assert_eq!(res["ok"], true, "{res}");
+            assert_eq!(res.to_string().contains("Secret Ltd"), sees, "{role:?}");
+        }
+        let entries = as_role(&mut e, role, list())["data"]["entries"].clone();
+        let named = |field: &str| {
+            let mut all = entries.as_array().into_iter().flatten();
+            all.any(|t| t[field].as_str().is_some_and(|s| !s.is_empty()))
+        };
+        assert_eq!(named("client"), sees, "{role:?}");
+        assert_eq!(named("contract"), sees, "{role:?}");
+        assert!(named("invoice_id"), "billed time still shows as billed");
+        let view = crate::role_view::for_role(&e, role);
+        let text = serde_json::to_string(&view.time_entries).unwrap_or_default();
+        assert_eq!(text.contains("Secret Ltd"), sees, "{role:?}");
+    }
+    let delete = Command::DeleteTimeEntry { id };
+    let res = as_role(&mut e, Role::Stockroom, delete);
+    assert_eq!(res["ok"], false);
+    assert!(!res.to_string().contains("Secret Ltd"), "{res}");
+    Ok(())
+}
+
+/// The question a run waits with is filled from its data.
+#[test]
+fn what_a_run_asks_shows_only_to_roles_that_may_see_the_run() -> Result<(), SmbError> {
+    let mut e = SmbEngine::new_with_demo();
+    let mut workflow = workflow(Role::Ceo)?;
+    workflow.steps = vec![crate::workflows::Step::Approval {
+        message: "Pay {{company}}?".into(),
+    }];
+    let saved = as_role(&mut e, Role::Ceo, Command::SaveWorkflow { workflow });
+    let id = saved["data"]["workflow"]["id"].as_str().unwrap_or_default();
+    let run = Command::RunWorkflow {
+        id: id.into(),
+        dry_run: false,
+    };
+    assert_eq!(as_role(&mut e, Role::Ceo, run)["ok"], true);
+    for (role, sees) in [(Role::Ceo, true), (Role::Stockroom, false)] {
+        for cmd in [
+            Command::ListRuns { workflow_id: None },
+            Command::ListWorkflows,
+        ] {
+            let res = as_role(&mut e, role, cmd);
+            assert!(res.to_string().contains("awaiting_approval"), "{res}");
+            assert_eq!(res.to_string().contains("Pay "), sees, "{role:?}");
+        }
+    }
+    Ok(())
+}

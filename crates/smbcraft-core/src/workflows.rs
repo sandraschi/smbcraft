@@ -418,12 +418,24 @@ fn is_name(s: &str) -> bool {
         && !RESERVED.contains(&s)
 }
 
+/// Whether a step of undo or redo is one that starts the company over and so
+/// clears its runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StartOver {
+    No,
+    Undone,
+    Again,
+}
+
 /// Runs are a record of what happened, so undo and redo leave them as they
 /// are: going back to a run a person had just approved would let it write a
 /// second time. One that comes back because starting over is undone loses its
-/// approval and has to be started afresh. `clearing`: the company is started
-/// over again, so runs from before are left out.
-pub(crate) fn keep_runs(restored: &mut Vec<WorkflowRun>, now: &[WorkflowRun], clearing: bool) {
+/// approval and has to be started afresh. Any other run that is not there now
+/// had finished and was dropped as too old, so it stays away.
+pub(crate) fn keep_runs(restored: &mut Vec<WorkflowRun>, now: &[WorkflowRun], over: StartOver) {
+    if over != StartOver::Undone {
+        restored.retain(|run| now.iter().any(|r| r.id == run.id));
+    }
     for run in restored.iter_mut() {
         match now.iter().find(|r| r.id == run.id) {
             Some(current) => *run = current.clone(),
@@ -431,7 +443,10 @@ pub(crate) fn keep_runs(restored: &mut Vec<WorkflowRun>, now: &[WorkflowRun], cl
             None => {}
         }
     }
-    for run in now.iter().filter(|_| !clearing) {
+    if over == StartOver::Again {
+        return;
+    }
+    for run in now {
         if !restored.iter().any(|r| r.id == run.id) {
             restored.push(run.clone());
         }

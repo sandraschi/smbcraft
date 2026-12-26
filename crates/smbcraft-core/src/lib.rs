@@ -666,7 +666,7 @@ impl SmbEngine {
     }
 
     /// As [`Self::snapshot_for_undo`], for a change that starts the company
-    /// over: doing it again clears the runs and the bus history too.
+    /// over and clears the runs: doing it again clears them again.
     fn snapshot_before_clearing(&mut self) {
         self.snapshot_for_undo();
         if let Some(step) = self.undo_stack.last_mut() {
@@ -726,16 +726,18 @@ impl SmbEngine {
             require(self.active_role, *p)?;
         }
         if let Some(mut step) = from.pop() {
-            let clearing = step.clears && !undo;
-            workflows::keep_runs(&mut step.ws.workflow_runs, &self.ws.workflow_runs, clearing);
+            let over = match (step.clears, undo) {
+                (false, _) => workflows::StartOver::No,
+                (true, true) => workflows::StartOver::Undone,
+                (true, false) => workflows::StartOver::Again,
+            };
+            workflows::keep_runs(&mut step.ws.workflow_runs, &self.ws.workflow_runs, over);
             // The bus history stays too: an event taken out of it would start
             // its workflows again.
-            if !clearing {
-                let back = &mut step.ws.shop_imports;
-                for record in &self.ws.shop_imports {
-                    if !back.iter().any(|r| r.id == record.id) {
-                        back.push(record.clone());
-                    }
+            let back = &mut step.ws.shop_imports;
+            for record in &self.ws.shop_imports {
+                if !back.iter().any(|r| r.id == record.id) {
+                    back.push(record.clone());
                 }
             }
             let ws = std::mem::replace(&mut self.ws, step.ws);
@@ -2116,7 +2118,10 @@ impl SmbEngine {
             }
             Command::ResetDemoSeed => {
                 self.snapshot_before_clearing();
+                // Kept, or the events would start their workflows again.
+                let shop_imports = std::mem::take(&mut self.ws.shop_imports);
                 self.ws = seed_demo_workspace();
+                self.ws.shop_imports = shop_imports;
                 Ok(json!({ "reset": true }))
             }
             Command::Undo => Ok(json!({ "undone": self.step_history(true)? })),
