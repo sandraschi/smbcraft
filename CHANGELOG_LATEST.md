@@ -1,3 +1,53 @@
+# SmbCraft v0.5.1
+
+Changes since v0.5.0. Update if you connect an AI agent to SMBCraft.
+
+## Security
+
+- An AI agent connected over MCP can no longer approve workflow runs or clear all records, whatever its role. In 0.5.0 and older it could do both if its role allowed it. A person can still do both in the window and on the command line. An agent that may run commands on your PC can still use the command line.
+- An approval counts once. Undo could bring back an approved run, which could then write a second time.
+- Undo and redo need the rights of the change they take back. A viewer could undo anybody's last change.
+- Starting a company, importing from SetupCraft, and changing the country, currency or shareholders are for the CEO. Operations could do this before.
+- Fleet status, fleet search, bus counts and the assistant leave out crafts the active role may not see.
+
+## What is new
+
+- Three roles: Bookkeeper (`bookkeeper`), HR (`hr`) and Tax adviser (`tax_adviser`).
+- The list of shareholders shows only to roles that see the team, so Finance no longer gets it.
+- Recording what the crafts did on the bus needs a role that may edit workflows. Assigning hardware while onboarding needs the right to change assets.
+
+## Fixed
+
+- Time billed to BillCraft can no longer be unlocked by undo and billed twice. Billing time to BillCraft clears the undo history.
+- Undo no longer makes SMBCraft forget an event from another craft, which would have started its workflows again.
+- A refused change no longer clears redo.
+
+## Known limits
+
+- Roles do not reach inside the embedded crafts: whoever may open a craft's page can still edit there, also the Tax adviser.
+- There is no sign-in yet. Whoever uses the window can switch to any role, so roles guard against mistakes, not against a person who wants in.
+- SMBCraft 0.5.0 and older show a member with one of the new roles as Operations.
+- One approval covers all later steps of a workflow run, including text an AI step writes after it. Add a second approval step where that matters.
+- An invoice needs your company address before it can be issued. Enter it in BillCraft; SMBCraft's own commands cannot set it yet.
+- `add-invoice` reads the amount as gross with 20% VAT for Austrian companies. Other tax treatments are entered in BillCraft.
+
+## Downloads (Windows x64)
+
+- `smbcraft-0.5.1-setup.exe`: installer for your user account, no admin rights needed.
+- `smbcraft-app.exe`: the desktop window.
+- `smbcraft-mcp.exe`: command line and MCP server.
+- `smbcraft-v0.5.1.mcpb`: extension for Claude Desktop.
+- `smbcraft-0.5.1-windows-x64-portable.zip`: the same programs in one folder.
+- `SHA256SUMS.txt`: checksums.
+
+The manual is unchanged since v0.4.0 and is attached to that release.
+
+The files are not code-signed. If Windows SmartScreen warns, choose More info > Run anyway.
+
+---
+
+Earlier releases:
+
 # SmbCraft v0.5.0
 
 Changes since v0.4.0.
@@ -33,10 +83,6 @@ Changes since v0.4.0.
 The manual is unchanged since v0.4.0 and is attached to that release.
 
 The files are not code-signed. If Windows SmartScreen warns, choose More info > Run anyway.
-
----
-
-Earlier releases:
 
 # SmbCraft v0.4.0
 

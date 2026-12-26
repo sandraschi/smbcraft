@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 - 2026-12-26
 
 - Three new roles: Bookkeeper (`bookkeeper`), HR (`hr`) and Tax adviser (`tax_adviser`). The Tax adviser sees the figures and changes none of SMBCraft's own records. Roles do not reach inside the embedded crafts yet: whoever may open a craft's page can still edit there. SMBCraft 0.5.0 and older show a member with one of these roles as Operations.
 - **Security:** agents over MCP can no longer approve workflow runs or clear all records. Up to 0.5.0, `smb_execute` ran `approve_run` and `reset_demo_seed` for an agent whose role allowed it, and `smb_founding_bootstrap` took `reset_demo`. Both stay available to a person in the window and on the command line.
