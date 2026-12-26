@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Workflows and billing no longer give away more than the role may see: cost and profit in contract budgets, hourly rates after billing time, the content of bus events for crafts the role may not see, and what is in a run after rejecting it or while it waits. Timesheets no longer name clients to Stockroom and HR.
+- Starting the company over no longer makes SMBCraft forget which bus events it has handled. In 0.5.1 and older, workflows could start a second time for events of the last 24 hours.
+- Undo no longer brings back a workflow run that had finished and was dropped from the list. It could have been approved a second time.
+- What one person's time is worth shows only to roles that see the team. Finance and Bookkeeper could work out hourly rates from it before. They still see the total per client and per contract.
+- For the coming SMBCraft server: the company as a role may see it. Lists a role may not view are left out, and roles without team rights get only the names of team members.
+
 ## 0.5.1 - 2026-12-26
 
 - Three new roles: Bookkeeper (`bookkeeper`), HR (`hr`) and Tax adviser (`tax_adviser`). The Tax adviser sees the figures and changes none of SMBCraft's own records. Roles do not reach inside the embedded crafts yet: whoever may open a craft's page can still edit there. SMBCraft 0.5.0 and older show a member with one of these roles as Operations.

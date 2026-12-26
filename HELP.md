@@ -99,7 +99,7 @@ The copies are ordinary restic repositories, so the free program restic can open
 
 **TimeCraft > Log time** records time per team member: a day (today by default, never in the future), a duration (`1:30`, `1.5`, `90m` or `2h`), and optionally a contract, a project and a note. Time on a contract belongs to that contract's client and is billable unless you untick it; internal time is not.
 
-- **Who sees what:** CEO, Operations, Stockroom and HR log and delete time; Finance reads it and bills it; Bookkeepers read it. Hours are visible to every role with timesheet access; money (time valued at the member's hourly rate) only to roles that see the team or invoices.
+- **Who sees what:** CEO, Operations, Stockroom and HR log and delete time; Finance reads it and bills it; Bookkeepers read it. Hours are visible to every role with timesheet access; what one person's time is worth only to roles that see the team, because it gives away the hourly rate. What the time for a client or on a contract adds up to also shows to roles that see invoices; if only one person worked on it, that amount still gives away their rate.
 - **Billing:** **TimeCraft > Budgets & billing > Bill now** (or `smbcraft-mcp time bill --client cli_tuw`, or `smb_bill_time`) bills a client's billable, unbilled time up to a date at the members' rates. Linked to the embedded crafts (the app, the MCP server on a database) it sends BillCraft one `timesheet.approved` per rate and BillCraft drafts `INV-TS-<client>-<yyyymmdd>`; otherwise it makes one Draft invoice in SMBCraft. Those entries then point at the invoice and cannot be deleted.
 - **Contract budgets:** per contract, the value of the time logged against the contract value ("used %"), green below 80%, amber from 80%, red from 100%.
 - **Cost and profit:** each team member has a billing rate and a cost rate (**TeamCraft > Employee Card > Rates**, or `smb_set_member_rates`). Contract budgets then show, to roles that see the team, the cost of the time and the margin on it while a contract is active, and the profit (contract value minus cost) once it is completed. Without a cost rate the billing rate stands in and the line says it is an estimate.
@@ -139,7 +139,7 @@ Nothing runs in the background. Due workflows start with **Run due now**, `smbcr
 | `approval` | Waits for a person. Every step that changes data must come after one; saving refuses anything else. |
 | `tool` | Calls any SMBCraft tool (not the workflow tools), once or once per item. |
 
-Values in `{{...}}`: `today`, `company`, `context` (the business summary the run's role may see), `metrics.runway_months` and the other metrics (roles with dashboard access only), `<list>.count`, `<list>.items`, `event.<field>`, and `item.<field>` inside a per-item step. A value that is exactly one `{{...}}` keeps its type, so `{"id": "{{item.id}}"}` passes a string and `{"delta_qty": "{{item.n}}"}` a number.
+Values in `{{...}}`: `today`, `company`, `context` (the business summary the run's role may see), `metrics.runway_months` and the other metrics (roles with dashboard access only), `<list>.count`, `<list>.items`, `event.<field>` (empty of content if the run's role may not see the craft the event was for), and `item.<field>` inside a per-item step. A value that is exactly one `{{...}}` keeps its type, so `{"id": "{{item.id}}"}` passes a string and `{"delta_qty": "{{item.n}}"}` a number.
 
 ### Approval, AI and roles
 
@@ -354,9 +354,9 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
 | `smb_log_time` (writes) | Log time for a team member, optionally on a contract (its client is taken from it) or for a client. Time with a client is billable unless billable is false. | `member_id` string, `minutes` integer, `date`? string, `contract_id`? string, `client_id`? string, `project`? string, `note`? string, `billable`? boolean | ceo, ops, stockroom, hr |
-| `smb_list_time` | Time entries, newest first, with hours and (for roles that see team or invoices) their value at the member's rate. | `member_id`? string, `from`? string, `to`? string, `unbilled_only`? boolean | ceo, finance, ops, stockroom, bookkeeper, hr |
+| `smb_list_time` | Time entries, newest first, with hours and (for roles that see the team) their value at the member's rate. | `member_id`? string, `from`? string, `to`? string, `unbilled_only`? boolean | ceo, finance, ops, stockroom, bookkeeper, hr |
 | `smb_delete_time_entry` (writes) | Delete a time entry that is not billed yet. | `id` string | ceo, ops, stockroom, hr |
-| `smb_time_summary` | Hours per member (billable share), time value against contract value per contract (used %), and unbilled time per client. | `from`? string, `to`? string | ceo, finance, ops, stockroom, bookkeeper, hr, money figures only for roles that see the team or invoices |
+| `smb_time_summary` | Hours per member (billable share), time value against contract value per contract (used %), and unbilled time per client. | `from`? string, `to`? string | ceo, finance, ops, stockroom, bookkeeper, hr, money per client and contract only for roles that see the team or invoices, money per member only for roles that see the team |
 | `smb_bill_time` (writes) | Bill a client's unbilled billable time (up to a date) at the members' rates. Linked to the embedded crafts, it sends BillCraft one timesheet.approved per rate and BillCraft drafts INV-TS-<client>-<date>; otherwise it makes one Draft invoice in SMBCraft. Either way the entries are then locked to that invoice. | `client_id` string, `until`? string | ceo, finance, and timesheet access |
 
 ### Workflows
