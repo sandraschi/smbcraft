@@ -48,7 +48,7 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
 ## Usage
 
 - **Desktop App**: `.\start.ps1` (or `cargo run -p smbcraft-app -- --role stockroom --skin lcars --page stockcraft` to lock role, skin, and start page)
-- **Roles (RBAC)**: `ceo` (full access), `finance` (invoices/expenses/accounts/contracts, no CEO Cockpit), `ops` (clients/contracts/tasks/assets/catalog/wiki, no finance/CEO), `stockroom` (catalog/assets/tasks/wiki only), `viewer` (read-only ops/catalog/wiki). Enforced in `smbcraft-core` across UI, CLI, and MCP (`--role` or `SMBCRAFT_ROLE`).
+- **Roles (RBAC)**: `ceo` (full access), `finance` (invoices/expenses/accounts/contracts, no CEO Cockpit), `ops` (clients/contracts/tasks/assets/catalog/wiki, no finance/CEO), `stockroom` (catalog/assets/tasks/wiki only), `viewer` (read-only ops/catalog/wiki), `bookkeeper` (sees the overview, invoices, expenses, accounts, contracts, clients, time and wiki; changes expenses and accounts), `hr` (team, time and tasks; reads the wiki), `tax_adviser` (sees the overview, invoices, expenses, accounts, contracts and clients; changes nothing). Undo and redo need the permission of the change they take back. Founding, importing from SetupCraft and changing shareholders are for the CEO; the cap table shows only to roles that see the team. Roles limit SMBCraft's own records, commands and pages; an embedded craft whose page a role may open can still be edited there. Enforced in `smbcraft-core` across UI, CLI, and MCP (`--role` or `SMBCRAFT_ROLE`).
 - **Smoke Check**: `.\start.ps1 -Smoke` (or `cargo run -p smbcraft-app -- --smoke`)
 - **App CLI Help**: `cargo run -p smbcraft-app -- --help`
 - **CLI Read / Export / Omnibus Fleet**:
@@ -99,7 +99,7 @@ The copies are ordinary restic repositories, so the free program restic can open
 
 **TimeCraft > Log time** records time per team member: a day (today by default, never in the future), a duration (`1:30`, `1.5`, `90m` or `2h`), and optionally a contract, a project and a note. Time on a contract belongs to that contract's client and is billable unless you untick it; internal time is not.
 
-- **Who sees what:** CEO, Operations and Stockroom log and delete time; Finance reads it and bills it. Hours are visible to every role with timesheet access; money (time valued at the member's hourly rate) only to roles that see the team or invoices.
+- **Who sees what:** CEO, Operations, Stockroom and HR log and delete time; Finance reads it and bills it; Bookkeepers read it. Hours are visible to every role with timesheet access; money (time valued at the member's hourly rate) only to roles that see the team or invoices.
 - **Billing:** **TimeCraft > Budgets & billing > Bill now** (or `smbcraft-mcp time bill --client cli_tuw`, or `smb_bill_time`) bills a client's billable, unbilled time up to a date at the members' rates. Linked to the embedded crafts (the app, the MCP server on a database) it sends BillCraft one `timesheet.approved` per rate and BillCraft drafts `INV-TS-<client>-<yyyymmdd>`; otherwise it makes one Draft invoice in SMBCraft. Those entries then point at the invoice and cannot be deleted.
 - **Contract budgets:** per contract, the value of the time logged against the contract value ("used %"), green below 80%, amber from 80%, red from 100%.
 - **Cost and profit:** each team member has a billing rate and a cost rate (**TeamCraft > Employee Card > Rates**, or `smb_set_member_rates`). Contract budgets then show, to roles that see the team, the cost of the time and the margin on it while a contract is active, and the profit (contract value minus cost) once it is completed. Without a cost rate the billing rate stands in and the line says it is an estimate.
@@ -253,7 +253,7 @@ Without links (headless demo, tests) SMBCraft uses its own records for all of th
 ### Database and role
 
 - Without `--db` the server opens the default database (`%LOCALAPPDATA%\smbcraft\smbcraft.db`), the same one the desktop app uses, and seeds the demo studio on first start.
-- `--role` (or the `SMBCRAFT_ROLE` environment variable) sets who the agent acts as: `ceo`, `finance`, `ops`, `stockroom` or `viewer`. Tools outside the role return `isError: true`. Give an agent the narrowest role that does the job.
+- `--role` (or the `SMBCRAFT_ROLE` environment variable) sets who the agent acts as: `ceo`, `finance`, `ops`, `stockroom`, `viewer`, `bookkeeper`, `hr` or `tax_adviser`. Tools outside the role return `isError: true`. Give an agent the narrowest role that does the job.
 - Money is always integer euro cents: `150000` is EUR 1,500.00.
 - Ids come from the list tools (`cli_tuw`, `inv_2026_003`, ...). Linked to the embedded crafts, invoices carry BillCraft ids (`INV-SMB-20261130-3DAF77`), tasks TaskCraft keys (`OPS-12`), products their SKU (`TXT-THRW-03`), expenses BuchCraft ids (`BD-4` for a draft, `BK-17-7650` for a booked line) and contracts ContractCraft numbers (`C-2026-003`); see [Linked to the embedded crafts](#linked-to-the-embedded-crafts).
 
@@ -278,41 +278,40 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 
 <!-- mcp-tools:begin -->
 
-
 ### Overview & executive
 
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
 | `smb_status` | Get SMBCraft workspace status and entity counts. | none | all roles |
-| `smb_summary` | Compute P&L cashflow summary (paid revenue, outstanding, expenses, net, active contracts, open tasks). | none | ceo, finance |
+| `smb_summary` | Compute P&L cashflow summary (paid revenue, outstanding, expenses, net, active contracts, open tasks). | none | ceo, finance, bookkeeper, tax_adviser |
 | `smb_executive_cockpit` | Compute CEO & CFO Executive Cockpit (treasury cash, burn, runway, open risks, and board briefing). | none | ceo |
-| `smb_insights` | Dashboard insights: monthly cash flow (paid, due, expenses), receivables aging, expense/asset/contract rollups, value per client, cash trend and task/onboarding completion. | `months`? integer (1-120) | ceo, finance |
+| `smb_insights` | Dashboard insights: monthly cash flow (paid, due, expenses), receivables aging, expense/asset/contract rollups, value per client, cash trend and task/onboarding completion. | `months`? integer (1-120) | ceo, finance, bookkeeper, tax_adviser |
 | `smb_assistant_context` | Plain-text business context for the active role (only sections the role may view), as SMBCraft's assistant sends it to a model. | none | all roles |
 | `smb_attention` | What needs a person today, most pressing first and limited to the active role: short runway, overdue and unsent invoices, contracts about to renew or ended, high-priority tasks, low stock and waiting workflow runs; linked to the embedded crafts also working-time findings, leave requests, expense claims, accounts at risk and open tickets. | none | all roles |
 | `smb_backup_status` | Whether the data is safe: where the two backup copies are, when each was last made and passed its restore test, and what is wrong. Read only; setup and restore are on the Backup page and in `smbcraft-mcp backup`. | none | ceo |
 | `smb_save_snapshot` (writes) | Save a timestamped CEO executive snapshot to SQLite. | `note`? string | ceo |
 | `smb_list_snapshots` | List all saved CEO executive snapshots in SMBCraft. | none | ceo |
-| `smb_fleet_status` | Read-only live KPIs and online status across all 15 embedded omnibus craft databases (BillCraft, SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft, TeamCraft, HireCraft, etc.). | `db_dir`? string | all roles |
+| `smb_fleet_status` | Read-only live KPIs and online status across all 15 embedded omnibus craft databases (BillCraft, SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft, TeamCraft, HireCraft, etc.). | `db_dir`? string | all roles, only crafts the role may view |
 | `smb_founding_guide` | Company founding & legal-form orientation guides and step checklists for Solo (Einzelfirma / Sole Trader / LLC) or Startup with Mates in Austria (AT), UK, or US. | `country`? string (AT/UK/US), `mode`? string (solo/mates) | all roles |
-| `smb_founding_bootstrap` (writes) | Configure SMBCraft jurisdiction/currency and seed founding checklist tasks, country playbook wiki pages, and an operating bank account for a new company. | `company_name` string, `country` string (AT/UK/US), `mode` string (solo/mates), `form_id` string, `reset_demo`? boolean | ceo, ops |
-| `smb_setup_import` (writes) | Import what SetupCraft sent over the craft-biz bus: company.founding from its founding desk (jurisdiction, currency, legal form, founding tasks and playbook, checklist ticks, cap table, one task per queued grant application) and company.onboarded from its wizard. Running it again adds nothing new. | `root`? string | ceo, ops |
-| `smb_list_shareholders` | List co-founder and shareholder equity grants, ownership %, cliff/vesting progress, and 83(b) status. | none | all roles |
-| `smb_add_shareholder` (writes) | Add a founder or shareholder equity grant with vesting schedule (default 48m, 12m cliff). | `name` string, `role`? string, `shares` integer, `vesting_months`? integer, `cliff_months`? integer, `paid_in_cents`? integer, `eighty_three_b_filed`? boolean | ceo, ops |
-| `smb_remove_shareholder` (writes) | Remove a shareholder grant from the cap table by id. | `id` string | ceo, ops |
+| `smb_founding_bootstrap` (writes) | Configure SMBCraft jurisdiction/currency and seed founding checklist tasks, country playbook wiki pages, and an operating bank account for a new company. | `company_name` string, `country` string (AT/UK/US), `mode` string (solo/mates), `form_id` string, `reset_demo`? boolean | ceo |
+| `smb_setup_import` (writes) | Import what SetupCraft sent over the craft-biz bus: company.founding from its founding desk (jurisdiction, currency, legal form, founding tasks and playbook, checklist ticks, cap table, one task per queued grant application) and company.onboarded from its wizard. Running it again adds nothing new. | `root`? string | ceo |
+| `smb_list_shareholders` | List co-founder and shareholder equity grants, ownership %, cliff/vesting progress, and 83(b) status. | none | ceo, hr |
+| `smb_add_shareholder` (writes) | Add a founder or shareholder equity grant with vesting schedule (default 48m, 12m cliff). | `name` string, `role`? string, `shares` integer, `vesting_months`? integer, `cliff_months`? integer, `paid_in_cents`? integer, `eighty_three_b_filed`? boolean | ceo |
+| `smb_remove_shareholder` (writes) | Remove a shareholder grant from the cap table by id. | `id` string | ceo |
 
 ### Clients, invoices & contracts
 
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
-| `smb_list_clients` | List all clients in SMBCraft. | none | ceo, finance, ops |
+| `smb_list_clients` | List all clients in SMBCraft. | none | ceo, finance, ops, bookkeeper, tax_adviser |
 | `smb_add_client` (writes) | Add a client to SMBCraft. | `name` string, `company`? string, `email`? string, `notes`? string | ceo, ops |
 | `smb_delete_client` (writes) | Delete an unreferenced client by id (fails while invoices or contracts point at it). | `id` string | ceo, ops |
-| `smb_list_invoices` | List the invoices: BillCraft's when SMBCraft runs linked to the embedded crafts (amount = gross, issued and overdue shown as Sent, canceled left out), otherwise SMBCraft's own. | none | ceo, finance |
+| `smb_list_invoices` | List the invoices: BillCraft's when SMBCraft runs linked to the embedded crafts (amount = gross, issued and overdue shown as Sent, canceled left out), otherwise SMBCraft's own. | none | ceo, finance, bookkeeper, tax_adviser |
 | `smb_add_invoice` (writes) | Create a Draft invoice for a client_id. Linked to the embedded crafts it is created in BillCraft (id INV-SMB-<date>-<code>, one line, amount_cents is the gross total with 20% VAT included); otherwise in SMBCraft. | `client_id` string, `title` string, `amount_cents` integer, `due_date`? string | ceo, finance |
 | `smb_send_invoice` (writes) | Send a Draft invoice. Linked to the embedded crafts this issues it in BillCraft (retention date stamped, GainCraft notified). | `id` string | ceo, finance |
 | `smb_mark_invoice_paid` (writes) | Mark an invoice as Paid by id. Linked to the embedded crafts this marks the BillCraft invoice paid (issuing a draft first) and notifies GainCraft. | `id` string | ceo, finance |
 | `smb_record_reminder` (writes) | Record a payment reminder for a Sent invoice (or an issued or overdue BillCraft invoice when linked): raises its reminder level and dates it today. | `id` string | ceo, finance |
-| `smb_list_contracts` | List contracts: ContractCraft's contracts in SMBCraft's shape (ids C-<year>-<n>; draft, under review and pending signature show as draft, executed as active, terminated and expired as completed, cancelled left out; value is the annual value; renewal_date is the current term end) when SMBCraft runs linked to the embedded crafts, otherwise SMBCraft's own contracts. | none | ceo, finance, ops |
+| `smb_list_contracts` | List contracts: ContractCraft's contracts in SMBCraft's shape (ids C-<year>-<n>; draft, under review and pending signature show as draft, executed as active, terminated and expired as completed, cancelled left out; value is the annual value; renewal_date is the current term end) when SMBCraft runs linked to the embedded crafts, otherwise SMBCraft's own contracts. | none | ceo, finance, ops, bookkeeper, tax_adviser |
 | `smb_add_contract` (writes) | Create a contract for a client_id (value in cents). Unlinked it is active at once. Linked to the embedded crafts it becomes a ContractCraft draft (client as counterparty, value as annual value, fixed term from today to renewal_date) with placeholder text, to be reviewed, sealed and executed in ContractCraft; ContractCraft numbers it. | `client_id` string, `title` string, `value_cents` integer, `renewal_date`? string | ceo, ops |
 | `smb_complete_contract` (writes) | Mark an active contract as completed. Linked to the embedded crafts this moves an executed ContractCraft contract to expired; drafts are refused (finish or cancel them in ContractCraft). | `id` string | ceo, ops |
 
@@ -320,20 +319,20 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
-| `smb_list_expenses` | List expenses: BuchCraft's booked expense lines and SMBCraft's open draft bookings (net of input VAT; ids BK-<entry>-<account> and BD-<draft>) when SMBCraft runs linked to the embedded crafts, otherwise SMBCraft's own expenses. | none | ceo, finance |
-| `smb_add_expense` (writes) | Log a paid vendor bill (amount_cents is the gross amount paid). Linked to the embedded crafts it becomes a BuchCraft draft booking for the bookkeeper to approve: purchase-invoice book, EKR expense account from the category (category_matched says whether a keyword matched), input VAT split off when deductible, against the bank account. | `vendor` string, `category` string, `amount_cents` integer, `deductible`? boolean | ceo, finance |
-| `smb_delete_expense` (writes) | Delete an expense by id. Linked to the embedded crafts this discards an open BuchCraft draft (BD-...) or books a reversal (Storno) of a booked entry (BK-...); the ledger keeps both. | `id` string | ceo, finance |
-| `smb_list_accounts` | List all bank and cash accounts in SMBCraft. | none | ceo, finance |
-| `smb_add_account` (writes) | Add a bank or cash account (balance in cents). | `name` string, `institution`? string, `balance_cents` integer | ceo, finance |
+| `smb_list_expenses` | List expenses: BuchCraft's booked expense lines and SMBCraft's open draft bookings (net of input VAT; ids BK-<entry>-<account> and BD-<draft>) when SMBCraft runs linked to the embedded crafts, otherwise SMBCraft's own expenses. | none | ceo, finance, bookkeeper, tax_adviser |
+| `smb_add_expense` (writes) | Log a paid vendor bill (amount_cents is the gross amount paid). Linked to the embedded crafts it becomes a BuchCraft draft booking for the bookkeeper to approve: purchase-invoice book, EKR expense account from the category (category_matched says whether a keyword matched), input VAT split off when deductible, against the bank account. | `vendor` string, `category` string, `amount_cents` integer, `deductible`? boolean | ceo, finance, bookkeeper |
+| `smb_delete_expense` (writes) | Delete an expense by id. Linked to the embedded crafts this discards an open BuchCraft draft (BD-...) or books a reversal (Storno) of a booked entry (BK-...); the ledger keeps both. | `id` string | ceo, finance, bookkeeper |
+| `smb_list_accounts` | List all bank and cash accounts in SMBCraft. | none | ceo, finance, bookkeeper, tax_adviser |
+| `smb_add_account` (writes) | Add a bank or cash account (balance in cents). | `name` string, `institution`? string, `balance_cents` integer | ceo, finance, bookkeeper |
 
 ### Tasks, assets & catalog
 
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
-| `smb_list_tasks` | List the tasks: TaskCraft's issues (canceled left out, key as id, project key as project) when SMBCraft runs linked to the embedded crafts, otherwise SMBCraft's own. | none | ceo, ops, stockroom, viewer |
-| `smb_request_task` (writes) | Ask for a task with details: filed in TaskCraft (first project, labels smbcraft and the project) when SMBCraft runs linked to the embedded crafts (the app, the MCP server on a database), otherwise added to SMBCraft's own tasks. Workflows use this. | `title` string, `description`? string, `project`? string, `priority`? string (low/medium/high), `due_date`? string, `assignee`? string | ceo, ops, stockroom |
-| `smb_add_task` (writes) | Add an operational task. Linked to the embedded crafts it becomes a TaskCraft issue in the first project (a project SMB is made when there is none). | `title` string, `project`? string, `priority`? string (low/medium/high) | ceo, ops, stockroom |
-| `smb_toggle_task` (writes) | Toggle a task done/open state by id. Linked to the embedded crafts this moves the TaskCraft issue (e.g. OPS-12) to done or back to todo; TaskCraft's blockers apply. | `id` string | ceo, ops, stockroom |
+| `smb_list_tasks` | List the tasks: TaskCraft's issues (canceled left out, key as id, project key as project) when SMBCraft runs linked to the embedded crafts, otherwise SMBCraft's own. | none | ceo, ops, stockroom, viewer, hr |
+| `smb_request_task` (writes) | Ask for a task with details: filed in TaskCraft (first project, labels smbcraft and the project) when SMBCraft runs linked to the embedded crafts (the app, the MCP server on a database), otherwise added to SMBCraft's own tasks. Workflows use this. | `title` string, `description`? string, `project`? string, `priority`? string (low/medium/high), `due_date`? string, `assignee`? string | ceo, ops, stockroom, hr |
+| `smb_add_task` (writes) | Add an operational task. Linked to the embedded crafts it becomes a TaskCraft issue in the first project (a project SMB is made when there is none). | `title` string, `project`? string, `priority`? string (low/medium/high) | ceo, ops, stockroom, hr |
+| `smb_toggle_task` (writes) | Toggle a task done/open state by id. Linked to the embedded crafts this moves the TaskCraft issue (e.g. OPS-12) to done or back to todo; TaskCraft's blockers apply. | `id` string | ceo, ops, stockroom, hr |
 | `smb_list_assets` | List all registered company assets in SMBCraft. | none | ceo, ops, stockroom, viewer |
 | `smb_add_asset` (writes) | Register a company asset or hardware item (value in cents). | `name` string, `category`? string, `serial`? string, `value_cents` integer | ceo, ops, stockroom |
 | `smb_list_products` | List catalog products and stock levels: StockCraft's items (SKU as id, price = moving-average unit cost) when SMBCraft runs linked to the embedded crafts, otherwise SMBCraft's own catalog. | none | ceo, ops, stockroom, viewer |
@@ -344,29 +343,29 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
-| `smb_list_members` | List all team members and contractors in SMBCraft. | none | ceo |
-| `smb_add_member` (writes) | Add a team member or contractor. | `name` string, `role`? string, `hourly_rate_cents` integer | ceo |
-| `smb_set_member_rates` (writes) | Set a team member's billing rate (what clients pay per hour) and cost rate (what an hour costs the business; drives profit per contract). | `id` string, `hourly_rate_cents`? integer, `cost_rate_cents`? integer | ceo |
-| `smb_list_wiki_pages` | List all internal wiki SOP pages in SMBCraft. | none | all roles |
+| `smb_list_members` | List all team members and contractors in SMBCraft. | none | ceo, hr |
+| `smb_add_member` (writes) | Add a team member or contractor. | `name` string, `role`? string, `hourly_rate_cents` integer | ceo, hr |
+| `smb_set_member_rates` (writes) | Set a team member's billing rate (what clients pay per hour) and cost rate (what an hour costs the business; drives profit per contract). | `id` string, `hourly_rate_cents`? integer, `cost_rate_cents`? integer | ceo, hr |
+| `smb_list_wiki_pages` | List all internal wiki SOP pages in SMBCraft. | none | ceo, finance, ops, stockroom, viewer, bookkeeper, hr |
 | `smb_add_wiki_page` (writes) | Add an internal SOP or wiki playbook page. | `title` string, `category`? string, `body` string | ceo, ops |
 
 ### Timesheets
 
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
-| `smb_log_time` (writes) | Log time for a team member, optionally on a contract (its client is taken from it) or for a client. Time with a client is billable unless billable is false. | `member_id` string, `minutes` integer, `date`? string, `contract_id`? string, `client_id`? string, `project`? string, `note`? string, `billable`? boolean | ceo, ops, stockroom |
-| `smb_list_time` | Time entries, newest first, with hours and (for roles that see team or invoices) their value at the member's rate. | `member_id`? string, `from`? string, `to`? string, `unbilled_only`? boolean | ceo, finance, ops, stockroom |
-| `smb_delete_time_entry` (writes) | Delete a time entry that is not billed yet. | `id` string | ceo, ops, stockroom |
-| `smb_time_summary` | Hours per member (billable share), time value against contract value per contract (used %), and unbilled time per client. | `from`? string, `to`? string | ceo, finance, ops, stockroom, money figures only for roles that see the team or invoices |
+| `smb_log_time` (writes) | Log time for a team member, optionally on a contract (its client is taken from it) or for a client. Time with a client is billable unless billable is false. | `member_id` string, `minutes` integer, `date`? string, `contract_id`? string, `client_id`? string, `project`? string, `note`? string, `billable`? boolean | ceo, ops, stockroom, hr |
+| `smb_list_time` | Time entries, newest first, with hours and (for roles that see team or invoices) their value at the member's rate. | `member_id`? string, `from`? string, `to`? string, `unbilled_only`? boolean | ceo, finance, ops, stockroom, bookkeeper, hr |
+| `smb_delete_time_entry` (writes) | Delete a time entry that is not billed yet. | `id` string | ceo, ops, stockroom, hr |
+| `smb_time_summary` | Hours per member (billable share), time value against contract value per contract (used %), and unbilled time per client. | `from`? string, `to`? string | ceo, finance, ops, stockroom, bookkeeper, hr, money figures only for roles that see the team or invoices |
 | `smb_bill_time` (writes) | Bill a client's unbilled billable time (up to a date) at the members' rates. Linked to the embedded crafts, it sends BillCraft one timesheet.approved per rate and BillCraft drafts INV-TS-<client>-<date>; otherwise it makes one Draft invoice in SMBCraft. Either way the entries are then locked to that invoice. | `client_id` string, `until`? string | ceo, finance, and timesheet access |
 
 ### Workflows
 
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
-| `smb_list_workflows` | List workflows with their trigger, run-as role, whether the caller may run them, whether they are due, and the last run. | none | all roles |
-| `smb_get_workflow` | Get one workflow with its steps in JSON and in words. | `id` string | all roles |
-| `smb_workflow_templates` | List the ready-made workflows: payment reminders, month-end close, weekly briefing, runway alarm, low-stock reorder, SOP to tasks, stand-up digest, contract renewals, onboarding tasks. | none | all roles |
+| `smb_list_workflows` | List workflows with their trigger, run-as role, whether the caller may run them, whether they are due, and the last run. | none | ceo, finance, ops, stockroom, viewer |
+| `smb_get_workflow` | Get one workflow with its steps in JSON and in words. | `id` string | ceo, finance, ops, stockroom, viewer |
+| `smb_workflow_templates` | List the ready-made workflows: payment reminders, month-end close, weekly briefing, runway alarm, low-stock reorder, SOP to tasks, stand-up digest, contract renewals, onboarding tasks. | none | ceo, finance, ops, stockroom, viewer |
 | `smb_add_workflow_from_template` (writes) | Add a workflow from a template; edit it afterwards with smb_save_workflow. | `template` string (payment_reminders/month_end_close/weekly_briefing/runway_alarm/low_stock_reorder/sop_to_tasks/standup_digest/contract_renewals/onboarding_tasks/bill_unbilled_time/contract_budget_watch/at_compliance_calendar/uk_compliance_calendar/us_compliance_calendar/deal_won_handover/shop_order_fulfillment) | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
 | `smb_save_workflow` (writes) | Create or replace a workflow. An empty or unknown id creates one; a known id replaces it. Writing tool steps must follow an approval step. | `workflow` object | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
 | `smb_delete_workflow` (writes) | Delete a workflow. Its past runs stay in the run history. | `id` string | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
@@ -374,8 +373,8 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_run_workflow` (writes) | Start a run. It goes on until it ends, or waits at an approval step (a person approves in SMBCraft or with the CLI; agents cannot approve) or at an AI step (answer with smb_answer_run). | `id` string, `dry_run`? boolean | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
 | `smb_answer_run` (writes) | Hand in the answers for a run waiting at an AI step, one per prompt in order; the run then continues. | `id` string, `answers` array | ceo, finance, ops, stockroom, and the caller's role must cover the workflow's run-as role |
 | `smb_reject_run` (writes) | Stop a waiting run; nothing after the current step happens. | `id` string | ceo, finance, ops, stockroom |
-| `smb_list_runs` | Recent runs, newest first, optionally for one workflow. | `workflow_id`? string | all roles |
-| `smb_get_run` | One run with its log, waiting approval or prompts, and the values it produced. | `id` string | all roles, full details only when the caller's role covers the run-as role, else a summary |
+| `smb_list_runs` | Recent runs, newest first, optionally for one workflow. | `workflow_id`? string | ceo, finance, ops, stockroom, viewer |
+| `smb_get_run` | One run with its log, waiting approval or prompts, and the values it produced. | `id` string | ceo, finance, ops, stockroom, viewer, full details only when the caller's role covers the run-as role, else a summary |
 | `smb_run_due_workflows` (writes) | Start every enabled workflow whose schedule or condition is due. | none | ceo, finance, ops, stockroom, runs only workflows the caller's role covers; the rest are listed as skipped |
 | `smb_workflow_event` (writes) | Start the workflows that listen for an event, as another craft (e.g. ShopCraft) would send it. | `event` string, `payload`? object | ceo, finance, ops, stockroom, starts only workflows the caller's role covers |
 
@@ -383,19 +382,18 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
-| `smb_bus_status` | Craft-biz bus of the embedded crafts (BillCraft, StockCraft, TaskCraft): events waiting, applied and rejected per craft, the reasons of recent rejections, and SMBCraft's history of watched and sent events. The crafts drain their own inboxes: BillCraft books ShopCraft orders, StockCraft moves stock for shop sales. | `root`? string | all roles, rejection details only for crafts the role may view |
-| `smb_bus_watch` (writes) | Record what the embedded crafts applied or rejected on the bus since the last watch and start the workflows listening for the applied kinds (order.paid, channel.sale_committed, ...). Events older than a day are recorded without starting workflows. Inboxes are never touched. | `root`? string, `dry_run`? boolean | all roles, watches billcraft with invoice viewing, stockcraft with catalog viewing and taskcraft with task viewing |
+| `smb_bus_status` | Craft-biz bus of the embedded crafts (BillCraft, StockCraft, TaskCraft): events waiting, applied and rejected per craft, the reasons of recent rejections, and SMBCraft's history of watched and sent events. The crafts drain their own inboxes: BillCraft books ShopCraft orders, StockCraft moves stock for shop sales. | `root`? string | all roles, counts, rejection details and history only for crafts the role may view |
+| `smb_bus_watch` (writes) | Record what the embedded crafts applied or rejected on the bus since the last watch and start the workflows listening for the applied kinds (order.paid, channel.sale_committed, ...). Events older than a day are recorded without starting workflows. Inboxes are never touched. | `root`? string, `dry_run`? boolean | ceo, finance, ops, stockroom, watches billcraft with invoice viewing, stockcraft with catalog viewing and taskcraft with task viewing |
 
 ### Search & export
 
 | Tool | What it does | Arguments | Roles |
 |---|---|---|---|
 | `smb_search` | Search across clients, invoices, expenses, contracts, and tasks. | `query` string | all roles |
-| `smb_fleet_search` | Search across embedded omnibus craft SQLite databases (WikiCraft, GainCraft, BillCraft, SpendCraft, TaskCraft, DeskCraft, StockCraft, HireCraft). | `query` string, `limit`? integer (1-100), `db_dir`? string | all roles |
+| `smb_fleet_search` | Search across embedded omnibus craft SQLite databases (WikiCraft, GainCraft, BillCraft, SpendCraft, TaskCraft, DeskCraft, StockCraft, HireCraft). | `query` string, `limit`? integer (1-100), `db_dir`? string | all roles, only crafts the role may view |
 | `smb_export_csv` | Export one entity as RFC 4180 CSV (the role needs view access to that entity). | `entity` string (clients/invoices/expenses/contracts/tasks/accounts/assets/members/wiki/products/time) | all roles |
 
 `?` marks an optional argument. Amounts are integer euro cents.
-
 <!-- mcp-tools:end -->
 
 ## Tips

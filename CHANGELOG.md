@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Three new roles: Bookkeeper (`bookkeeper`), HR (`hr`) and Tax adviser (`tax_adviser`). The Tax adviser sees the figures and changes none of SMBCraft's own records. Roles do not reach inside the embedded crafts yet: whoever may open a craft's page can still edit there. SMBCraft 0.5.0 and older show a member with one of these roles as Operations.
+- Undo and redo need the permission of the change they take back, and of later changes that go back with it, such as a workflow run. A viewer could undo anybody's last change before. Time handed to BillCraft can no longer be unlocked by undo; it could have been billed twice. For that, billing time to BillCraft clears the undo history. Importing from SetupCraft is always an undo step of its own.
+- A refused change no longer clears redo.
+- The assistant sends the figures of the embedded crafts only if the active role may see them, and "What the model sees" shows them too. The menu entry Refresh P&L Summary shows only to roles with the overview.
+- Assigning hardware while onboarding needs the right to change assets.
+- Starting a company, importing from SetupCraft, and changing the country, currency or shareholders are for the CEO. Operations could do this before. The list of shareholders, its CSV export and its part of the assistant's context show only to roles that see the team, so Finance no longer gets them.
+- Fleet status, fleet search and `fleet crafts` leave out crafts the role may not see. Figures are left out, not shown as zero. The bus counts and history follow the same rule.
+- Recording what the crafts did on the bus (`smb_bus_watch`, Sync Craft Bus) needs a role that may edit workflows, because it starts workflows.
+- The database has a table for who changed what, written together with the change. Nothing fills it yet: the SMBCraft server will.
+
 ## 0.5.0 - 2026-12-24
 
 - The sidebar, crafts, menus, filter, skin and layout pickers, welcome screen and command palette have stable automation ids, so screen readers and UI tests can address them. Two tests keep them there.

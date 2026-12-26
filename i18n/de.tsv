@@ -494,7 +494,7 @@
 	Any other client: smbcraft-mcp [--db PATH] [--role ROLE] mcp. From the repo: .\\start.ps1 -Mcp.	Jeder andere Client: smbcraft-mcp [--db PATH] [--role ROLE] mcp. Aus dem Repository: .\\start.ps1 -Mcp.
 	Database, roles, money	Datenbank, Rollen, Beträge
 	- Without --db the server opens %LOCALAPPDATA%\\smbcraft\\smbcraft.db, the database this app uses.	- Ohne --db öffnet der Server %LOCALAPPDATA%\\smbcraft\\smbcraft.db, die Datenbank dieser App.
-	- --role or SMBCRAFT_ROLE: ceo, finance, ops, stockroom or viewer. Calls outside the role return isError. Give an agent the narrowest role that does the job.	- --role oder SMBCRAFT_ROLE: ceo, finance, ops, stockroom oder viewer. Aufrufe außerhalb der Rolle liefern isError. Geben Sie einem Agenten die engste Rolle, die für die Aufgabe reicht.
+	- --role or SMBCRAFT_ROLE: ceo, finance, ops, stockroom, viewer, bookkeeper, hr or tax_adviser. Calls outside the role return isError. Give an agent the narrowest role that does the job.	- --role oder SMBCRAFT_ROLE: ceo, finance, ops, stockroom, viewer, bookkeeper, hr oder tax_adviser. Aufrufe außerhalb der Rolle liefern isError. Geben Sie einem Agenten die engste Rolle, die für die Aufgabe reicht.
 	- Amounts are integer euro cents: 150000 is EUR 1,500.00. Ids come from the list tools.	- Beträge sind ganze Euro-Cent: 150000 sind EUR 1.500,00. Ids kommen aus den Listen-Werkzeugen.
 	Typical sequences	Typische Abläufe
 	- Bill a client: smb_list_clients, smb_add_invoice, smb_send_invoice, later smb_mark_invoice_paid.	- Kunden verrechnen: smb_list_clients, smb_add_invoice, smb_send_invoice, später smb_mark_invoice_paid.
