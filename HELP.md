@@ -433,7 +433,7 @@ Settings are saved next to the database as `<name>.ai.json` and shared with the 
 
 - **Linked writes are final.** Linked to the embedded crafts, invoices, stock changes and tasks
   are written into BillCraft, StockCraft and TaskCraft and cannot be undone from SMBCraft. Billed
-  time is locked to its invoice. Try a workflow with `--dry-run` first.
+  time is locked to its invoice, and billing time to BillCraft clears the undo history. Try a workflow with `--dry-run` first.
 - **Money is in cents.** `amount_cents 150000` is EUR 1,500.00, not EUR 150,000.
 - **Give agents the narrowest role.** MCP calls act with the `--role` they were started with; a
   `ceo` agent can change everything. Agents cannot approve workflow runs over MCP.
