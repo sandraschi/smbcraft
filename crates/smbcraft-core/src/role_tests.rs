@@ -296,7 +296,7 @@ fn undo_does_not_take_back_a_later_run_of_somebody_else() -> Result<(), SmbError
     let runs = e.ws.workflow_runs.clone();
 
     let res = as_role(&mut e, Role::Stockroom, Command::Undo);
-    assert!(denied(&res), "{res}");
+    assert_eq!(res["data"]["undone"], true, "{res}");
     assert_eq!(e.ws.workflow_runs, runs);
     Ok(())
 }
@@ -421,5 +421,88 @@ fn bus_status_counts_only_what_the_role_may_see() -> Result<(), SmbError> {
     let status = e.bus_status(&dir.0);
     assert_eq!(status["crafts"][0]["craft"], "billcraft");
     assert!(status["crafts"][0].get("waiting").is_none(), "{status}");
+    Ok(())
+}
+
+#[test]
+fn a_workflow_step_cannot_clear_the_company() -> Result<(), SmbError> {
+    let mut e = SmbEngine::new_with_demo();
+    let mut workflow: crate::workflows::Workflow = serde_json::from_value(serde_json::json!({
+        "name": "Start over", "run_as": Role::Ceo, "trigger": { "kind": "manual" },
+        "steps": [
+            { "kind": "approval", "message": "Go on?" },
+            { "kind": "tool", "tool": "smb_founding_bootstrap", "args": {
+                "company_name": "New", "country": "AT", "mode": "solo",
+                "form_id": "at_epu", "reset_demo": true } },
+        ]
+    }))
+    .map_err(|err| SmbError::Serialization(err.to_string()))?;
+    let save = Command::SaveWorkflow {
+        workflow: workflow.clone(),
+    };
+    assert_eq!(as_role(&mut e, Role::Ceo, save)["ok"], false);
+    // Saved by a version that still took the argument.
+    workflow.id = "wf_old".into();
+    let id = workflow.id.clone();
+    e.ws.workflows.push(workflow);
+    let run = Command::RunWorkflow { id, dry_run: false };
+    let res = as_role(&mut e, Role::Ceo, run);
+    let run = res["data"]["run"]["id"].as_str().unwrap_or_default();
+    let clients = e.ws.clients.clone();
+    let res = as_role(&mut e, Role::Ceo, Command::ApproveRun { id: run.into() });
+    assert_eq!(res["data"]["run"]["status"], "failed", "{res}");
+    assert_eq!(e.ws.clients, clients);
+    Ok(())
+}
+
+/// An approval counts once: undo must not put a finished run back to where a
+/// person had just approved it.
+#[test]
+fn undo_does_not_bring_an_approval_back() -> Result<(), SmbError> {
+    let mut e = SmbEngine::new_with_demo();
+    let workflow = serde_json::from_value(serde_json::json!({
+        "name": "Ask, then write", "run_as": Role::Ceo, "trigger": { "kind": "manual" },
+        "steps": [
+            { "kind": "approval", "message": "Go on?" },
+            { "kind": "ai", "prompt": "A name", "into": "name" },
+            { "kind": "tool", "tool": "smb_add_client", "args": { "name": "{{name}}" } },
+        ]
+    }))
+    .map_err(|err| SmbError::Serialization(err.to_string()))?;
+    let saved = as_role(&mut e, Role::Ceo, Command::SaveWorkflow { workflow });
+    let id = saved["data"]["workflow"]["id"].as_str().unwrap_or_default();
+    let run = Command::RunWorkflow {
+        id: id.into(),
+        dry_run: false,
+    };
+    let res = dispatch(&mut e, run);
+    let id = res["data"]["run"]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let approve = Command::ApproveRun { id: id.clone() };
+    assert_eq!(dispatch(&mut e, approve)["ok"], true);
+    assert_eq!(dispatch(&mut e, stock(1))["ok"], true);
+    let answer = || Command::AnswerRun {
+        id: id.clone(),
+        answers: vec!["Once".into()],
+    };
+    let res = dispatch(&mut e, answer());
+    assert_eq!(res["data"]["run"]["status"], "completed", "{res}");
+    let runs = e.ws.workflow_runs.clone();
+
+    while dispatch(&mut e, Command::Undo)["data"]["undone"] == true {
+        assert_eq!(dispatch(&mut e, answer())["ok"], false);
+        assert_eq!(e.ws.workflow_runs, runs);
+    }
+    while dispatch(&mut e, Command::Redo)["data"]["redone"] == true {
+        assert_eq!(e.ws.workflow_runs, runs);
+    }
+
+    // Starting over empties the list; undoing that brings the runs back.
+    assert_eq!(dispatch(&mut e, Command::ResetDemoSeed)["ok"], true);
+    assert!(e.ws.workflow_runs.is_empty());
+    assert_eq!(dispatch(&mut e, Command::Undo)["ok"], true);
+    assert_eq!(e.ws.workflow_runs.len(), runs.len());
     Ok(())
 }

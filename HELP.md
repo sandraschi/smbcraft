@@ -48,7 +48,7 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
 ## Usage
 
 - **Desktop App**: `.\start.ps1` (or `cargo run -p smbcraft-app -- --role stockroom --skin lcars --page stockcraft` to lock role, skin, and start page)
-- **Roles (RBAC)**: `ceo` (full access), `finance` (invoices/expenses/accounts/contracts, no CEO Cockpit), `ops` (clients/contracts/tasks/assets/catalog/wiki, no finance/CEO), `stockroom` (catalog/assets/tasks/wiki only), `viewer` (read-only ops/catalog/wiki), `bookkeeper` (sees the overview, invoices, expenses, accounts, contracts, clients, time and wiki; changes expenses and accounts), `hr` (team, time and tasks; reads the wiki), `tax_adviser` (sees the overview, invoices, expenses, accounts, contracts and clients; changes nothing). Undo and redo need the permission of every change they take back, including later ones that go back with it. Founding, importing from SetupCraft and changing shareholders are for the CEO; SMBCraft's own cap table shows only to roles that see the team (the embedded SetupCraft desk on the Founding page has its own). Roles limit SMBCraft's own records, commands and pages; an embedded craft whose page a role may open can still be edited there. Enforced in `smbcraft-core` across UI, CLI, and MCP (`--role` or `SMBCRAFT_ROLE`).
+- **Roles (RBAC)**: `ceo` (full access), `finance` (invoices/expenses/accounts/contracts, no CEO Cockpit), `ops` (clients/contracts/tasks/assets/catalog/wiki, no finance/CEO), `stockroom` (catalog/assets/tasks/wiki only), `viewer` (read-only ops/catalog/wiki), `bookkeeper` (sees the overview, invoices, expenses, accounts, contracts, clients, time and wiki; changes expenses and accounts), `hr` (team, time and tasks; reads the wiki), `tax_adviser` (sees the overview, invoices, expenses, accounts, contracts and clients; changes nothing). Undo and redo need the permission of every change they take back, including later ones that go back with it; workflow runs are never taken back. Founding, importing from SetupCraft and changing shareholders are for the CEO; SMBCraft's own cap table shows only to roles that see the team (the embedded SetupCraft desk on the Founding page has its own). Roles limit SMBCraft's own records, commands and pages; an embedded craft whose page a role may open can still be edited there. Enforced in `smbcraft-core` across UI, CLI, and MCP (`--role` or `SMBCRAFT_ROLE`).
 - **Smoke Check**: `.\start.ps1 -Smoke` (or `cargo run -p smbcraft-app -- --smoke`)
 - **App CLI Help**: `cargo run -p smbcraft-app -- --help`
 - **CLI Read / Export / Omnibus Fleet**:
@@ -145,7 +145,7 @@ Values in `{{...}}`: `today`, `company`, `context` (the business summary the run
 
 - A run stops at each approval step and writes nothing until someone approves it (**FlowCraft > Runs**, or `smbcraft-mcp flows approve <run>`). The run page shows everything the run produced, such as reminder drafts, before you decide.
 - AI steps are answered by the provider under **Assistant > AI Provider** on a worker thread, or you type the answers yourself. Over MCP the calling agent answers with `smb_answer_run`.
-- Agents over MCP can start, answer and reject runs, but there is no MCP tool to approve one.
+- Agents over MCP can start, answer and reject runs. They cannot approve one: `approve_run` is refused in `smb_execute` too.
 - Only a role that can do everything the workflow's role can do may save, run, approve or delete it. Run details are shown to such roles only.
 - A dry run lets approvals pass and only lists the writing tool calls.
 
@@ -230,7 +230,7 @@ Without links (headless demo, tests) SMBCraft uses its own records for all of th
 
 ## MCP Server
 
-`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 73 tools: the 70 typed tools listed below, the app tool, `smb_commands` (every command id with its parameters) and `smb_execute` (run any command by id). It loads the current data before every request and refuses to save over changes it has not loaded, so the desktop app and an agent can be open at the same time. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
+`smbcraft-mcp mcp` speaks JSON-RPC 2.0 over stdio (MCP protocol `2026-07-28`) and exposes 73 tools: the 70 typed tools listed below, the app tool, `smb_commands` (every command id an agent may run, with its parameters) and `smb_execute` (run one of them by id). It loads the current data before every request and refuses to save over changes it has not loaded, so the desktop app and an agent can be open at the same time. It runs the same command bus as the desktop app and the CLI, so an agent sees exactly the data and rules you see, and every write lands in the same SQLite database.
 
 ### Connect a client
 
@@ -293,7 +293,7 @@ Generated from the tool catalog (`smbcraft-mcp tools --markdown`); `smbcraft-mcp
 | `smb_list_snapshots` | List all saved CEO executive snapshots in SMBCraft. | none | ceo |
 | `smb_fleet_status` | Read-only live KPIs and online status across all 15 embedded omnibus craft databases (BillCraft, SpendCraft, GainCraft, TaskCraft, DeskCraft, StockCraft, AssetCraft, TeamCraft, HireCraft, etc.). | `db_dir`? string | all roles, only crafts the role may view |
 | `smb_founding_guide` | Company founding & legal-form orientation guides and step checklists for Solo (Einzelfirma / Sole Trader / LLC) or Startup with Mates in Austria (AT), UK, or US. | `country`? string (AT/UK/US), `mode`? string (solo/mates) | all roles |
-| `smb_founding_bootstrap` (writes) | Configure SMBCraft jurisdiction/currency and seed founding checklist tasks, country playbook wiki pages, and an operating bank account for a new company. | `company_name` string, `country` string (AT/UK/US), `mode` string (solo/mates), `form_id` string, `reset_demo`? boolean | ceo |
+| `smb_founding_bootstrap` (writes) | Configure SMBCraft jurisdiction/currency and seed founding checklist tasks, country playbook wiki pages, and an operating bank account for a new company. | `company_name` string, `country` string (AT/UK/US), `mode` string (solo/mates), `form_id` string | ceo |
 | `smb_setup_import` (writes) | Import what SetupCraft sent over the craft-biz bus: company.founding from its founding desk (jurisdiction, currency, legal form, founding tasks and playbook, checklist ticks, cap table, one task per queued grant application) and company.onboarded from its wizard. Running it again adds nothing new. | `root`? string | ceo |
 | `smb_list_shareholders` | List co-founder and shareholder equity grants, ownership %, cliff/vesting progress, and 83(b) status. | none | ceo, hr |
 | `smb_add_shareholder` (writes) | Add a founder or shareholder equity grant with vesting schedule (default 48m, 12m cliff). | `name` string, `role`? string, `shares` integer, `vesting_months`? integer, `cliff_months`? integer, `paid_in_cents`? integer, `eighty_three_b_filed`? boolean | ceo |
@@ -436,7 +436,7 @@ Settings are saved next to the database as `<name>.ai.json` and shared with the 
   time is locked to its invoice, and billing time to BillCraft clears the undo history. Try a workflow with `--dry-run` first.
 - **Money is in cents.** `amount_cents 150000` is EUR 1,500.00, not EUR 150,000.
 - **Give agents the narrowest role.** MCP calls act with the `--role` they were started with; a
-  `ceo` agent can change everything. Agents cannot approve workflow runs over MCP.
+  `ceo` agent can change everything else, but over MCP no agent can approve a workflow run or clear the company's records (demo reset, founding with `reset_demo`). An agent that may run commands on your PC can still use the CLI.
 - **Nothing is emailed.** Payment-reminder workflows draft the text; you copy and send it.
 - **The assistant with a cloud provider** sends the role's business context to that provider.
   Use a local model for confidential figures.

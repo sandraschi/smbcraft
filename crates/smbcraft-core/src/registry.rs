@@ -585,6 +585,26 @@ pub fn find(id: &str) -> Option<&'static CommandSpec> {
     COMMANDS.iter().find(|command| command.id == id)
 }
 
+/// Command ids that no agent may run, whatever its role.
+pub const PERSON_ONLY: [&str; 2] = ["approve_run", "reset_demo_seed"];
+
+/// Why an agent (the MCP server) or a workflow step may not run `command`:
+/// it is a decision for a person. `None` when it may.
+pub fn person_only(command: &Command) -> Option<&'static str> {
+    match command {
+        Command::ApproveRun { .. } => Some(
+            "Only a person can approve a run: in SMBCraft under FlowCraft > Runs, or with `smbcraft-mcp flows approve`.",
+        ),
+        Command::ResetDemoSeed
+        | Command::BootstrapCompany {
+            reset_demo: true, ..
+        } => Some(
+            "This would clear all records. Only a person can do that, in the SMBCraft window or on the command line.",
+        ),
+        _ => None,
+    }
+}
+
 /// Build a [`Command`] from an id and its parameters.
 ///
 /// `params` is the JSON object the CLI and MCP surface accept. An id that is not in the

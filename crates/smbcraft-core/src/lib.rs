@@ -713,7 +713,8 @@ impl SmbEngine {
         for p in &step.needs {
             require(self.active_role, *p)?;
         }
-        if let Some(step) = from.pop() {
+        if let Some(mut step) = from.pop() {
+            workflows::keep_runs(&mut step.ws.workflow_runs, &self.ws.workflow_runs);
             let ws = std::mem::replace(&mut self.ws, step.ws);
             to.push(UndoStep {
                 ws,

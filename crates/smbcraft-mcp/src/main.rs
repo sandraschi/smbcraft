@@ -748,12 +748,12 @@ fn mcp_tools_list() -> Value {
         arr.push(mcp_app::tool_spec());
         arr.push(json!({
             "name": "smb_commands",
-            "description": "Every SMBCraft command id with its label, parameter names and whether it destroys data. Run one with smb_execute.",
+            "description": "Every SMBCraft command id an agent may run, with its label, parameter names and whether it destroys data. Run one with smb_execute.",
             "inputSchema": { "type": "object", "properties": {} }
         }));
         arr.push(json!({
             "name": "smb_execute",
-            "description": "Run any SMBCraft command by id, including the commands the typed tools do not cover.",
+            "description": "Run a SMBCraft command by id, including the commands the typed tools do not cover. Approving a workflow run and clearing the company's records are refused: a person does that.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -776,21 +776,32 @@ fn tool_result(result: Value) -> Value {
     })
 }
 
+/// Run a command for an agent, unless it is a person's decision.
+fn run_for_agent(engine: &mut SmbEngine, command: Command) -> Value {
+    match smbcraft_core::registry::person_only(&command) {
+        Some(why) => tool_result(json!({ "ok": false, "error": why })),
+        None => tool_result(dispatch(engine, command)),
+    }
+}
+
 fn call_mcp_tool(engine: &mut SmbEngine, name: &str, args: &Value) -> Value {
     if name == mcp_app::TOOL_NAME {
         return mcp_app::call_dashboard(engine);
     }
     if name == "smb_commands" {
-        let text =
-            serde_json::to_string_pretty(&json!({ "commands": smbcraft_core::registry::COMMANDS }))
-                .unwrap_or_else(|_| "{}".to_string());
+        let commands: Vec<_> = smbcraft_core::registry::COMMANDS
+            .iter()
+            .filter(|c| !smbcraft_core::registry::PERSON_ONLY.contains(&c.id))
+            .collect();
+        let text = serde_json::to_string_pretty(&json!({ "commands": commands }))
+            .unwrap_or_else(|_| "{}".to_string());
         return json!({ "isError": false, "content": [{ "type": "text", "text": text }] });
     }
     if name == "smb_execute" {
         let id = args["id"].as_str().unwrap_or("");
         let params = args.get("params").cloned().unwrap_or(Value::Null);
         return match smbcraft_core::registry::parse(id, &params) {
-            Ok(command) => tool_result(dispatch(engine, command)),
+            Ok(command) => run_for_agent(engine, command),
             Err(message) => {
                 json!({ "isError": true, "content": [{ "type": "text", "text": message }] })
             }
@@ -806,7 +817,7 @@ fn call_mcp_tool(engine: &mut SmbEngine, name: &str, args: &Value) -> Value {
         }
     };
 
-    tool_result(dispatch(engine, cmd))
+    run_for_agent(engine, cmd)
 }
 
 /// Newest MCP revision this server speaks.
@@ -1623,6 +1634,80 @@ mod tests {
                     "{name} is missing from tools/list"
                 );
             }
+        }
+    }
+
+    fn call(engine: &mut SmbEngine, name: &str, args: Value) -> Value {
+        let line = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": name, "arguments": args } });
+        process_jsonrpc_line(engine, &line.to_string()).unwrap_or_default()["result"].clone()
+    }
+
+    #[test]
+    fn an_agent_cannot_approve_a_workflow_run() {
+        let mut engine = SmbEngine::new_with_demo();
+        let workflow = json!({
+            "name": "Ask first", "run_as": "ceo", "trigger": { "kind": "manual" },
+            "steps": [
+                { "kind": "approval", "message": "Add the client?" },
+                { "kind": "tool", "tool": "smb_add_client", "args": { "name": "Sneaky" } },
+            ]
+        });
+        let saved = json!({ "id": "save_workflow", "params": { "workflow": workflow } });
+        assert_eq!(call(&mut engine, "smb_execute", saved)["isError"], false);
+        let id = engine.ws.workflows.last().map(|w| w.id.clone());
+        let started = call(&mut engine, "smb_run_workflow", json!({ "id": id }));
+        assert_eq!(started["isError"], false, "{started}");
+        let before = engine.ws.clone();
+        let run = before.workflow_runs.last().map(|r| r.id.clone());
+
+        let approve = json!({ "id": "approve_run", "params": { "id": run } });
+        let res = call(&mut engine, "smb_execute", approve);
+        assert_eq!(res["isError"], true, "{res}");
+        assert!(engine.ws == before);
+        // A person still can.
+        let id = run.unwrap_or_default();
+        assert_eq!(
+            dispatch(&mut engine, Command::ApproveRun { id })["ok"],
+            true
+        );
+        assert!(engine.ws.clients.iter().any(|c| c.name == "Sneaky"));
+    }
+
+    #[test]
+    fn an_agent_cannot_clear_the_company() {
+        let mut engine = SmbEngine::new_with_demo();
+        engine.ws.demo = false;
+        engine.ws.title = "Real company".into();
+        let before = engine.ws.clone();
+        let found = json!({ "company_name": "New", "country": "AT", "mode": "solo",
+            "form_id": "at_epu", "reset_demo": true });
+        for (tool, args) in [
+            ("smb_execute", json!({ "id": "reset_demo_seed" })),
+            (
+                "smb_execute",
+                json!({ "id": "bootstrap_company", "params": found }),
+            ),
+            ("smb_founding_bootstrap", found.clone()),
+        ] {
+            let res = call(&mut engine, tool, args);
+            assert_eq!(res["isError"], true, "{res}");
+            assert!(engine.ws == before, "{tool}");
+        }
+        let mut keep = found;
+        keep["reset_demo"] = json!(false);
+        let res = call(&mut engine, "smb_founding_bootstrap", keep);
+        assert_eq!(res["isError"], false, "{res}");
+        assert_eq!(engine.ws.clients, before.clients);
+    }
+
+    #[test]
+    fn the_command_list_offers_agents_only_what_they_may_run() {
+        let mut engine = SmbEngine::new_with_demo();
+        let list = call(&mut engine, "smb_commands", json!({}))["content"][0]["text"].to_string();
+        assert!(list.contains("add_invoice"));
+        for id in ["approve_run", "reset_demo_seed"] {
+            assert!(!list.contains(id), "{id}");
         }
     }
 

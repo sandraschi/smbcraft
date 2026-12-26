@@ -418,6 +418,25 @@ fn is_name(s: &str) -> bool {
         && !RESERVED.contains(&s)
 }
 
+/// Runs are a record of what happened, so undo and redo leave them as they
+/// are: going back to a run a person had just approved would let it write a
+/// second time. One that comes back because starting over is undone has to be
+/// approved again.
+pub(crate) fn keep_runs(restored: &mut Vec<WorkflowRun>, now: &[WorkflowRun]) {
+    for run in restored.iter_mut() {
+        match now.iter().find(|r| r.id == run.id) {
+            Some(current) => *run = current.clone(),
+            None if run.status.is_open() => run.approved = false,
+            None => {}
+        }
+    }
+    for run in now {
+        if !restored.iter().any(|r| r.id == run.id) {
+            restored.push(run.clone());
+        }
+    }
+}
+
 /// Check a workflow before it is saved.
 pub fn validate(wf: &Workflow) -> Result<(), String> {
     if wf.name.trim().is_empty() {
@@ -1137,8 +1156,6 @@ impl SmbEngine {
     }
 
     fn store_run(&mut self, run: &WorkflowRun) {
-        self.history_also_needs(&[Permission::EditWorkflows]);
-        self.history_needs_cover(run.workflow.run_as);
         if let Some(slot) = self.ws.workflow_runs.iter_mut().find(|r| r.id == run.id) {
             *slot = run.clone();
         } else {
@@ -1367,6 +1384,9 @@ impl SmbEngine {
                         return Err(format!("{tool} changes data and nobody approved this run."));
                     }
                     let cmd = tools::command_for(tool, &a)?;
+                    if let Some(why) = crate::registry::person_only(&cmd) {
+                        return Err(format!("{tool}: {why}"));
+                    }
                     let data = self.execute(cmd).map_err(|e| format!("{tool}: {e}"))?;
                     set_var(&mut run.context, "last", data)?;
                     calls += 1;
