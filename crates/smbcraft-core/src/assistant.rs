@@ -67,7 +67,7 @@ pub fn context(engine: &SmbEngine) -> String {
                 let _ = writeln!(out, "- {}", item.message);
             }
         }
-        if !ws.shareholders.is_empty() {
+        if role.has(Permission::ViewTeam) && !ws.shareholders.is_empty() {
             let total_shares: u64 = ws.shareholders.iter().map(|sh| sh.shares).sum();
             let _ = writeln!(
                 out,

@@ -10,7 +10,8 @@ use crate::context::Page;
 use craft_biz_ui::app::SuiteApp;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::json;
-use smbcraft_core::fleet::{query_i64, query_usize, read_craft_file};
+use smbcraft_core::auth::Role;
+use smbcraft_core::fleet::{may_see, query_i64, query_usize, read_craft_file};
 use smbcraft_core::model::format_eur;
 use std::path::{Path, PathBuf};
 
@@ -213,17 +214,22 @@ impl LiveFleetMetrics {
     }
 
     /// Structured live summary appended to the AI Assistant's grounding context
-    /// when sibling craft databases are online.
-    pub fn summary_for_ai(&self) -> Option<String> {
-        if self.online.is_empty() && self.unreadable.is_empty() {
+    /// when sibling craft databases are online: only crafts `role` may see.
+    pub fn summary_for_ai(&self, role: Role) -> Option<String> {
+        let visible = |crafts: &[&'static str]| -> Vec<&'static str> {
+            crafts
+                .iter()
+                .copied()
+                .filter(|c| may_see(role, &c.to_ascii_lowercase()))
+                .collect()
+        };
+        let (online, unreadable) = (visible(&self.online), visible(&self.unreadable));
+        if online.is_empty() && unreadable.is_empty() {
             return None;
         }
-        let mut out = format!(
-            "Live embedded craft databases ({} online):",
-            self.online.len()
-        );
-        for craft in &self.online {
-            let figures = match *craft {
+        let mut out = format!("Live embedded craft databases ({} online):", online.len());
+        for craft in online {
+            let figures = match craft {
                 "BillCraft" => format!(
                     "{} open invoices, {} overdue, receivables {}, overdue {}",
                     self.bill_open_invoices,
@@ -255,7 +261,7 @@ impl LiveFleetMetrics {
             };
             out.push_str(&format!("\n- {craft}: {figures}"));
         }
-        for craft in &self.unreadable {
+        for craft in unreadable {
             out.push_str(&format!(
                 "\n- {craft}: cannot be read, its figures are unknown, not zero"
             ));
@@ -475,9 +481,14 @@ mod tests {
         assert!(metrics.hire_open_reqs > 0);
         assert!(metrics.bill_receivables_cents > 0 || metrics.bill_open_invoices > 0);
 
-        let ai_ctx = metrics.summary_for_ai().unwrap_or_default();
+        let ai_ctx = metrics.summary_for_ai(Role::Ceo).unwrap_or_default();
         assert!(ai_ctx.contains("GainCraft:"));
         assert!(ai_ctx.contains("TeamCraft:"));
+        let viewer = metrics.summary_for_ai(Role::Viewer).unwrap_or_default();
+        assert!(viewer.contains("DeskCraft:"), "{viewer}");
+        for hidden in ["BillCraft", "GainCraft", "SpendCraft", "TeamCraft"] {
+            assert!(!viewer.contains(hidden), "{viewer}");
+        }
         assert!(metrics.unreadable.is_empty(), "{:?}", metrics.unreadable);
 
         // Every database the search reads must answer: a query naming a
@@ -512,7 +523,7 @@ mod tests {
         let damaged = LiveFleetMetrics::collect(Some(&smb_db));
         assert_eq!(damaged.unreadable, ["BillCraft"]);
         assert!(!damaged.online.contains(&"BillCraft"));
-        let ai_ctx = damaged.summary_for_ai().unwrap_or_default();
+        let ai_ctx = damaged.summary_for_ai(Role::Ceo).unwrap_or_default();
         assert!(ai_ctx.contains("BillCraft: cannot be read"), "{ai_ctx}");
         assert!(!ai_ctx.contains("receivables"), "{ai_ctx}");
 

@@ -8,7 +8,7 @@ use crate::ui::charts;
 use crate::ui::widgets;
 use craft_biz_ui::app::Shell;
 use eframe::egui::{self, RichText, Ui};
-use smbcraft_core::auth::Role;
+use smbcraft_core::auth::{Permission, Role};
 use smbcraft_core::model::{format_eur, TeamMember};
 use smbcraft_core::Command;
 use std::path::PathBuf;
@@ -334,28 +334,32 @@ impl TeamCraft {
                 }
             }
 
-            ui.separator();
-            ui.label(RichText::new(ctx.t("Assigned hardware")).strong());
             let ws = &ctx.engine.ws;
-            let owned: Vec<_> = ws
-                .assets
-                .iter()
-                .filter(|x| x.assigned_to.eq_ignore_ascii_case(&m.name))
-                .collect();
-            if owned.is_empty() {
-                widgets::empty_state(ui, &pal, ctx.t("No hardware assigned yet."));
-            }
-            for x in owned {
-                ui.label(format!(
-                    "- {} ({}) [{}]",
-                    x.name,
-                    x.serial,
-                    format_eur(x.value_cents)
-                ));
+            let role = ctx.engine.role();
+            if role.has(Permission::ViewAssets) {
+                ui.separator();
+                ui.label(RichText::new(ctx.t("Assigned hardware")).strong());
+                let owned: Vec<_> = ws
+                    .assets
+                    .iter()
+                    .filter(|x| x.assigned_to.eq_ignore_ascii_case(&m.name))
+                    .collect();
+                if owned.is_empty() {
+                    widgets::empty_state(ui, &pal, ctx.t("No hardware assigned yet."));
+                }
+                for x in owned {
+                    ui.label(format!(
+                        "- {} ({}) [{}]",
+                        x.name,
+                        x.serial,
+                        format_eur(x.value_cents)
+                    ));
+                }
             }
             if let Some(free) = ws
                 .assets
                 .iter()
+                .filter(|_| role.has(Permission::EditAssets))
                 .find(|x| !x.assigned_to.eq_ignore_ascii_case(&m.name))
             {
                 if ui
@@ -493,26 +497,31 @@ impl TeamCraft {
                             .response
                             .labelled_by(acc.id);
                         ui.end_row();
-                        let hw = ui.label(ctx.t("Hardware"));
-                        let assets = &ctx.engine.ws.assets;
-                        let label = if self.asset_idx == 0 {
-                            "No hardware".to_string()
+                        if !ctx.engine.role().has(Permission::EditAssets) {
+                            self.asset_idx = 0;
                         } else {
-                            assets
-                                .get(self.asset_idx - 1)
-                                .map_or_else(|| "No hardware".into(), |a| a.name.clone())
-                        };
-                        egui::ComboBox::from_id_salt("onboard_hw")
-                            .selected_text(label)
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(&mut self.asset_idx, 0, ctx.t("No hardware"));
-                                for (idx, a) in assets.iter().enumerate() {
-                                    ui.selectable_value(&mut self.asset_idx, idx + 1, &a.name);
-                                }
-                            })
-                            .response
-                            .labelled_by(hw.id);
-                        ui.end_row();
+                            let hw = ui.label(ctx.t("Hardware"));
+                            let assets = &ctx.engine.ws.assets;
+                            let label = if self.asset_idx == 0 {
+                                "No hardware".to_string()
+                            } else {
+                                assets
+                                    .get(self.asset_idx - 1)
+                                    .map_or_else(|| "No hardware".into(), |a| a.name.clone())
+                            };
+                            egui::ComboBox::from_id_salt("onboard_hw")
+                                .selected_text(label)
+                                .show_ui(ui, |ui| {
+                                    let none = ctx.t("No hardware");
+                                    ui.selectable_value(&mut self.asset_idx, 0, none);
+                                    for (idx, a) in assets.iter().enumerate() {
+                                        ui.selectable_value(&mut self.asset_idx, idx + 1, &a.name);
+                                    }
+                                })
+                                .response
+                                .labelled_by(hw.id);
+                            ui.end_row();
+                        }
                     });
                 ui.add_space(8.0);
                 if widgets::primary(ui, &pal, ctx.t("Onboard Employee")).clicked() {

@@ -57,6 +57,7 @@ impl SmbEngine {
         &mut self,
         payload: &Value,
     ) -> Result<OnboardingImportReport, SmbError> {
+        self.snapshot_for_undo();
         let mut report = OnboardingImportReport {
             fingerprint: payload
                 .get("fingerprint")
@@ -73,7 +74,6 @@ impl SmbEngine {
             .filter(|s| !s.trim().is_empty())
         {
             if self.ws.demo {
-                self.snapshot_for_undo();
                 self.ws.drop_demo_records();
             }
             self.ws.title = name.to_string();

@@ -1662,6 +1662,10 @@ fn shop_page(ui: &mut Ui, ctx: &mut SmbContext, report: Option<&Value>, acts: &m
                 let name = c["craft"].as_str().unwrap_or_default().to_string();
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(&name).strong());
+                    if c["can_view"] != true {
+                        widgets::badge(ui, &pal, "not for your role", pal.muted);
+                        return;
+                    }
                     let waiting = c["waiting"].as_u64().unwrap_or(0);
                     let rejected = c["rejected"].as_u64().unwrap_or(0);
                     widgets::badge(
@@ -1682,9 +1686,6 @@ fn shop_page(ui: &mut Ui, ctx: &mut SmbContext, report: Option<&Value>, acts: &m
                         &format!("{rejected} rejected"),
                         if rejected > 0 { pal.bad } else { pal.muted },
                     );
-                    if c["can_view"] != true {
-                        widgets::badge(ui, &pal, "not for your role", pal.muted);
-                    }
                 });
                 for f in c["recent_rejections"].as_array().cloned().unwrap_or_default() {
                     ui.label(
@@ -1703,7 +1704,11 @@ fn shop_page(ui: &mut Ui, ctx: &mut SmbContext, report: Option<&Value>, acts: &m
                 RichText::new(ctx.t("BillCraft books ShopCraft orders and approved time, StockCraft moves stock for shop sales and returns, TaskCraft files task requests. Open a craft and drain its inbox to apply waiting events; a rejected event keeps its reason here until it is fixed and retried."))
                     .size(12.5),
             );
+            let may_watch = ctx.engine.role().has(Permission::EditWorkflows);
             ui.horizontal(|ui| {
+                if !may_watch {
+                    ui.disable();
+                }
                 if ui.button(ctx.t("Preview")).clicked() {
                     acts.push(Act::BusWatch(true));
                 }

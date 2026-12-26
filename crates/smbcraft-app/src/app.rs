@@ -633,7 +633,9 @@ impl SmbCraftApp {
                     self.open_palette();
                     ui.close();
                 }
-                if ui.button(loc.t("Refresh P&L Summary")).clicked() {
+                if self.ctx.can_view(Page::Dashboard)
+                    && ui.button(loc.t("Refresh P&L Summary")).clicked()
+                {
                     let _ = self.ctx.run_cmd(Command::Summary);
                     let net = self.ctx.figure(&["BillCraft", "BuchCraft"], self.ctx.summary.net_cashflow_cents);
                     self.ctx.status(format!("Net Cashflow: {net}"));
@@ -2315,6 +2317,26 @@ mod tests {
         app.ctx.navigate(Page::Invoices, 1);
         draw_once(&mut app);
         assert_eq!((app.page, app.subpage), (Page::Invoices, 1));
+    }
+
+    #[test]
+    fn each_new_role_starts_on_a_page_it_may_open_and_all_its_pages_draw() {
+        for (role, start, hidden) in [
+            (Role::Bookkeeper, Page::Dashboard, Page::Team),
+            (Role::Hr, Page::Tasks, Page::Invoices),
+            (Role::TaxAdviser, Page::Dashboard, Page::Tasks),
+        ] {
+            let mut app = SmbCraftApp::new_headless();
+            app.ctx.set_role(role);
+            app.ensure_allowed_page();
+            assert_eq!(app.page, start, "{role:?}");
+            assert!(!app.can_view_page(hidden), "{role:?}");
+            for s in app.visible_subpages() {
+                app.goto(s.page, s.sub);
+                draw_once(&mut app);
+                assert_eq!(app.page, s.page, "{role:?}");
+            }
+        }
     }
 
     #[test]

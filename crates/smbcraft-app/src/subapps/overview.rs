@@ -9,6 +9,7 @@ use crate::ui::theme::Palette;
 use crate::ui::widgets::{self, Kpi};
 use eframe::egui::{Color32, RichText, Ui};
 use smbcraft_core::attention::{AttentionItem, AttentionKind, Severity};
+use smbcraft_core::auth::Permission;
 use smbcraft_core::backup_state::ProblemKind;
 use smbcraft_core::Command;
 
@@ -545,13 +546,15 @@ fn craft_tiles(ui: &mut Ui, ctx: &mut SmbContext) {
     }
     let subtitle = format!("{} {}", live.online.len(), ctx.t("databases online"));
     let (mut refresh, mut sync, mut go) = (false, false, None);
+    let may_sync = ctx.engine.role().has(Permission::EditWorkflows);
     widgets::panel_with(
         ui,
         &pal,
         ctx.t("Embedded crafts"),
         Some(&subtitle),
         |ui| {
-            sync = ui
+            sync = may_sync
+                && ui
                 .button(ctx.t("Sync Craft Bus"))
                 .on_hover_text(ctx.t("Import waiting craft-biz / ShopCraft bus events and refresh live fleet telemetry"))
                 .clicked();

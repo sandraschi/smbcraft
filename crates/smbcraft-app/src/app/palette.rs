@@ -111,7 +111,7 @@ impl SmbCraftApp {
             out.push((loc.t("Redo").to_string(), PaletteAction::Redo));
         }
         if self.ctx.db_path.is_some() {
-            if self.ctx.engine.role().has(Permission::ViewDashboard) {
+            if self.ctx.engine.role().has(Permission::EditWorkflows) {
                 out.push((loc.t("Sync Craft Bus").to_string(), PaletteAction::SyncBus));
             }
             out.push((

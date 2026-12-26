@@ -72,6 +72,16 @@ fn host_of(endpoint: &str) -> &str {
     rest.split(['/', '?', '#']).next().unwrap_or(rest)
 }
 
+/// What a question carries about the business, limited to the active role.
+fn business_context(ctx: &SmbContext) -> String {
+    let mut text = smbcraft_core::assistant::context(&ctx.engine);
+    if let Some(live) = ctx.live.summary_for_ai(ctx.engine.role()) {
+        text.push_str("\n\n");
+        text.push_str(&live);
+    }
+    text
+}
+
 impl AssistantCraft {
     /// Load provider settings stored next to the database.
     pub fn attach_settings(&mut self, path: PathBuf) {
@@ -104,14 +114,7 @@ impl AssistantCraft {
             return false;
         }
         let history = self.turns();
-        let context = self.settings.ground.then(|| {
-            let mut base = smbcraft_core::assistant::context(&ctx.engine);
-            if let Some(live) = ctx.live.summary_for_ai() {
-                base.push_str("\n\n");
-                base.push_str(&live);
-            }
-            base
-        });
+        let context = self.settings.ground.then(|| business_context(ctx));
         self.log.push(ChatEntry {
             kind: EntryKind::User,
             text: q.clone(),
@@ -333,7 +336,7 @@ impl AssistantCraft {
             });
             if self.show_context {
                 let text = if self.settings.ground {
-                    smbcraft_core::assistant::context(&ctx.engine)
+                    business_context(ctx)
                 } else {
                     ctx.t("Business data is not sent.").to_string()
                 };
@@ -934,7 +937,7 @@ impl AssistantCraft {
         ui.add_space(6.0);
         ui.strong(locale.t("Database, roles, money"));
         ui.label(locale.t("- Without --db the server opens %LOCALAPPDATA%\\smbcraft\\smbcraft.db, the database this app uses."));
-        ui.label(locale.t("- --role or SMBCRAFT_ROLE: ceo, finance, ops, stockroom or viewer. Calls outside the role return isError. Give an agent the narrowest role that does the job."));
+        ui.label(locale.t("- --role or SMBCRAFT_ROLE: ceo, finance, ops, stockroom, viewer, bookkeeper, hr or tax_adviser. Calls outside the role return isError. Give an agent the narrowest role that does the job."));
         ui.label(locale.t("- Amounts are integer euro cents: 150000 is EUR 1,500.00. Ids come from the list tools."));
         ui.label(format!(
             "- Badges below are for your current role ({}).",

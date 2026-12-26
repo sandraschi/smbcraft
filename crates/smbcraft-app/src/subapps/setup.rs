@@ -16,6 +16,7 @@ use crate::ui::widgets;
 use craft_biz_ui::app::Shell;
 use eframe::egui::{RichText, Ui};
 use setupcraft::app::SetupApp;
+use smbcraft_core::auth::Permission;
 use smbcraft_core::founding::{
     render_at_uva_bmd_csv, render_cap_table_csv, render_ebinterface_xml,
 };
@@ -83,14 +84,17 @@ impl SetupCraft {
         widgets::card(ui, &pal, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let ws = &ctx.engine.ws;
+                let holders = if ctx.engine.role().has(Permission::ViewTeam) {
+                    format!(" | {} {}", ws.shareholders.len(), ctx.t("shareholders"))
+                } else {
+                    String::new()
+                };
                 ui.label(
                     RichText::new(format!(
-                        "{} | {} ({}) | {} {} | {} {}",
+                        "{} | {} ({}){holders} | {} {}",
                         ws.title,
                         ws.jurisdiction.label(),
                         ws.currency.code(),
-                        ws.shareholders.len(),
-                        ctx.t("shareholders"),
                         ws.founding_checklist_done.len(),
                         ctx.t("checklist steps done"),
                     ))
@@ -102,8 +106,9 @@ impl SetupCraft {
                 } else {
                     ctx.t("Import from SetupCraft").to_string()
                 };
+                let may_import = ctx.engine.role().has(Permission::AdminReset);
                 let resp = ui
-                    .add_enabled(self.pending > 0, eframe::egui::Button::new(label))
+                    .add_enabled(may_import && self.pending > 0, eframe::egui::Button::new(label))
                     .on_hover_text(ctx.t(
                         "Takes over what SetupCraft handed over: country, legal form, founding tasks, checklist, cap table and grant applications.",
                     ));
@@ -139,7 +144,9 @@ impl SetupCraft {
                         Err(e) => ctx.status(format!("Export failed: {e}")),
                     }
                 };
-                if ui.small_button(ctx.t("Cap Table (CSV)")).clicked() {
+                if ctx.engine.role().has(Permission::ViewTeam)
+                    && ui.small_button(ctx.t("Cap Table (CSV)")).clicked()
+                {
                     let csv = render_cap_table_csv(&ctx.engine.workspace_view());
                     write(ctx, "cap_table.csv".into(), csv, "Cap Table CSV");
                 }
