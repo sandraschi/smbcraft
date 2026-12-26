@@ -1,5 +1,16 @@
 # SMBCraft Build Log
 
+## 2026-12-26 -- v0.5.1 (full release, security)
+
+- **Gates**: `cargo run -p xtask -- ci`, all 7 steps (332 tests passed, 1 ignored) on the release commit's content, then `scripts/release.ps1 -SkipGates`. CI on GitHub was green on Linux, Windows and macOS for 51ea044, the commit before the release commit; the release commit changes only the version, the changelog and the notes.
+- **Where it was built**: `D:\Dev\_relbuild\smbcraft-0.5.1`, clean clones from GitHub of the 18 sibling crafts and databasecraft, smbcraft cloned from the local release commit, `CARGO_TARGET_DIR` outside the repo, `LOCALAPPDATA` pointed at an empty folder, 3 build jobs. 41 minutes, no failure.
+- **Commits built from**: smbcraft cbb85b2; the siblings and databasecraft are the same commits as for v0.5.0 below. craft-biz is the git tag v0.3.11.
+- **Installer audit**: same finding as for v0.5.0; `installer/craft-installer.nsi` is unchanged since v0.4.0.
+- **Checks on the shipped files** (26, all passed): checksums, silent install, installed files identical to the shipped ones, MCP `initialize` and `tools/list` (73 tools), `status`, `smbcraft-app --smoke`, the three new roles, an agent refused for `approve_run`, `reset_demo_seed` and founding with `reset_demo`, silent uninstall with nothing left, the user's own database unchanged. The window was not opened and not looked at.
+- **Not done before publishing**: commit 51ea044 (undo keeps the bus history) had no review by a second agent.
+- **Sizes**: app 76.8 MiB, mcp 18.4 MiB, setup 27.0 MiB, portable zip 39.7 MiB, mcpb 7.4 MiB.
+- **Result**: GitHub release v0.5.1 with 6 assets; digests on GitHub match the local files, and the downloaded installer is byte for byte the tested one. The manual was not rebuilt.
+
 ## 2026-12-24 -- v0.5.0 (full release)
 
 - **Gates**: `cargo run -p xtask -- ci`, all 7 steps (fmt, clippy, 302 tests passed and 1 ignored, assets, layers, wasm, deny) on the release commit's content. `scripts/release.ps1` then ran with `-SkipGates`, because those gates had just passed on the same files.
