@@ -4,10 +4,12 @@
 //! Queries sibling craft SQLite databases in read-only mode without pulling any
 //! GUI or subapp crate dependencies into `smbcraft-core`.
 
+use crate::auth::{Permission, Role};
 use crate::model::UnreadableCraft;
 use crate::SmbError;
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde::Serialize;
+use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -128,6 +130,30 @@ pub const OMNIBUS_CRAFTS: &[OmnibusCraftMeta] = &[
     },
 ];
 
+/// What a role needs to see a craft's figures and records: the same as for
+/// the pages that show the craft. A craft not listed here is for the CEO.
+fn craft_permission(craft_id: &str) -> Permission {
+    match craft_id {
+        "helmcraft" => Permission::ViewCockpit,
+        "billcraft" => Permission::ViewInvoices,
+        "buchcraft" | "moneycraft" => Permission::ViewAccounts,
+        "spendcraft" => Permission::ViewExpenses,
+        "gaincraft" => Permission::ViewClients,
+        "contractcraft" => Permission::ViewContracts,
+        "assetcraft" => Permission::ViewAssets,
+        "stockcraft" => Permission::ViewCatalog,
+        "taskcraft" | "deskcraft" => Permission::ViewTasks,
+        "teamcraft" | "hirecraft" => Permission::ViewTeam,
+        "wikicraft" | "formcraft" => Permission::ViewWiki,
+        _ => Permission::AdminReset,
+    }
+}
+
+/// Whether `role` may see the figures and records of a craft (`billcraft`).
+pub fn may_see(role: Role, craft_id: &str) -> bool {
+    role.has(craft_permission(craft_id))
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct FleetCraftStatus {
     pub id: &'static str,
@@ -169,6 +195,22 @@ pub struct FleetStatus {
     pub unreadable: Vec<UnreadableCraft>,
     pub kpis: FleetKpis,
     pub crafts: Vec<FleetCraftStatus>,
+}
+
+impl FleetStatus {
+    /// As JSON, without the figures of crafts the role may not see: a zero
+    /// there would read as "none". Every figure's name starts with its
+    /// craft's (`bill_...` for BillCraft).
+    pub fn to_json(&self, role: Role) -> Value {
+        let mut out = serde_json::to_value(self).unwrap_or_else(|_| json!({}));
+        if let Some(kpis) = out["kpis"].as_object_mut() {
+            kpis.retain(|key, _| {
+                let craft = key.split('_').next().unwrap_or_default();
+                may_see(role, &format!("{craft}craft"))
+            });
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -425,12 +467,13 @@ fn issues_where(db_dir: Option<&Path>, filter: &str) -> Result<Option<Vec<IssueR
     })
 }
 
-/// Collect live omnibus status and KPIs across all 15 embedded craft databases.
+/// Collect live omnibus status and KPIs across the embedded craft databases
+/// `role` may see; the others are neither read nor listed.
 /// When `db_dir` is `Some(dir)`, sibling DBs are resolved directly inside `dir`;
 /// otherwise standard per-user `%LOCALAPPDATA%\<craft>\<craft>.db` paths are checked.
-pub fn collect_status(db_dir: Option<&Path>) -> FleetStatus {
+pub fn collect_status(db_dir: Option<&Path>, role: Role) -> FleetStatus {
     let mut crafts = Vec::with_capacity(OMNIBUS_CRAFTS.len());
-    for meta in OMNIBUS_CRAFTS {
+    for meta in OMNIBUS_CRAFTS.iter().filter(|m| may_see(role, m.id)) {
         let path = resolve_craft_db(db_dir, meta.id, meta.db_filename);
         let online = path.is_file();
         crafts.push(FleetCraftStatus {
@@ -446,19 +489,19 @@ pub fn collect_status(db_dir: Option<&Path>) -> FleetStatus {
     let mut k = FleetKpis::default();
     let mut kpi_sources = 0usize;
     let mut unreadable: Vec<UnreadableCraft> = Vec::new();
-    let mut source =
-        |craft: &str, fill: &mut dyn FnMut(&Connection) -> rusqlite::Result<()>| match read_craft(
-            db_dir,
-            craft,
-            |c| fill(c),
-        ) {
+    let mut source = |craft: &str, fill: &mut dyn FnMut(&Connection) -> rusqlite::Result<()>| {
+        if !may_see(role, &craft.to_ascii_lowercase()) {
+            return;
+        }
+        match read_craft(db_dir, craft, |c| fill(c)) {
             Ok(Some(())) => kpi_sources += 1,
             Ok(None) => {}
             Err(e) => unreadable.push(UnreadableCraft {
                 craft: craft.into(),
                 reason: e.to_string(),
             }),
-        };
+        }
+    };
 
     source("BillCraft", &mut |c| {
         k.bill_open_invoices =
@@ -559,7 +602,7 @@ pub fn collect_status(db_dir: Option<&Path>) -> FleetStatus {
         craft.online = craft.online && !unreadable.iter().any(|u| u.craft == craft.name);
     }
     FleetStatus {
-        crafts_total: OMNIBUS_CRAFTS.len(),
+        crafts_total: crafts.len(),
         crafts_online: crafts.iter().filter(|c| c.online).count(),
         kpi_sources_online: kpi_sources,
         unreadable,
@@ -568,8 +611,14 @@ pub fn collect_status(db_dir: Option<&Path>) -> FleetStatus {
     }
 }
 
-/// Fast read-only cross-DB search across embedded craft SQLite databases.
-pub fn search_fleet(db_dir: Option<&Path>, query: &str, limit: usize) -> Vec<FleetSearchHit> {
+/// Fast read-only cross-DB search across the embedded craft SQLite databases
+/// `role` may see.
+pub fn search_fleet(
+    db_dir: Option<&Path>,
+    query: &str,
+    limit: usize,
+    role: Role,
+) -> Vec<FleetSearchHit> {
     let q = query.trim();
     if q.len() < 2 || limit == 0 {
         return Vec::new();
@@ -578,7 +627,7 @@ pub fn search_fleet(db_dir: Option<&Path>, query: &str, limit: usize) -> Vec<Fle
     let mut hits = Vec::new();
 
     let mut run_query = |craft_id: &str, file: &str, craft: &'static str, sql: &str| {
-        if hits.len() >= limit {
+        if hits.len() >= limit || !may_see(role, craft_id) {
             return;
         }
         let Some(conn) = open_ro(&resolve_craft_db(db_dir, craft_id, file)) else {
@@ -673,12 +722,12 @@ mod tests {
         let dir =
             std::env::temp_dir().join(format!("smbcraft_fleet_empty_{}", uuid::Uuid::new_v4()));
         let _ = std::fs::create_dir_all(&dir);
-        let st = collect_status(Some(&dir));
+        let st = collect_status(Some(&dir), Role::Ceo);
         assert_eq!(st.crafts_total, 15);
         assert_eq!(st.crafts_online, 0);
         assert_eq!(st.kpi_sources_online, 0);
-        assert!(search_fleet(Some(&dir), "demo", 10).is_empty());
-        assert!(search_fleet(Some(&dir), "a", 10).is_empty());
+        assert!(search_fleet(Some(&dir), "demo", 10, Role::Ceo).is_empty());
+        assert!(search_fleet(Some(&dir), "a", 10, Role::Ceo).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -708,7 +757,7 @@ mod tests {
             assert!(ok.is_ok());
         }
 
-        let st = collect_status(Some(&dir));
+        let st = collect_status(Some(&dir), Role::Ceo);
         assert_eq!(st.crafts_online, 2);
         assert_eq!(st.kpi_sources_online, 2);
         assert_eq!(st.kpis.bill_open_invoices, 1);
@@ -718,11 +767,11 @@ mod tests {
         assert_eq!(st.kpis.spend_pending_claims, 1);
         assert_eq!(st.kpis.spend_total_cents, 14800);
 
-        let hits = search_fleet(Some(&dir), "Northwind", 10);
+        let hits = search_fleet(Some(&dir), "Northwind", 10, Role::Ceo);
         assert_eq!(hits.len(), 2);
         assert!(hits.iter().all(|h| h.craft == "BillCraft"));
 
-        let spend_hits = search_fleet(Some(&dir), "Sandra", 10);
+        let spend_hits = search_fleet(Some(&dir), "Sandra", 10, Role::Ceo);
         assert_eq!(spend_hits.len(), 1);
         assert_eq!(spend_hits[0].craft, "SpendCraft");
 

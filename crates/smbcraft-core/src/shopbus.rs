@@ -202,6 +202,7 @@ fn fresh(created: &str, now: DateTime<Utc>) -> bool {
 
 impl SmbEngine {
     fn bus_record(&mut self, ev: &BusEvent, app: &str, outcome: &str, note: String) {
+        self.history_also_needs(&[self.running.unwrap_or(Permission::AdminReset)]);
         self.ws.shop_imports.push(ImportRecord {
             id: ev.id.clone(),
             inbox: app.into(),
@@ -221,21 +222,19 @@ impl SmbEngine {
         let crafts: Vec<Value> = WATCHED
             .iter()
             .map(|(app, perm)| {
-                let can_view = self.role().has(*perm);
-                let recent_failed: Vec<Value> = if can_view {
-                    let mut failed = events_in(root, app, "failed").unwrap_or_default();
-                    failed.reverse();
-                    failed
-                        .into_iter()
-                        .take(5)
-                        .map(|e| json!({ "id": e.id, "kind": e.kind, "source": e.source, "created": e.created, "error": e.error }))
-                        .collect()
-                } else {
-                    Vec::new()
-                };
+                if !self.role().has(*perm) {
+                    return json!({ "craft": app, "can_view": false, "recent_rejections": [] });
+                }
+                let mut failed = events_in(root, app, "failed").unwrap_or_default();
+                failed.reverse();
+                let recent_failed: Vec<Value> = failed
+                    .into_iter()
+                    .take(5)
+                    .map(|e| json!({ "id": e.id, "kind": e.kind, "source": e.source, "created": e.created, "error": e.error }))
+                    .collect();
                 json!({
                     "craft": app,
-                    "can_view": can_view,
+                    "can_view": true,
                     "waiting": count_json(root, app, "inbox"),
                     "applied": count_json(root, app, "done"),
                     "rejected": count_json(root, app, "failed"),
@@ -243,7 +242,19 @@ impl SmbEngine {
                 })
             })
             .collect();
-        let recent: Vec<&ImportRecord> = self.ws.shop_imports.iter().rev().take(50).collect();
+        let may_see = |inbox: &str| {
+            let perm = WATCHED.iter().find(|(app, _)| *app == inbox);
+            self.role()
+                .has(perm.map_or(Permission::AdminReset, |(_, p)| *p))
+        };
+        let recent: Vec<&ImportRecord> = self
+            .ws
+            .shop_imports
+            .iter()
+            .rev()
+            .filter(|r| may_see(&r.inbox))
+            .take(50)
+            .collect();
         json!({
             "root": root.display().to_string(),
             "linked": self.craft_links().is_some(),

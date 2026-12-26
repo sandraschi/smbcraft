@@ -1,3 +1,4 @@
+use crate::activity::{self, NewEntry};
 use crate::auth::Role;
 use crate::error::SmbError;
 use crate::model::{
@@ -297,6 +298,26 @@ pub fn save_to_db_checked(
     path: &Path,
     expected: Option<i64>,
 ) -> Result<i64, SmbError> {
+    save(ws, path, expected, None)
+}
+
+/// [`save_to_db_checked`], and record who made the change: both are written,
+/// or neither.
+pub fn save_as(
+    ws: &SmbWorkspace,
+    path: &Path,
+    expected: Option<i64>,
+    entry: &NewEntry,
+) -> Result<i64, SmbError> {
+    save(ws, path, expected, Some(entry))
+}
+
+fn save(
+    ws: &SmbWorkspace,
+    path: &Path,
+    expected: Option<i64>,
+    entry: Option<&NewEntry>,
+) -> Result<i64, SmbError> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(|e| SmbError::Io(e.to_string()))?;
@@ -316,6 +337,7 @@ pub fn save_to_db_checked(
         }
     }
     ensure_schema(&tx)?;
+    tx.execute_batch(activity::SCHEMA)?;
 
     let _ = tx.execute(
         "ALTER TABLE workspace_meta ADD COLUMN jurisdiction TEXT NOT NULL DEFAULT 'AT'",
@@ -610,6 +632,9 @@ pub fn save_to_db_checked(
          ON CONFLICT(id) DO UPDATE SET revision = excluded.revision",
         params![saved],
     )?;
+    if let Some(entry) = entry {
+        activity::append(&tx, entry)?;
+    }
     tx.commit()?;
     Ok(saved)
 }
@@ -620,6 +645,9 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
     }
     let conn = Connection::open(path)?;
     ensure_schema(&conn)?;
+    // Not needed to read the company: a file that cannot be written opens
+    // without it.
+    let _ = conn.execute_batch(activity::SCHEMA);
 
     let _ = conn.execute(
         "ALTER TABLE workspace_meta ADD COLUMN jurisdiction TEXT NOT NULL DEFAULT 'AT'",

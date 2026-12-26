@@ -27,7 +27,7 @@ struct Cli {
     #[arg(long, global = true)]
     db: Option<PathBuf>,
 
-    /// Access role (ceo, finance, ops, stockroom, viewer). Also reads SMBCRAFT_ROLE.
+    /// Access role (ceo, finance, ops, stockroom, viewer, bookkeeper, hr, tax_adviser). Also reads SMBCRAFT_ROLE.
     #[arg(long, global = true)]
     role: Option<String>,
 
@@ -1042,7 +1042,7 @@ fn main() {
         match Role::from_str_strict(&raw) {
             Some(r) => engine.set_role(r),
             None => {
-                eprintln!("Invalid role '{raw}' (expected: ceo, finance, ops, stockroom, viewer)");
+                eprintln!("Invalid role '{raw}' (expected: ceo, finance, ops, stockroom, viewer, bookkeeper, hr, tax_adviser)");
                 std::process::exit(2);
             }
         }
@@ -1281,7 +1281,10 @@ fn main() {
                 std::process::exit(if res["ok"] == true { 0 } else { 1 });
             }
             FleetAction::Crafts { db_dir } => {
-                let st = smbcraft_core::fleet::collect_status(db_dir.as_deref().map(Path::new));
+                let st = smbcraft_core::fleet::collect_status(
+                    db_dir.as_deref().map(Path::new),
+                    engine.role(),
+                );
                 if cli.json {
                     print_value(&json!({ "ok": true, "crafts": st.crafts }), true);
                 } else {

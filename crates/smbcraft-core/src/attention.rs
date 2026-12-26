@@ -437,7 +437,7 @@ impl SmbEngine {
             return;
         };
         let role = self.role();
-        let status = fleet::collect_status(links.db_dir.as_deref());
+        let status = fleet::collect_status(links.db_dir.as_deref(), role);
         let mut unreadable = summary.unreadable.clone();
         for u in status.unreadable {
             if !unreadable.iter().any(|known| known.craft == u.craft) {

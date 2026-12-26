@@ -1137,6 +1137,8 @@ impl SmbEngine {
     }
 
     fn store_run(&mut self, run: &WorkflowRun) {
+        self.history_also_needs(&[Permission::EditWorkflows]);
+        self.history_needs_cover(run.workflow.run_as);
         if let Some(slot) = self.ws.workflow_runs.iter_mut().find(|r| r.id == run.id) {
             *slot = run.clone();
         } else {
@@ -1868,6 +1870,12 @@ impl SmbEngine {
             .ok_or_else(|| SmbError::NotFound(format!("workflow:{id}")))
     }
 
+    /// Taking the last change back needs what [`covers`] asks for `run_as`.
+    fn history_needs_cover(&mut self, run_as: Role) {
+        let perms = Permission::ALL.into_iter().filter(|p| run_as.has(*p));
+        self.history_also_needs(&perms.collect::<Vec<_>>());
+    }
+
     fn require_covers(&self, run_as: Role, what: &str) -> Result<(), SmbError> {
         if covers(self.active_role, run_as) {
             Ok(())
@@ -1945,12 +1953,21 @@ impl SmbEngine {
             C::SaveWorkflow { mut workflow } => {
                 validate(&workflow).map_err(SmbError::Validation)?;
                 self.require_covers(workflow.run_as, "save")?;
-                let existing = self.ws.workflows.iter().position(|w| w.id == workflow.id);
+                let existing = self
+                    .ws
+                    .workflows
+                    .iter()
+                    .position(|w| !workflow.id.is_empty() && w.id == workflow.id);
+                let old_role = existing.map(|i| self.ws.workflows[i].run_as);
+                if let Some(role) = old_role {
+                    self.require_covers(role, "change")?;
+                }
                 self.snapshot_for_undo();
+                for role in old_role.into_iter().chain([workflow.run_as]) {
+                    self.history_needs_cover(role);
+                }
                 match existing {
-                    Some(i) if !workflow.id.is_empty() => {
-                        let old_role = self.ws.workflows[i].run_as;
-                        self.require_covers(old_role, "change")?;
+                    Some(i) => {
                         workflow.created_at = self.ws.workflows[i].created_at.clone();
                         self.ws.workflows[i] = workflow.clone();
                     }
@@ -1972,12 +1989,14 @@ impl SmbEngine {
                 self.require_covers(self.ws.workflows[i].run_as, "delete")?;
                 self.snapshot_for_undo();
                 let w = self.ws.workflows.remove(i);
+                self.history_needs_cover(w.run_as);
                 Ok(json!({ "deleted": w.id }))
             }
             C::SetWorkflowEnabled { id, enabled } => {
                 let i = self.workflow_index(&id)?;
                 self.require_covers(self.ws.workflows[i].run_as, "change")?;
                 self.snapshot_for_undo();
+                self.history_needs_cover(self.ws.workflows[i].run_as);
                 self.ws.workflows[i].enabled = enabled;
                 Ok(json!({ "id": id, "enabled": enabled }))
             }
@@ -1999,6 +2018,7 @@ impl SmbEngine {
                 w.id = self.fresh_workflow_id(&format!("wf_{key}"));
                 w.created_at = Self::now_stamp();
                 self.snapshot_for_undo();
+                self.history_needs_cover(w.run_as);
                 self.ws.workflows.push(w.clone());
                 Ok(json!({ "workflow": w }))
             }

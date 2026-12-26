@@ -5,6 +5,7 @@
 #![deny(clippy::todo)]
 #![deny(clippy::unimplemented)]
 
+pub mod activity;
 pub mod assistant;
 pub mod attention;
 pub mod auth;
@@ -36,6 +37,8 @@ mod first_run_tests;
 mod linked_tests;
 #[cfg(test)]
 mod persist_tests;
+#[cfg(test)]
+mod role_tests;
 
 use crate::auth::{Permission, Role};
 
@@ -461,13 +464,24 @@ impl CraftLinks {
 pub struct SmbEngine {
     pub ws: SmbWorkspace,
     active_role: Role,
-    undo_stack: Vec<SmbWorkspace>,
-    redo_stack: Vec<SmbWorkspace>,
+    undo_stack: Vec<UndoStep>,
+    redo_stack: Vec<UndoStep>,
+    /// What the command being carried out needs; its undo step needs the
+    /// same. `None` outside [`SmbEngine::execute`].
+    running: Option<Permission>,
     today_override: Option<chrono::NaiveDate>,
     links: Option<CraftLinks>,
     /// The database this engine works on and the save it last loaded or
     /// wrote there (see `db::db_revision`).
     home: Option<(PathBuf, i64)>,
+}
+
+/// The records on the other side of a change, and the permission it takes to
+/// go there: whoever could not have made the change cannot take it back.
+#[derive(Debug, Clone)]
+struct UndoStep {
+    ws: SmbWorkspace,
+    needs: Vec<Permission>,
 }
 
 impl Default for SmbEngine {
@@ -483,6 +497,7 @@ impl SmbEngine {
             active_role: Role::Ceo,
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
+            running: None,
             today_override: None,
             links: None,
             home: None,
@@ -554,6 +569,7 @@ impl SmbEngine {
                 active_role: Role::Ceo,
                 undo_stack: Vec::new(),
                 redo_stack: Vec::new(),
+                running: None,
                 today_override: None,
                 links: None,
                 home: Some((db_path.to_path_buf(), revision)),
@@ -571,15 +587,36 @@ impl SmbEngine {
     /// Any other file must be new or never saved to: an engine that did not
     /// load a database cannot replace its contents.
     pub fn save_db(&mut self, db_path: &Path) -> Result<(), SmbError> {
+        self.save_with(db_path, None)
+    }
+
+    /// [`Self::save_db`], and record who made the change.
+    pub fn save_db_as(
+        &mut self,
+        db_path: &Path,
+        entry: &activity::NewEntry,
+    ) -> Result<(), SmbError> {
+        self.save_with(db_path, Some(entry))
+    }
+
+    fn save_with(
+        &mut self,
+        db_path: &Path,
+        entry: Option<&activity::NewEntry>,
+    ) -> Result<(), SmbError> {
+        let write = |ws: &SmbWorkspace, expected: i64| match entry {
+            Some(entry) => db::save_as(ws, db_path, Some(expected), entry),
+            None => db::save_to_db_checked(ws, db_path, Some(expected)),
+        };
         match &mut self.home {
             Some((home, revision)) if home.as_path() == db_path => {
-                *revision = db::save_to_db_checked(&self.ws, db_path, Some(*revision))?;
+                *revision = write(&self.ws, *revision)?;
             }
             Some(_) => {
-                db::save_to_db_checked(&self.ws, db_path, Some(0))?;
+                write(&self.ws, 0)?;
             }
             None => {
-                let saved = db::save_to_db_checked(&self.ws, db_path, Some(0))?;
+                let saved = write(&self.ws, 0)?;
                 self.home = Some((db_path.to_path_buf(), saved));
             }
         }
@@ -617,16 +654,73 @@ impl SmbEngine {
         if self.undo_stack.len() >= 64 {
             self.undo_stack.remove(0);
         }
-        self.undo_stack.push(self.ws.clone());
+        self.undo_stack.push(UndoStep {
+            ws: self.ws.clone(),
+            needs: vec![self.running.unwrap_or(Permission::AdminReset)],
+        });
         self.redo_stack.clear();
     }
 
-    pub fn can_undo(&self) -> bool {
-        !self.undo_stack.is_empty()
+    /// Going back or forward from here also needs `perms`. For what the
+    /// command's own permission does not say, and for changes that make no
+    /// step of their own: a step restores all records, so it takes those
+    /// back too.
+    fn history_also_needs(&mut self, perms: &[Permission]) {
+        for step in [self.undo_stack.last_mut(), self.redo_stack.last_mut()]
+            .into_iter()
+            .flatten()
+        {
+            for p in perms {
+                if !step.needs.contains(p) {
+                    step.needs.push(*p);
+                }
+            }
+        }
     }
 
+    /// Nothing before this point can be taken back: another program already
+    /// acts on what the records say now.
+    fn forget_history(&mut self) {
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+    }
+
+    fn may_take(&self, step: Option<&UndoStep>) -> bool {
+        step.is_some_and(|s| s.needs.iter().all(|p| self.active_role.has(*p)))
+    }
+
+    /// There is a change to take back, and the active role may do it.
+    pub fn can_undo(&self) -> bool {
+        self.may_take(self.undo_stack.last())
+    }
+
+    /// There is a change to make again, and the active role may do it.
     pub fn can_redo(&self) -> bool {
-        !self.redo_stack.is_empty()
+        self.may_take(self.redo_stack.last())
+    }
+
+    /// Swap the records with the last step of one stack and put them on the
+    /// other. Returns whether there was a step.
+    fn step_history(&mut self, undo: bool) -> Result<bool, SmbError> {
+        let (from, to) = if undo {
+            (&mut self.undo_stack, &mut self.redo_stack)
+        } else {
+            (&mut self.redo_stack, &mut self.undo_stack)
+        };
+        let Some(step) = from.last() else {
+            return Ok(false);
+        };
+        for p in &step.needs {
+            require(self.active_role, *p)?;
+        }
+        if let Some(step) = from.pop() {
+            let ws = std::mem::replace(&mut self.ws, step.ws);
+            to.push(UndoStep {
+                ws,
+                needs: step.needs,
+            });
+        }
+        Ok(true)
     }
 
     pub fn compute_summary(&self) -> LedgerSummary {
@@ -768,17 +862,18 @@ impl SmbEngine {
             | Command::AssistantContext
             | Command::Attention
             | Command::BusStatus { .. }
-            | Command::WatchBus { .. }
             | Command::FleetStatus { .. }
             | Command::FleetSearch { .. }
-            | Command::FoundingGuide { .. }
-            | Command::ListShareholders => None,
+            | Command::FoundingGuide { .. } => None,
+            Command::WatchBus { .. } => Some(Permission::EditWorkflows),
+            Command::ListShareholders => Some(Permission::ViewTeam),
+            // These replace or define the company itself.
             Command::SetJurisdiction { .. }
             | Command::BootstrapCompany { .. }
             | Command::ImportSetupcraft { .. }
             | Command::AddShareholder { .. }
             | Command::RemoveShareholder { .. }
-            | Command::ToggleShareholder83b { .. } => Some(Permission::EditClients),
+            | Command::ToggleShareholder83b { .. } => Some(Permission::AdminReset),
             Command::Insights { .. } => Some(Permission::ViewDashboard),
             Command::Summary => Some(Permission::ViewDashboard),
             Command::ExecutiveCockpit => Some(Permission::ViewCockpit),
@@ -867,17 +962,20 @@ impl SmbEngine {
     }
 
     pub fn execute(&mut self, cmd: Command) -> Result<Value, SmbError> {
-        if let Some(perm) = Self::required_permission(&cmd) {
-            if !self.active_role.has(perm) {
-                return Err(SmbError::Forbidden(format!(
-                    "Role '{}' does not have permission {:?}",
-                    self.active_role.label(),
-                    perm
-                )));
-            }
+        let needs = Self::required_permission(&cmd);
+        if let Some(perm) = needs {
+            require(self.active_role, perm)?;
         }
         self.check_linked_data(&cmd)?;
+        // A workflow carries out further commands inside this one, each with
+        // its own permission.
+        let outer = std::mem::replace(&mut self.running, needs);
+        let result = self.carry_out(cmd);
+        self.running = outer;
+        result
+    }
 
+    fn carry_out(&mut self, cmd: Command) -> Result<Value, SmbError> {
         match cmd {
             Command::Status => Ok(json!({
                 "app": "smbcraft",
@@ -1328,6 +1426,7 @@ impl SmbEngine {
                     ));
                 }
                 if let Some(asset_id) = &assign_asset_id {
+                    require(self.active_role, Permission::EditAssets)?;
                     if !self.ws.assets.iter().any(|a| &a.id == asset_id) {
                         return Err(SmbError::NotFound(format!("asset:{asset_id}")));
                     }
@@ -1337,6 +1436,7 @@ impl SmbEngine {
                 let mid = format!("mem_{}", &Uuid::new_v4().simple().to_string()[..8]);
                 let mut steps = default_onboarding_steps(false);
                 if let Some(asset_id) = &assign_asset_id {
+                    self.history_also_needs(&[Permission::EditAssets]);
                     if let Some(asset) = self.ws.assets.iter_mut().find(|a| &a.id == asset_id) {
                         asset.assigned_to = name.clone();
                         if let Some(hw_step) = steps.get_mut(1) {
@@ -1439,8 +1539,11 @@ impl SmbEngine {
                 member_id,
                 step_index,
             } => {
-                if !self.ws.members.iter().any(|m| m.id == member_id) {
+                let Some(member) = self.ws.members.iter().find(|m| m.id == member_id) else {
                     return Err(SmbError::NotFound(format!("member:{member_id}")));
+                };
+                if step_index >= member.onboarding_steps.len() {
+                    return Err(SmbError::Validation("Invalid onboarding step index".into()));
                 }
                 self.snapshot_for_undo();
                 if let Some(m) = self.ws.members.iter_mut().find(|m| m.id == member_id) {
@@ -1779,8 +1882,7 @@ impl SmbEngine {
             }
             Command::FleetStatus { db_dir } => {
                 let dir = db_dir.as_deref().map(Path::new);
-                let st = fleet::collect_status(dir);
-                Ok(serde_json::to_value(st).unwrap_or_else(|_| json!({})))
+                Ok(fleet::collect_status(dir, self.active_role).to_json(self.active_role))
             }
             Command::FleetSearch {
                 query,
@@ -1789,7 +1891,7 @@ impl SmbEngine {
             } => {
                 let dir = db_dir.as_deref().map(Path::new);
                 let lim = limit.unwrap_or(20).clamp(1, 100);
-                let hits = fleet::search_fleet(dir, &query, lim);
+                let hits = fleet::search_fleet(dir, &query, lim, self.active_role);
                 Ok(json!({
                     "query": query,
                     "count": hits.len(),
@@ -1963,15 +2065,17 @@ impl SmbEngine {
                 Ok(json!({ "shareholder": grant }))
             }
             Command::RemoveShareholder { id } => {
-                let before = self.ws.shareholders.len();
-                self.snapshot_for_undo();
-                self.ws.shareholders.retain(|s| s.id != id);
-                if self.ws.shareholders.len() == before {
+                if !self.ws.shareholders.iter().any(|s| s.id == id) {
                     return Err(SmbError::NotFound(format!("Shareholder '{id}'")));
                 }
+                self.snapshot_for_undo();
+                self.ws.shareholders.retain(|s| s.id != id);
                 Ok(json!({ "removed": id }))
             }
             Command::ToggleShareholder83b { id } => {
+                if !self.ws.shareholders.iter().any(|s| s.id == id) {
+                    return Err(SmbError::NotFound(format!("Shareholder '{id}'")));
+                }
                 self.snapshot_for_undo();
                 let sh = self
                     .ws
@@ -1990,26 +2094,20 @@ impl SmbEngine {
                 self.ws = seed_demo_workspace();
                 Ok(json!({ "reset": true }))
             }
-            Command::Undo => {
-                if let Some(prev) = self.undo_stack.pop() {
-                    self.redo_stack.push(self.ws.clone());
-                    self.ws = prev;
-                    Ok(json!({ "undone": true }))
-                } else {
-                    Ok(json!({ "undone": false }))
-                }
-            }
-            Command::Redo => {
-                if let Some(next) = self.redo_stack.pop() {
-                    self.undo_stack.push(self.ws.clone());
-                    self.ws = next;
-                    Ok(json!({ "redone": true }))
-                } else {
-                    Ok(json!({ "redone": false }))
-                }
-            }
+            Command::Undo => Ok(json!({ "undone": self.step_history(true)? })),
+            Command::Redo => Ok(json!({ "redone": self.step_history(false)? })),
         }
     }
+}
+
+fn require(role: Role, perm: Permission) -> Result<(), SmbError> {
+    if role.has(perm) {
+        return Ok(());
+    }
+    Err(SmbError::Forbidden(format!(
+        "Role '{}' does not have permission {perm:?}",
+        role.label()
+    )))
 }
 
 /// The id for a new record: the one given, or `<prefix>_<8 hex>`. An id that

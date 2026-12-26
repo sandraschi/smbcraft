@@ -570,6 +570,7 @@ impl SmbEngine {
                 .map(|i| self.ws.time_entries[*i].date.clone())
                 .max()
                 .unwrap_or_default();
+            self.forget_history();
             let ev = self.bus_send(
                 root,
                 "billcraft",
