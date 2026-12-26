@@ -9,6 +9,9 @@ pub enum Role {
     Ops,
     Stockroom,
     Viewer,
+    Bookkeeper,
+    Hr,
+    TaxAdviser,
 }
 
 impl Role {
@@ -19,6 +22,9 @@ impl Role {
             Self::Ops,
             Self::Stockroom,
             Self::Viewer,
+            Self::Bookkeeper,
+            Self::Hr,
+            Self::TaxAdviser,
         ]
     }
 
@@ -29,6 +35,9 @@ impl Role {
             Self::Ops => "Operations",
             Self::Stockroom => "Stockroom",
             Self::Viewer => "Viewer",
+            Self::Bookkeeper => "Bookkeeper",
+            Self::Hr => "HR",
+            Self::TaxAdviser => "Tax adviser",
         }
     }
 
@@ -39,6 +48,9 @@ impl Role {
             "ops" | "operations" => Some(Self::Ops),
             "stockroom" | "warehouse" | "inventory" => Some(Self::Stockroom),
             "viewer" | "readonly" => Some(Self::Viewer),
+            "bookkeeper" => Some(Self::Bookkeeper),
+            "hr" => Some(Self::Hr),
+            "tax_adviser" | "tax adviser" => Some(Self::TaxAdviser),
             _ => None,
         }
     }
@@ -102,6 +114,38 @@ impl Role {
                     | Permission::ViewCatalog
                     | Permission::ViewWiki
                     | Permission::ViewWorkflows
+            ),
+            Self::Bookkeeper => matches!(
+                perm,
+                Permission::ViewDashboard
+                    | Permission::ViewInvoices
+                    | Permission::ViewExpenses
+                    | Permission::EditExpenses
+                    | Permission::ViewAccounts
+                    | Permission::EditAccounts
+                    | Permission::ViewContracts
+                    | Permission::ViewClients
+                    | Permission::ViewWiki
+                    | Permission::ViewTime
+            ),
+            Self::Hr => matches!(
+                perm,
+                Permission::ViewTasks
+                    | Permission::EditTasks
+                    | Permission::ViewTeam
+                    | Permission::EditTeam
+                    | Permission::ViewWiki
+                    | Permission::ViewTime
+                    | Permission::EditTime
+            ),
+            Self::TaxAdviser => matches!(
+                perm,
+                Permission::ViewDashboard
+                    | Permission::ViewInvoices
+                    | Permission::ViewExpenses
+                    | Permission::ViewAccounts
+                    | Permission::ViewContracts
+                    | Permission::ViewClients
             ),
         }
     }
@@ -170,4 +214,76 @@ impl Permission {
         Permission::EditTime,
         Permission::AdminReset,
     ];
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Permission as P, Role};
+
+    #[test]
+    fn each_new_role_sees_and_changes_exactly_the_table() {
+        let table: [(&str, &[P]); 3] = [
+            (
+                "bookkeeper",
+                &[
+                    P::ViewDashboard,
+                    P::ViewInvoices,
+                    P::ViewExpenses,
+                    P::EditExpenses,
+                    P::ViewAccounts,
+                    P::EditAccounts,
+                    P::ViewContracts,
+                    P::ViewClients,
+                    P::ViewWiki,
+                    P::ViewTime,
+                ],
+            ),
+            (
+                "hr",
+                &[
+                    P::ViewTasks,
+                    P::EditTasks,
+                    P::ViewTeam,
+                    P::EditTeam,
+                    P::ViewWiki,
+                    P::ViewTime,
+                    P::EditTime,
+                ],
+            ),
+            (
+                "tax_adviser",
+                &[
+                    P::ViewDashboard,
+                    P::ViewInvoices,
+                    P::ViewExpenses,
+                    P::ViewAccounts,
+                    P::ViewContracts,
+                    P::ViewClients,
+                ],
+            ),
+        ];
+        for (name, want) in table {
+            let role = Role::from_str_strict(name);
+            assert!(role.is_some_and(|r| Role::all().contains(&r)), "{name}");
+            let have: Vec<P> = P::ALL
+                .into_iter()
+                .filter(|p| role.is_some_and(|r| r.has(*p)))
+                .collect();
+            assert_eq!(have, want, "{name}");
+        }
+    }
+
+    /// The name on the command line, in stored JSON and in the members table.
+    #[test]
+    fn every_role_is_found_again_under_each_of_its_names() {
+        for role in Role::all() {
+            let arg = crate::tools::role_arg(*role);
+            assert_eq!(Role::from_str_strict(arg), Some(*role));
+            assert_eq!(Role::from_str_strict(role.label()), Some(*role));
+            assert_eq!(
+                serde_json::to_value(role).ok(),
+                Some(serde_json::Value::from(arg))
+            );
+        }
+    }
 }
