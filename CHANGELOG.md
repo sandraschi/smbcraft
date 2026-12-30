@@ -7,6 +7,7 @@
 - Undo no longer brings back a workflow run that had finished and was dropped from the list. It could have been approved a second time.
 - What one person's time is worth shows only to roles that see the team. Finance and Bookkeeper could work out hourly rates from it before. They still see the total per client and per contract.
 - For the coming SMBCraft server: the company as a role may see it. Lists a role may not view are left out, and roles without team rights get only the names of team members.
+- With a saved zoom other than 100% the first frame was laid out for a window of up to 14286 points instead of the real one. The saved zoom is applied once the window has its size.
 
 ## 0.5.1 - 2026-12-26
 

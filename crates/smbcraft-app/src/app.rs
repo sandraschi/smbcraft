@@ -79,6 +79,9 @@ pub struct SmbCraftApp {
     /// The first-run choice was answered or closed in this session.
     welcome_done: bool,
     zoom: f32,
+    /// The saved zoom is applied once the window has a size. Set earlier, egui scales its
+    /// 10000 point placeholder and the first frame is laid out far too big (BUG-149).
+    zoom_pending: bool,
     prefs_path: Option<PathBuf>,
     saved_prefs: Option<UiPrefs>,
     applied_skin: Option<Skin>,
@@ -132,7 +135,7 @@ impl SmbCraftApp {
             .flows
             .attach_settings(smbcraft_ai::settings_path(&db_path));
         app.ensure_allowed_page();
-        cc.egui_ctx.set_zoom_factor(app.zoom);
+        app.zoom_pending = true;
         theme::apply(&cc.egui_ctx, &app.ctx.pal);
         app.applied_skin = Some(app.ctx.skin);
         app
@@ -177,6 +180,7 @@ impl SmbCraftApp {
             confirm: None,
             welcome_done: false,
             zoom: 1.0,
+            zoom_pending: false,
             prefs_path: None,
             saved_prefs: None,
             applied_skin: None,
@@ -332,7 +336,10 @@ impl SmbCraftApp {
                 0.0
             }
         });
-        if wheel.abs() > 0.1 {
+        if self.zoom_pending {
+            self.zoom_pending = false;
+            ectx.set_zoom_factor(self.zoom);
+        } else if wheel.abs() > 0.1 {
             let factor = if wheel > 0.0 { 1.08 } else { 0.92 };
             self.zoom = (self.zoom * factor).clamp(prefs::ZOOM_MIN, prefs::ZOOM_MAX);
             ectx.set_zoom_factor(self.zoom);
