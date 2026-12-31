@@ -243,13 +243,14 @@ pub fn cmd_wasm() -> Result<(), String> {
         if name.ends_with("-web") {
             wasm_pkgs.push(name.to_string());
         } else if name.ends_with("-core") {
-            // Check if core pulls native-only tokio/rusqlite/reqwest before enforcing wasm
+            // Check if core pulls native-only tokio/rusqlite/reqwest before enforcing wasm.
+            // A `-store` crate is a SQLite store, so a core on top of one is native too.
             let native_only = p["dependencies"]
                 .as_array()
                 .map(|deps| {
                     deps.iter().any(|d| {
                         let dn = d["name"].as_str().unwrap_or_default();
-                        matches!(dn, "rusqlite" | "tokio" | "reqwest")
+                        matches!(dn, "rusqlite" | "tokio" | "reqwest") || dn.ends_with("-store")
                     })
                 })
                 .unwrap_or(false);

@@ -1404,6 +1404,25 @@ fn fits_in_bar(ui: &egui::Ui, text: &str) -> bool {
     ui.available_width() >= width * 1.08 + 2.0 * ui.spacing().item_spacing.x
 }
 
+fn smbcraft_user_guide_url() -> String {
+    if let Ok(exe) = std::env::current_exe() {
+        let mut dir = exe.parent();
+        for _ in 0..4 {
+            if let Some(d) = dir {
+                let candidate = d.join("docs").join("guide").join("index.md");
+                if candidate.is_file() {
+                    let normalized = candidate.to_string_lossy().replace('\\', "/");
+                    return format!("file:///{normalized}");
+                }
+                dir = d.parent();
+            } else {
+                break;
+            }
+        }
+    }
+    "https://github.com/sandraschi/smbcraft/blob/main/docs/guide/index.md".to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2779,23 +2798,4 @@ mod tests {
         harness.run_steps(24);
         harness
     }
-}
-
-fn smbcraft_user_guide_url() -> String {
-    if let Ok(exe) = std::env::current_exe() {
-        let mut dir = exe.parent();
-        for _ in 0..4 {
-            if let Some(d) = dir {
-                let candidate = d.join("docs").join("guide").join("index.md");
-                if candidate.is_file() {
-                    let normalized = candidate.to_string_lossy().replace('\\', "/");
-                    return format!("file:///{normalized}");
-                }
-                dir = d.parent();
-            } else {
-                break;
-            }
-        }
-    }
-    "https://github.com/sandraschi/smbcraft/blob/main/docs/guide/index.md".to_string()
 }
