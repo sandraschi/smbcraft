@@ -15,7 +15,7 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
 - Launch with `.\start.ps1` (or `start.bat`, or `target\release\smbcraft-app.exe`).
 - The first start shows an empty company and asks **Start my company** (opens SetupCraft) or **Explore the demo** (loads the demo company into SMBCraft's own records only). Demo records show a **DEMO** badge in the top bar.
 - Open **File > Seed All Craft DBs (Demo Company)** to seed SMBCraft and the embedded SuiteApp databases in one click.
-- Use the **Sun/Moon** button or **Skin** menu in the status bar (`Ctrl+Shift+T`) to switch between **10 WCAG-verified skins** (`Midnight`, `Daylight`, `Fjord`, `Sakura`, `Ember`, `Carbon Studio`, `Star Trek LCARS`, `Baroque Velvet & Gold`, `Synthwave Outrun`, `High Contrast`).
+- Use the **Sun/Moon** button or **Skin** menu in the status bar (`Ctrl+Shift+T`) to switch between **10 WCAG-verified skins** (`Midnight`, `Daylight`, `Fjord`, `Sakura`, `Ember`, `Carbon Studio`, `Starship Console`, `Baroque Velvet & Gold`, `Synthwave Outrun`, `High Contrast`).
 - Press **`Ctrl+K`** to run any command OR search live records across `WikiCraft`, `GainCraft`, `BillCraft`, `TaskCraft`, `DeskCraft`, and `StockCraft`.
 - Use `View > English / Deutsch` to switch UI language across SMBCraft and the embedded apps.
 
@@ -47,7 +47,7 @@ SMBCraft is the unified consolidation umbrella for the back-office Craft fleet (
 
 ## Usage
 
-- **Desktop App**: `.\start.ps1` (or `cargo run -p smbcraft-app -- --role stockroom --skin lcars --page stockcraft` to lock role, skin, and start page)
+- **Desktop App**: `.\start.ps1` (or `cargo run -p smbcraft-app -- --role stockroom --skin starship --page stockcraft` to lock role, skin, and start page)
 - **Roles (RBAC)**: `ceo` (full access), `finance` (invoices/expenses/accounts/contracts, no CEO Cockpit), `ops` (clients/contracts/tasks/assets/catalog/wiki, no finance/CEO), `stockroom` (catalog/assets/tasks/wiki only), `viewer` (read-only ops/catalog/wiki), `bookkeeper` (sees the overview, invoices, expenses, accounts, contracts, clients, time and wiki; changes expenses and accounts), `hr` (team, time and tasks; reads the wiki), `tax_adviser` (sees the overview, invoices, expenses, accounts, contracts and clients; changes nothing). Undo and redo need every permission the change itself needed; workflow runs and the bus history are never taken back. Founding, importing from SetupCraft and changing shareholders are for the CEO; SMBCraft's own cap table shows only to roles that see the team (the embedded SetupCraft desk on the Founding page has its own). Roles limit SMBCraft's own records, commands and pages; an embedded craft whose page a role may open can still be edited there. Enforced in `smbcraft-core` across UI, CLI, and MCP (`--role` or `SMBCRAFT_ROLE`).
 - **Smoke Check**: `.\start.ps1 -Smoke` (or `cargo run -p smbcraft-app -- --smoke`)
 - **App CLI Help**: `cargo run -p smbcraft-app -- --help`

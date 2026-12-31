@@ -10,15 +10,15 @@ Every embedded app runs its real production crate (`<craft>-app` / `moneycraft-u
 
 ## Skin Gallery (10 WCAG-Checked Skins)
 
-Modeled on DJCraft's Pro Skin Engine, SMBCraft ships **10 WCAG 2 contrast-verified skins** (4.5:1 text, 3:1 controls) with bespoke card decorations (`DropShadow`, `NeonGlow`, `OrnateDoubleBorder`, `LcarsBracket`), subtle vector-painted backdrops, and a 1-click Sun/Moon quick-toggle + Skin dropdown in the top bar (`Ctrl+Shift+T`).
+Modeled on DJCraft's Pro Skin Engine, SMBCraft ships **10 WCAG 2 contrast-verified skins** (4.5:1 text, 3:1 controls) with bespoke card decorations (`DropShadow`, `NeonGlow`, `OrnateDoubleBorder`, `PillBracket`), subtle vector-painted backdrops, and a 1-click Sun/Moon quick-toggle + Skin dropdown in the top bar (`Ctrl+Shift+T`).
 
 | Midnight (Default) | Daylight (Light) |
 |---|---|
 | ![Midnight](screenshots/00_overview_midnight.png) | ![Daylight](screenshots/00_overview_daylight.png) |
 
-| Star Trek LCARS (`LcarsBracket` + Starfield Grid) | Baroque Velvet & Gold (`OrnateDoubleBorder` + Damask) |
+| Starship Console (`PillBracket` + Starfield Grid) | Baroque Velvet & Gold (`OrnateDoubleBorder` + Damask) |
 |---|---|
-| ![LCARS](screenshots/00_overview_lcars.png) | ![Baroque Gold](screenshots/00_overview_baroque.png) |
+| ![Starship Console](screenshots/00_overview_starship.png) | ![Baroque Gold](screenshots/00_overview_baroque.png) |
 
 | Synthwave Outrun (`NeonGlow` + Neon Horizon) | Carbon Studio (`DropShadow` + Carbon Weave) |
 |---|---|

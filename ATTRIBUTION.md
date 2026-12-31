@@ -26,7 +26,7 @@ with the Storytold `craft-contrib` SPDX allowlist (`MIT`, `Apache-2.0`, `BSD-2-C
 | `docs/screenshots/00_overview_baroque.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
 | `docs/screenshots/00_overview_carbon.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
 | `docs/screenshots/00_overview_daylight.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
-| `docs/screenshots/00_overview_lcars.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
+| `docs/screenshots/00_overview_starship.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
 | `docs/screenshots/00_overview_midnight.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
 | `docs/screenshots/00_overview_synthwave.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |
 | `docs/screenshots/01_helmcraft_studio.png` | SMBCraft contributors | Rendered from the app with egui_kittest (wgpu) | MIT OR Apache-2.0 | README / HELP screenshot |

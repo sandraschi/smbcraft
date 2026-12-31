@@ -32,7 +32,7 @@ SMBCraft consolidates complete small-business operations into a single 81 MB nat
 | Recruiting & Hiring (`hirecraft` embedded) | **Implemented** | Full embedded `hirecraft-app`: job requisitions, candidate pipeline, interview scorecards, offers, hire-to-bus events + live open-reqs badge |
 | Company Knowledge Base (`wikicraft` embedded) | **Implemented** | Full embedded `wikicraft-app`: seeded Company Handbook & SOPs, Markdown reader/editor, SQLite FTS5 full-text search, `[[wiki-links]]` & backlinks, ADR Matrix, GitHub Wiki sync, Static Site Export |
 | Forms & NPS Surveys (`formcraft` embedded) | **Implemented** | Full embedded `formcraft-app`: intake/survey form designer, live responses, NPS & sentiment analytics, detractor routing |
-| DJCraft-Inspired Skin Engine & UX | **Implemented** | **10 WCAG 2 contrast-verified skins** (`Midnight`, `Daylight`, `Fjord`, `Sakura`, `Ember`, `Carbon Studio`, `Star Trek LCARS`, `Baroque Velvet & Gold`, `Synthwave Outrun`, `High Contrast`), card shadows/glows/brackets/filigree, vector backdrops, Sun/Moon quick-toggle, 5-domain accordion sidebar, `Ctrl+Wheel` zoom, `English`/`Deutsch` locale |
+| DJCraft-Inspired Skin Engine & UX | **Implemented** | **10 WCAG 2 contrast-verified skins** (`Midnight`, `Daylight`, `Fjord`, `Sakura`, `Ember`, `Carbon Studio`, `Starship Console`, `Baroque Velvet & Gold`, `Synthwave Outrun`, `High Contrast`), card shadows/glows/brackets/filigree, vector backdrops, Sun/Moon quick-toggle, 5-domain accordion sidebar, `Ctrl+Wheel` zoom, `English`/`Deutsch` locale |
 | Global `Ctrl+K` Palette & Cross-App Search | **Implemented** | Command palette (word search in any order, full arrow-key use, undo/redo) + live read-only record search across `WikiCraft`, `GainCraft`, `BillCraft`, `TaskCraft`, `DeskCraft`, and `StockCraft` (RBAC-filtered) |
 | Live-Grounded AI Assistant | **Implemented** | Local (Ollama, LM Studio) or cloud OpenAI-compatible chat grounded in SMBCraft + live metrics from all online embedded craft DBs; zero stored API keys |
 | Timesheets (`timecraft`) | **Implemented** | Time per member against contracts or internal projects, valued at member rates; contract budget meters; unbilled time billed into BillCraft (one `timesheet.approved` per rate; a Draft invoice in SMBCraft when unlinked); role-aware money visibility; CLI `time`, 5 MCP tools, CSV export |
@@ -72,7 +72,7 @@ Building needs the Rust toolchain and the embedded apps' repositories cloned nex
 
 # Build optimized standalone release executable and jump straight to a craft/skin
 cargo build --release -p smbcraft-app
-.\target\release\smbcraft-app.exe --skin lcars --page billcraft
+.\target\release\smbcraft-app.exe --skin starship --page billcraft
 
 # Run headless app & CLI smoke checks
 .\start.ps1 -Smoke
