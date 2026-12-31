@@ -5,7 +5,7 @@
 ```powershell
 .\start.ps1
 .\start.ps1 -Smoke
-.\target\release\smbcraft-app.exe --role stockroom --skin lcars --page stockcraft
+.\target\release\smbcraft-app.exe --role stockroom --skin starship --page stockcraft
 ```
 
 ## Command-line tool (`smbcraft-mcp`)

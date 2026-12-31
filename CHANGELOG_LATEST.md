@@ -9,6 +9,7 @@
 - Starting the company over no longer lets workflows start again for events of the last 24 hours.
 - A saved zoom is applied once the window has its size.
 - A user guide.
+- The space skin is now called "Starship Console". It looks the same, and your settings stay.
 
 ## New in 0.5.1
 

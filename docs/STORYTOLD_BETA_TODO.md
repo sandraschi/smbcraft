@@ -17,7 +17,7 @@ fresh-clone build and gave 14 MCP tools; both were wrong.
 - [x] Dark + Light desktop screenshots captured (`docs/screenshots/`)
 - [x] Push to GitHub (`sandraschi/smbcraft`) and cut release tag (v0.4.0, 2026-12-22)
 - [ ] Agent entry point refuses to start without `--automation-read-root` and `--automation-write-root` (rule 18). Not built: `smbcraft-mcp mcp` takes neither flag.
-- [ ] Skin names that are other companies' marks renamed (rule 22): "Star Trek LCARS".
+- [x] Skin names that are other companies' marks renamed (rule 22): the space skin is called "Starship Console" since 0.5.2.
 - [ ] CI on storytold/craft-common-actions (rule 17).
 - [ ] German reviewed by a person, or moved to storytold/craft-i18n (rule 16). It is machine translated today.
 - [ ] Accessibility tree read with the screenshots (rule 21).

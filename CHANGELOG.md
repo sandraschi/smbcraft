@@ -5,6 +5,7 @@
 - The programs start on a Windows without the Visual C++ runtime. Before, they needed `VCRUNTIME140.dll` and did not start on a fresh Windows.
 - No black console window beside the app.
 - A user guide (`docs/guide`).
+- The space skin is now called "Starship Console". It looks the same, and your settings stay.
 - Workflows and billing no longer give away more than the role may see: cost and profit in contract budgets, hourly rates after billing time, the content of bus events for crafts the role may not see, and what is in a run after rejecting it or while it waits. Timesheets no longer name clients to Stockroom and HR.
 - Starting the company over no longer makes SMBCraft forget which bus events it has handled. In 0.5.1 and older, workflows could start a second time for events of the last 24 hours.
 - Undo no longer brings back a workflow run that had finished and was dropped from the list. It could have been approved a second time.

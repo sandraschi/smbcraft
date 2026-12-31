@@ -18,6 +18,6 @@ This chapter takes you from installing SMBCraft to choosing between starting you
    - To populate all 8 embedded craft databases with demo records in one click, choose **File -> Seed All Craft DBs (Demo Company)**.
 3. **Navigate & customize**:
    - Use the 5-domain accordion sidebar (**Executive**, **Finance & Billing**, **Sales & Operations**, **People & Knowledge**, **Automation & AI**).
-   - Click the **Sun/Moon** button or press `Ctrl+Shift+T` to switch across **10 WCAG-verified skins** (`Midnight`, `Daylight`, `Fjord`, `Sakura`, `Ember`, `Carbon Studio`, `Star Trek LCARS`, `Baroque Velvet & Gold`, `Synthwave Outrun`, `High Contrast`).
+   - Click the **Sun/Moon** button or press `Ctrl+Shift+T` to switch across **10 WCAG-verified skins** (`Midnight`, `Daylight`, `Fjord`, `Sakura`, `Ember`, `Carbon Studio`, `Starship Console`, `Baroque Velvet & Gold`, `Synthwave Outrun`, `High Contrast`).
    - Switch between **English** and **Deutsch** under **View -> English / Deutsch**, and zoom with `Ctrl + Mouse Wheel`.
    - Press `Ctrl+K` to run any command or search live records across `WikiCraft`, `GainCraft`, `BillCraft`, `TaskCraft`, `DeskCraft` and `StockCraft`.
