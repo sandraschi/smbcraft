@@ -112,6 +112,9 @@ mod tests {
         let path = tmp("bad.ui.json");
         let _ = std::fs::write(&path, "{ not json");
         assert_eq!(load(&path), UiPrefs::default());
+        // The name up to 0.5.1.
+        let _ = std::fs::write(&path, r#"{"skin":"LcarsStarfleet"}"#);
+        assert_eq!(load(&path).skin, Skin::StarshipConsole);
         let _ = std::fs::write(&path, r#"{"skin":"Ember","zoom":99.0}"#);
         let p = load(&path);
         assert_eq!(p.skin, Skin::Ember);

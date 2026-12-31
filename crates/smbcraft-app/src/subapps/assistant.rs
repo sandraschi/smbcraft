@@ -804,7 +804,7 @@ impl AssistantCraft {
                 ui.strong(ctx.t("Skins (Top-bar Skin picker, Sun/Moon toggle, Ctrl+Shift+T)"));
                 ui.label(ctx.t("10 WCAG-verified skins modeled on DJCraft's Pro Skin Engine:"));
                 ui.label(ctx.t("- Midnight, Daylight, Fjord, Sakura, Ember, Carbon Studio (DropShadow + Carbon Weave),"));
-                ui.label(ctx.t("- Star Trek LCARS (LcarsBracket + Starfield Grid), Baroque Velvet & Gold (Ornate Double Frame + Damask),"));
+                ui.label(ctx.t("- Starship Console (PillBracket + Starfield Grid), Baroque Velvet & Gold (Ornate Double Frame + Damask),"));
                 ui.label(ctx.t(
                     "- Synthwave Outrun (Neon Outer Glow + Horizon), and High Contrast (WCAG AAA).",
                 ));

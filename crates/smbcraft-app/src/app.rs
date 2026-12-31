@@ -2568,8 +2568,8 @@ mod tests {
                 0,
             ),
             (
-                "00_overview_lcars.png",
-                Skin::LcarsStarfleet,
+                "00_overview_starship.png",
+                Skin::StarshipConsole,
                 Page::Dashboard,
                 0,
             ),

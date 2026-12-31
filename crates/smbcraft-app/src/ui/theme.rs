@@ -1,5 +1,5 @@
 //! Skins: DJCraft-inspired studio skin engine with 10 WCAG-checked palettes,
-//! card decoration styles (DropShadow, NeonGlow, OrnateDoubleBorder, LcarsBracket),
+//! card decoration styles (DropShadow, NeonGlow, OrnateDoubleBorder, PillBracket),
 //! and subtle vector-painted backdrops.
 //!
 //! Every colour the app draws comes from a [`Palette`], so switching the skin
@@ -17,7 +17,8 @@ pub enum CardDecorStyle {
     DropShadow,
     NeonGlow,
     OrnateDoubleBorder,
-    LcarsBracket,
+    #[serde(alias = "LcarsBracket")]
+    PillBracket,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -41,7 +42,8 @@ pub enum Skin {
     Sakura,
     Ember,
     CarbonStudio,
-    LcarsStarfleet,
+    #[serde(alias = "LcarsStarfleet")]
+    StarshipConsole,
     BaroqueGold,
     SynthwaveOutrun,
     HighContrast,
@@ -55,7 +57,7 @@ impl Skin {
         Skin::Sakura,
         Skin::Ember,
         Skin::CarbonStudio,
-        Skin::LcarsStarfleet,
+        Skin::StarshipConsole,
         Skin::BaroqueGold,
         Skin::SynthwaveOutrun,
         Skin::HighContrast,
@@ -69,7 +71,7 @@ impl Skin {
             Skin::Sakura => "Sakura",
             Skin::Ember => "Ember",
             Skin::CarbonStudio => "Carbon Studio",
-            Skin::LcarsStarfleet => "Star Trek LCARS",
+            Skin::StarshipConsole => "Starship Console",
             Skin::BaroqueGold => "Baroque Velvet & Gold",
             Skin::SynthwaveOutrun => "Synthwave Outrun",
             Skin::HighContrast => "High Contrast",
@@ -94,7 +96,8 @@ impl Skin {
             "sakura" | "blossom" => Some(Skin::Sakura),
             "ember" | "amber" => Some(Skin::Ember),
             "carbon" | "carbonstudio" | "studio" => Some(Skin::CarbonStudio),
-            "lcars" | "starfleet" | "lcarsstarfleet" | "startrek" => Some(Skin::LcarsStarfleet),
+            "starship" | "starshipconsole" | "lcars" | "starfleet" | "lcarsstarfleet"
+            | "startrek" => Some(Skin::StarshipConsole),
             "baroque" | "baroquegold" | "gold" | "velvet" => Some(Skin::BaroqueGold),
             "synthwave" | "synthwaveoutrun" | "outrun" | "neon" => Some(Skin::SynthwaveOutrun),
             "highcontrast" | "hc" | "contrast" => Some(Skin::HighContrast),
@@ -272,7 +275,7 @@ impl Skin {
                 decor: CardDecorStyle::DropShadow,
                 backdrop: BackdropStyle::CarbonWeave,
             },
-            Skin::LcarsStarfleet => Palette {
+            Skin::StarshipConsole => Palette {
                 dark: true,
                 bg: hex(0x060710),
                 panel: hex(0x101224),
@@ -297,7 +300,7 @@ impl Skin {
                     hex(0xFF6666),
                     hex(0x66EEAA),
                 ],
-                decor: CardDecorStyle::LcarsBracket,
+                decor: CardDecorStyle::PillBracket,
                 backdrop: BackdropStyle::StarfieldGrid,
             },
             Skin::BaroqueGold => Palette {
@@ -433,7 +436,7 @@ impl Palette {
         Self::mix(self.card, c, strength)
     }
 
-    /// Secondary accent colour (used for LCARS elbow caps, neon rims, and highlights).
+    /// Secondary accent colour (used for bracket caps, neon rims, and highlights).
     pub fn accent_alt(&self) -> Color32 {
         self.series[1]
     }
@@ -518,7 +521,7 @@ pub fn paint_backdrop(ctx: &egui::Context, pal: &Palette) {
             }
         }
         BackdropStyle::StarfieldGrid => {
-            // Subtle Starfleet tactical grid + deterministic starfield dots.
+            // Subtle grid + deterministic starfield dots.
             let grid_col =
                 Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 18);
             let step = 64.0_f32;
@@ -742,7 +745,7 @@ pub fn apply(ctx: &egui::Context, pal: &Palette) {
     v.error_fg_color = pal.bad;
     v.window_stroke = Stroke::new(1.2, pal.border);
     v.window_corner_radius = match pal.decor {
-        CardDecorStyle::LcarsBracket => CornerRadius::same(14),
+        CardDecorStyle::PillBracket => CornerRadius::same(14),
         CardDecorStyle::OrnateDoubleBorder => CornerRadius::same(4),
         _ => CornerRadius::same(12),
     };
@@ -752,7 +755,7 @@ pub fn apply(ctx: &egui::Context, pal: &Palette) {
     v.selection.stroke = Stroke::new(1.5, pal.accent);
 
     let radius = match pal.decor {
-        CardDecorStyle::LcarsBracket => CornerRadius::same(10),
+        CardDecorStyle::PillBracket => CornerRadius::same(10),
         CardDecorStyle::OrnateDoubleBorder => CornerRadius::same(4),
         _ => CornerRadius::same(7),
     };

@@ -9,7 +9,7 @@ use eframe::egui::{
 
 fn card_frame(pal: &Palette, margin: i8) -> egui::Frame {
     let corner = match pal.decor {
-        CardDecorStyle::LcarsBracket => CornerRadius::same(14),
+        CardDecorStyle::PillBracket => CornerRadius::same(14),
         CardDecorStyle::OrnateDoubleBorder => CornerRadius::same(4),
         _ => CornerRadius::same(12),
     };
@@ -52,7 +52,7 @@ fn card_frame(pal: &Palette, margin: i8) -> egui::Frame {
                 64,
             ),
         },
-        CardDecorStyle::LcarsBracket => Shadow {
+        CardDecorStyle::PillBracket => Shadow {
             offset: [0, 0],
             blur: 12,
             spread: 1,
@@ -98,7 +98,7 @@ fn paint_card_decor(ui: &Ui, pal: &Palette, rect: egui::Rect) {
                 painter.circle_filled(pt, 3.0, pal.accent);
             }
         }
-        CardDecorStyle::LcarsBracket => {
+        CardDecorStyle::PillBracket => {
             let left_bar = egui::Rect::from_min_max(
                 egui::pos2(rect.left() + 1.5, rect.top() + 10.0),
                 egui::pos2(rect.left() + 6.5, rect.bottom() - 10.0),

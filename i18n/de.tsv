@@ -454,7 +454,7 @@
 	Skins (Top-bar Skin picker, Sun/Moon toggle, Ctrl+Shift+T)	Skins (Skin-Auswahl oben, Sonne/Mond-Schalter, Strg+Umschalt+T)
 	10 WCAG-verified skins modeled on DJCraft's Pro Skin Engine:	10 nach WCAG geprüfte Skins nach dem Vorbild der Pro Skin Engine von DJCraft:
 	- Midnight, Daylight, Fjord, Sakura, Ember, Carbon Studio (DropShadow + Carbon Weave),	- Midnight, Daylight, Fjord, Sakura, Ember, Carbon Studio (DropShadow + Carbon Weave),
-	- Star Trek LCARS (LcarsBracket + Starfield Grid), Baroque Velvet & Gold (Ornate Double Frame + Damask),	- Star Trek LCARS (LcarsBracket + Starfield Grid), Baroque Velvet & Gold (Ornate Double Frame + Damask),
+	- Starship Console (PillBracket + Starfield Grid), Baroque Velvet & Gold (Ornate Double Frame + Damask),	- Starship Console (PillBracket + Starfield Grid), Baroque Velvet & Gold (Ornate Double Frame + Damask),
 	- Synthwave Outrun (Neon Outer Glow + Horizon), and High Contrast (WCAG AAA).	- Synthwave Outrun (Neon Outer Glow + Horizon) und High Contrast (WCAG AAA).
 	Skin, layout, language and zoom are remembered next to the database.	Skin, Layout, Sprache und Zoom werden neben der Datenbank gespeichert.
 	CLI read & export (smbcraft-mcp)	CLI: Lesen & Exportieren (smbcraft-mcp)
