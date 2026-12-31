@@ -1,0 +1,46 @@
+[package]
+name = "craft-biz-ui"
+description = "Shared egui kit for the back-office craft suite: high-contrast theme, wheel zoom, kanban board, data table, command palette with schema forms, bus signals dock."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+craft-i18n.workspace = true
+craft-biz = { path = "../craft-biz" }
+craft-mcp-connect = { path = "../craft-mcp-connect" }
+# Standalone Gantt widget (github.com/sandraschi/egui_gantt). A git dependency,
+# not a sibling-checkout path, so apps that take craft-biz-ui from git resolve
+# it too. To work on egui_gantt locally, add a [patch] in your own checkout.
+# Optional: apps without a Gantt view build with default-features = false.
+# Pinned to an exact rev (the one Cargo.lock already held on 2026-12-12) so an app
+# that pins a craft-biz tag gets the same Gantt code every time.
+egui_gantt = { git = "https://github.com/sandraschi/egui_gantt", rev = "3378bc67679b615a626839ee775a49fd5831b610", optional = true }
+# Monochrome emoji (stopwatch, gear, warning) and DejaVu Sans (arrows,
+# shapes): nav icons must draw where Segoe UI Symbol is missing.
+egui = { workspace = true, features = ["monochrome_emoji_fonts"] }
+dejavu.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+image.workspace = true
+eframe = { version = "0.37", default-features = false, features = ["default_fonts", "wgpu", "accesskit"] }
+rfd = "0.17"
+# Help Center renders HELP.md and the docs as markdown (CRAFT_MENU_BAR_STANDARD 2B.2).
+# Markdown parser for the Help Center renderer (src/markdown.rs). No HTML output needed.
+pulldown-cmark = { version = "0.13", default-features = false }
+# Shared chat dock and LLM settings (CRAFT_SKILLS_AND_CHAT_STANDARD): ChatPanel,
+# ChatHost and craft-ai-core's chat() with tool calls. Pinned by rev like egui_gantt.
+craft-ai-ui = { git = "https://github.com/sandraschi/aicraft", rev = "02c58fa00e21e248e945ad25d8d057d7db74ed32" }
+
+[features]
+default = ["gantt"]
+gantt = ["dep:egui_gantt"]
+
+[dev-dependencies]
+egui_kittest = { version = "0.37", features = ["wgpu"] }
+egui = { workspace = true, features = ["default_fonts"] }
+
+[lints]
+workspace = true
