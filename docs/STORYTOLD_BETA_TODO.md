@@ -5,7 +5,7 @@
 Checked against the code on 2026-12-23. An earlier version of this list ticked the
 fresh-clone build and gave 14 MCP tools; both were wrong.
 
-- [ ] Standalone fresh-clone build. Not met: `crates/smbcraft-app`, `smbcraft-core` and `smbcraft-mcp` have 29 path dependencies on sibling repositories (`../../../billcraft/...`), and CI clones 21 siblings at their head. Storytold rules 9 (no app-on-app crate dependencies) and 10 (git dependencies from storytold only) are both open.
+- [ ] Standalone fresh-clone build. Not met: `crates/smbcraft-app`, `smbcraft-core` and `smbcraft-mcp` have 24 path dependencies on 17 sibling repositories (`../../../billcraft/...`), and CI clones 19 siblings at their head. Storytold rules 9 (no app-on-app crate dependencies) and 10 (git dependencies from storytold only) are both open. Started 2026-12-31: craft-biz (`biz/`) and hirecraft (`modules/hirecraft/`) now live in this repository and need no sibling; the other crafts follow one by one (plan: `mcp-central-docs/projects/smbcraft/SMBCRAFT_MONOREPO_PLAN.md`).
 - [x] Dual license `MIT OR Apache-2.0` (`LICENSE-MIT`, `LICENSE-APACHE`)
 - [x] `NOTICE` non-affiliation disclaimer + `ATTRIBUTION.md` SPDX allowlist
 - [x] `#![forbid(unsafe_code)]` and `clippy::deny(unwrap_used, expect_used, panic, todo, unimplemented)` across all crates
