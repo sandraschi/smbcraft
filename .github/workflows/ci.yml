@@ -18,12 +18,13 @@ jobs:
       # (../<repo>/crates/...), exactly as they sit side by side in one folder. Check each
       # out next to this repo so those paths resolve. Includes the siblings' own path deps
       # (databasecraft, egui_gantt). Keep this list in sync with crates/smbcraft-app/Cargo.toml.
+      # craft-biz and hirecraft are not on it: they live in this repo (biz/, modules/hirecraft).
       - name: Check out sibling craft repos
         shell: bash
         run: |
           cd ..
-          for r in assetcraft billcraft buchcraft contractcraft craft-biz databasecraft dealcraft \
-                   deskcraft egui_gantt formcraft gaincraft helmcraft hirecraft moneycraft \
+          for r in assetcraft billcraft buchcraft contractcraft databasecraft dealcraft \
+                   deskcraft egui_gantt formcraft gaincraft helmcraft moneycraft \
                    setupcraft shopcraft spendcraft stockcraft taskcraft teamcraft wikicraft; do
             git clone --depth 1 --quiet "https://github.com/sandraschi/$r.git" "$r"
           done
