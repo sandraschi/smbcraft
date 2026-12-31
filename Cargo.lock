@@ -443,7 +443,7 @@ dependencies = [
 
 [[package]]
 name = "assetcraft-app"
-version = "0.2.0"
+version = "0.2.2"
 dependencies = [
  "assetcraft-core",
  "assetcraft-store",
@@ -460,7 +460,7 @@ dependencies = [
 
 [[package]]
 name = "assetcraft-core"
-version = "0.2.0"
+version = "0.2.2"
 dependencies = [
  "assetcraft-store",
  "chrono",
@@ -472,7 +472,7 @@ dependencies = [
 
 [[package]]
 name = "assetcraft-store"
-version = "0.2.0"
+version = "0.2.2"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -1002,7 +1002,7 @@ dependencies = [
 
 [[package]]
 name = "buchcraft-app"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "buchcraft-core",
  "buchcraft-store",
@@ -1017,7 +1017,7 @@ dependencies = [
 
 [[package]]
 name = "buchcraft-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "buchcraft-store",
  "chrono",
@@ -1029,7 +1029,7 @@ dependencies = [
 
 [[package]]
 name = "buchcraft-store"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -7655,7 +7655,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "shopcraft-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "craft-biz",
  "craft-biz-ui",
@@ -7667,7 +7667,7 @@ dependencies = [
 
 [[package]]
 name = "shopcraft-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -8209,7 +8209,7 @@ dependencies = [
 
 [[package]]
 name = "taskcraft-app"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "chrono",
  "clap",
@@ -8226,7 +8226,7 @@ dependencies = [
 
 [[package]]
 name = "taskcraft-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -8237,7 +8237,7 @@ dependencies = [
 
 [[package]]
 name = "taskcraft-store"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "chrono",
  "rusqlite",
