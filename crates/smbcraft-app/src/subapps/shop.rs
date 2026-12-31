@@ -5,9 +5,8 @@
 
 use super::{sp, SubApp, SubPage};
 use crate::context::{AppLocale, Page, SmbContext};
-use craft_biz_ui::app::Shell;
 use eframe::egui::{RichText, Ui};
-use shopcraft_app::ShopApp;
+use shopcraft_app::ShopShell;
 use std::path::PathBuf;
 
 const PAGES: &[SubPage] = &[
@@ -23,7 +22,7 @@ const PAGES: &[SubPage] = &[
 
 #[derive(Default)]
 pub struct ShopCraft {
-    shell: Option<Shell<ShopApp>>,
+    shell: Option<ShopShell>,
     last_sub: Option<usize>,
     init_error: Option<String>,
 }

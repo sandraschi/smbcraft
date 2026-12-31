@@ -28,7 +28,6 @@ use crate::model::Expense;
 use crate::{fleet, CraftLinks, SmbEngine, SmbError};
 use buchcraft_store::{BuchError, EntryInput, Kreis, Ledger};
 use chrono::NaiveDate;
-use craft_biz::Money;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -274,7 +273,7 @@ impl SmbEngine {
                 &description,
                 account_no,
                 contra,
-                Money::from_cents(gross_cents),
+                buchcraft_store::Money::from_cents(gross_cents),
                 tax_key,
                 Some(format!("SMB-{code}")),
             )
