@@ -1460,7 +1460,7 @@ dependencies = [
 
 [[package]]
 name = "contractcraft-app"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "chrono",
  "contractcraft-core",
@@ -1474,7 +1474,7 @@ dependencies = [
 
 [[package]]
 name = "contractcraft-core"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "chrono",
  "contractcraft-store",
@@ -1491,7 +1491,7 @@ dependencies = [
 
 [[package]]
 name = "contractcraft-store"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -2161,7 +2161,7 @@ dependencies = [
 
 [[package]]
 name = "deskcraft-app"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -2175,7 +2175,7 @@ dependencies = [
 
 [[package]]
 name = "deskcraft-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -2189,7 +2189,7 @@ dependencies = [
 
 [[package]]
 name = "deskcraft-store"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -3174,7 +3174,7 @@ dependencies = [
 
 [[package]]
 name = "gaincraft-app"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -3188,7 +3188,7 @@ dependencies = [
 
 [[package]]
 name = "gaincraft-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -3200,7 +3200,7 @@ dependencies = [
 
 [[package]]
 name = "gaincraft-store"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -3675,7 +3675,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "helmcraft-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -3690,7 +3690,7 @@ dependencies = [
 
 [[package]]
 name = "helmcraft-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -3702,7 +3702,7 @@ dependencies = [
 
 [[package]]
 name = "helmcraft-store"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "rusqlite",
@@ -7575,7 +7575,7 @@ dependencies = [
 
 [[package]]
 name = "setupcraft"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -8248,7 +8248,7 @@ dependencies = [
 
 [[package]]
 name = "teamcraft-app"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -8261,7 +8261,7 @@ dependencies = [
 
 [[package]]
 name = "teamcraft-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "craft-biz",
@@ -8272,7 +8272,7 @@ dependencies = [
 
 [[package]]
 name = "teamcraft-store"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "craft-biz",
