@@ -14,7 +14,7 @@ workspace = true
 smbcraft-core = { path = "../smbcraft-core" }
 smbcraft-ai = { path = "../smbcraft-ai" }
 smbcraft-backup = { path = "../smbcraft-backup" }
-craft-biz-ui = { git = "https://github.com/sandraschi/craft-biz", tag = "v0.3.11" }
+craft-biz-ui.workspace = true
 assetcraft-app = { path = "../../../assetcraft/crates/assetcraft-app" }
 billcraft-app = { path = "../../../billcraft/crates/billcraft-app" }
 buchcraft-app = { path = "../../../buchcraft/crates/buchcraft-app" }
@@ -25,7 +25,7 @@ deskcraft-app = { path = "../../../deskcraft/crates/deskcraft-app" }
 formcraft-app = { path = "../../../formcraft/crates/formcraft-app" }
 gaincraft-app = { path = "../../../gaincraft/crates/gaincraft-app" }
 helmcraft-app = { path = "../../../helmcraft/crates/helmcraft-app" }
-hirecraft-app = { path = "../../../hirecraft/crates/hirecraft-app" }
+hirecraft-app = { path = "../../modules/hirecraft/crates/hirecraft-app" }
 moneycraft-ui = { path = "../../../moneycraft/crates/moneycraft-ui" }
 shopcraft-app = { path = "../../../shopcraft/crates/shopcraft-app" }
 spendcraft-app = { path = "../../../spendcraft/crates/spendcraft-app" }

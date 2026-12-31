@@ -6,6 +6,17 @@ members = [
     "crates/smbcraft-mcp",
     "crates/smbcraft-app",
     "xtask",
+    # craft-biz, imported with git subtree: the shell and kernel every craft shares.
+    "biz/crates/craft-biz",
+    "biz/crates/craft-mcp-connect",
+    "biz/crates/craft-biz-ui",
+    "biz/crates/craft-host",
+    "biz/crates/craft-fonts",
+    # Crafts imported with git subtree. Their own crates keep their names.
+    "modules/hirecraft/crates/hirecraft-store",
+    "modules/hirecraft/crates/hirecraft-core",
+    "modules/hirecraft/crates/hirecraft-mcp",
+    "modules/hirecraft/crates/hirecraft-app",
 ]
 resolver = "2"
 
@@ -32,21 +43,50 @@ serde_json = "1.0"
 thiserror = "2.0"
 clap = { version = "4", features = ["derive"] }
 eframe = "0.37"
+egui = "0.37"
 egui_kittest = { version = "0.37", features = ["wgpu"] }
-chrono = "0.4"
-uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
 rusqlite = { version = "0.43", features = ["bundled", "bundled-full"] }
 # storytold/craft-libs: every crate at one rev merged on main (AGENTS.md rule 10).
 craft-ai = { git = "https://github.com/storytold/craft-libs", rev = "249a41bd9306a1b34330ac94e596a1a8b881378a" }
 craft-i18n = { git = "https://github.com/storytold/craft-libs", rev = "249a41bd9306a1b34330ac94e596a1a8b881378a" }
 
-# SMBCraft and every embedded craft pin craft-biz v0.3.11 (2026-12-24), so the graph has one
-# copy of craft-biz-ui without the former [patch] to the sibling checkout. Keep all of them on
-# the same tag: two copies do not type-check (`Shell<DealApp>` from one is not the other's).
+# craft-biz lives in biz/. Crates in this workspace take it from here.
+craft-biz = { path = "biz/crates/craft-biz" }
+craft-biz-ui = { path = "biz/crates/craft-biz-ui" }
+
+# What the crates in biz/ took from their former workspace.
+dejavu = "2.37"
+image = { version = "0.25", default-features = false, features = ["png"] }
+# craft-host only (the one crate in biz/ allowed to open sockets)
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time"] }
+ureq = { version = "3", features = ["json"] }
+sha2 = "0.11"
+getrandom = "0.4"
+hex = "0.4"
+keyring-core = "1"
+scrypt = { version = "0.12", default-features = false }
+windows-native-keyring-store = "1"
+tempfile = "3"
+
+# The crafts that are still sibling checkouts name craft-biz as a git dependency, each at its
+# own tag. This points all of them at biz/, so the graph has one copy of craft-biz: two copies
+# do not type-check (`Shell<DealApp>` from one is not the other's). Drop a craft's need for
+# this by importing it into modules/; drop the section when the last one is in.
+[patch."https://github.com/sandraschi/craft-biz"]
+craft-biz = { path = "biz/crates/craft-biz" }
+craft-biz-ui = { path = "biz/crates/craft-biz-ui" }
+craft-host = { path = "biz/crates/craft-host" }
+craft-mcp-connect = { path = "biz/crates/craft-mcp-connect" }
+craft-fonts = { path = "biz/crates/craft-fonts" }
 
 # Deriving a key from the backup's recovery key takes seconds in a debug build.
+# Password hashing in craft-host does too.
 [profile.dev.package]
 scrypt = { opt-level = 3 }
 salsa20 = { opt-level = 3 }
 pbkdf2 = { opt-level = 3 }
+sha2 = { opt-level = 3 }
 rustic_cdc = { opt-level = 3 }
