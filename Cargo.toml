@@ -58,6 +58,8 @@ craft-biz-ui = { path = "biz/crates/craft-biz-ui" }
 
 # What the crates in biz/ took from their former workspace.
 dejavu = "2.37"
+# Client files of Codex: keeps comments and layout.
+toml_edit = "0.25"
 image = { version = "0.25", default-features = false, features = ["png"] }
 # craft-host only (the one crate in biz/ allowed to open sockets)
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
