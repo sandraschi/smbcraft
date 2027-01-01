@@ -337,6 +337,8 @@ fn invoices_go_through_billcraft_and_every_read_sees_them() -> Result<(), String
             title: "Robotics workshop".into(),
             amount_cents: 150_000,
             due_date: Some("2026-12-31".into()),
+            tax: None,
+            net: None,
         },
     );
     assert_eq!(r["ok"], true, "{r}");
@@ -408,7 +410,12 @@ fn invoices_go_through_billcraft_and_every_read_sees_them() -> Result<(), String
 
     let s = e.compute_summary();
     assert_eq!(s.paid_revenue_cents, 150_000);
-    assert_eq!(s.outstanding_cents, 50_000 + 1_200 + 1_200);
+    // The two issued invoices; BillCraft's draft INV-DRAFT is not owed yet.
+    assert_eq!(s.outstanding_cents, 50_000 + 1_200);
+    assert_eq!(
+        Some(s.outstanding_cents),
+        e.workflow_metrics(e.today())["outstanding_cents"].as_i64()
+    );
     assert_eq!(s.invoice_count, 4);
     let csv = dispatch(
         e,
@@ -436,6 +443,8 @@ fn invoices_go_through_billcraft_and_every_read_sees_them() -> Result<(), String
             title: "x".into(),
             amount_cents: 100,
             due_date: None,
+            tax: None,
+            net: None,
         },
     );
     assert_eq!(unknown["ok"], false);
@@ -680,6 +689,8 @@ fn expenses_are_buchcraft_drafts_a_bookkeeper_approves() -> Result<(), String> {
                 date: Some("2026-11-28".into()),
                 deductible: Some(deductible),
                 notes: None,
+                tax: None,
+                vendor_country: None,
             },
         )
     };
