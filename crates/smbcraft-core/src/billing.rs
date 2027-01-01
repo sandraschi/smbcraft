@@ -6,8 +6,13 @@
 //! them back in SMBCraft's invoice shape so the summary, cockpit, insights,
 //! exports, assistant and workflows all see BillCraft's real receivables.
 //!
-//! - SMBCraft amounts are what the client pays: the gross total with the
-//!   Austrian standard rate ([`VAT_RATE`]) included, as for shop orders.
+//! - An SMBCraft amount is what the client pays (gross) unless the caller
+//!   says it is net. The tax is the company's default (20 %, or none for an
+//!   exempt small business) or one of [`InvoiceTax`]: 13 %, 10 %, reverse
+//!   charge, intra-EU supply, export.
+//! - Your company's address and the client's address are BillCraft's; SMBCraft
+//!   sets them with `set_company_details` and `set_client_address`, so an
+//!   invoice can be issued without opening BillCraft.
 //! - BillCraft statuses map to SMBCraft's: draft to Draft, issued and overdue
 //!   to Sent, paid to Paid. Canceled invoices are left out.
 //! - BillCraft keeps no reminder count; SMBCraft's `bill_reminders` do.
@@ -39,11 +44,119 @@ fn status_of(billcraft: &str) -> Option<InvoiceStatus> {
 fn bill_err(e: impl std::fmt::Display) -> SmbError {
     let text = e.to_string();
     if text.contains("not found") || text.contains("NotFound") {
-        SmbError::NotFound(text)
-    } else {
-        SmbError::Validation(format!("BillCraft: {text}"))
+        return SmbError::NotFound(text);
+    }
+    // BillCraft's own layers prefix the message; the reader wants the point.
+    let mut point = text.as_str();
+    for prefix in ["Store error: ", "Validation error: "] {
+        point = point.strip_prefix(prefix).unwrap_or(point);
+    }
+    let mut hint = String::new();
+    if point.contains("your company") {
+        hint.push_str(
+            " Set your company's details with set_company_details (command line: smbcraft-mcp company).",
+        );
+    }
+    if point.contains("customer's address") || point.contains("customer's UID") {
+        hint.push_str(
+            " Set the client's address and VAT id with set_client_address (command line: smbcraft-mcp client-address).",
+        );
+    }
+    let stop = if point.ends_with('.') { "" } else { "." };
+    SmbError::Validation(format!("BillCraft: {point}{stop}{hint}"))
+}
+
+/// How an invoice is taxed: an Austrian rate, or one of the cross-border
+/// cases with no Austrian VAT on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InvoiceTax {
+    /// Austrian VAT in percent: 20, 13 or 10.
+    Rate(u32),
+    /// The invoice of an exempt small business: no VAT, no note needed.
+    SmallBusiness,
+    /// Service to a business abroad; the customer owes the tax.
+    ReverseCharge,
+    /// Goods to a business in another EU country.
+    IntraEu,
+    /// Goods to a third country.
+    Export,
+}
+
+impl InvoiceTax {
+    pub const CHOICES: &'static [&'static str] =
+        &["20", "13", "10", "reverse_charge", "intra_eu", "export"];
+
+    /// `None` when `tax` is empty: the caller picks the company's default.
+    pub fn parse(tax: Option<&str>) -> Result<Option<Self>, SmbError> {
+        let Some(t) = tax.map(str::trim).filter(|t| !t.is_empty()) else {
+            return Ok(None);
+        };
+        Ok(Some(
+            match t.trim_end_matches('%').trim().to_ascii_lowercase().as_str() {
+                "20" => Self::Rate(20),
+                "13" => Self::Rate(13),
+                "10" => Self::Rate(10),
+                "reverse_charge" => Self::ReverseCharge,
+                "intra_eu" => Self::IntraEu,
+                "export" => Self::Export,
+                _ => {
+                    return Err(SmbError::Validation(format!(
+                        "Tax '{t}' is not one of: {}",
+                        Self::CHOICES.join(", ")
+                    )))
+                }
+            },
+        ))
+    }
+
+    fn rate(self) -> f64 {
+        match self {
+            Self::Rate(pct) => f64::from(pct) / 100.0,
+            _ => 0.0,
+        }
+    }
+
+    fn note(self) -> Option<billcraft_core::TaxNote> {
+        use billcraft_core::TaxNote;
+        match self {
+            Self::Rate(_) | Self::SmallBusiness => None,
+            Self::ReverseCharge => Some(TaxNote::ReverseCharge),
+            Self::IntraEu => Some(TaxNote::IntraEu),
+            Self::Export => Some(TaxNote::Export),
+        }
+    }
+
+    /// Reverse charge and intra-EU supplies print the customer's VAT id.
+    fn needs_uid(self) -> bool {
+        matches!(self, Self::ReverseCharge | Self::IntraEu)
     }
 }
+
+/// Your company as invoices print it; every field optional, so a call
+/// changes only what it names.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct CompanyDetails {
+    pub name: Option<String>,
+    pub street: Option<String>,
+    pub postcode: Option<String>,
+    pub city: Option<String>,
+    /// Two-letter country code.
+    pub country: Option<String>,
+    /// VAT id (UID, ATU...).
+    pub uid: Option<String>,
+    pub email: Option<String>,
+    pub iban: Option<String>,
+    /// For example GmbH, FlexCo, e.U., Einzelunternehmen.
+    pub legal_form: Option<String>,
+    pub seat: Option<String>,
+    pub register_number: Option<String>,
+    pub register_court: Option<String>,
+    /// Exempt small business (Kleinunternehmer): no VAT on invoices.
+    pub small_business: Option<bool>,
+}
+
+const NOT_LINKED: &str = "Company details and client addresses on invoices are kept in BillCraft, and this company does not use it (SMBCraft uses BillCraft for Austrian companies).";
 
 /// Net cents of a gross amount with [`VAT_RATE`] included.
 pub fn net_of(gross_cents: i64) -> i64 {
@@ -138,14 +251,167 @@ impl SmbEngine {
         })
     }
 
-    /// A draft BillCraft invoice for an SMBCraft client: one line, `gross`
-    /// with [`VAT_RATE`] included. `None` when SMBCraft is not linked.
+    /// Your company as BillCraft prints it on invoices, and what is still
+    /// missing before an invoice can be issued.
+    pub(crate) fn company_details(&self) -> Result<Value, SmbError> {
+        let service = self
+            .bill_service()
+            .ok_or_else(|| SmbError::Validation(NOT_LINKED.into()))??;
+        let store = service.store();
+        let party = store
+            .get_xrechnung_party("seller")
+            .map_err(bill_err)?
+            .unwrap_or_default();
+        let profile = store.company_profile().map_err(bill_err)?;
+        let blank = |s: &str| s.trim().is_empty();
+        let mut missing = Vec::new();
+        for (what, value) in [
+            ("name", &party.name),
+            ("street", &party.street),
+            ("postcode", &party.postcode),
+            ("city", &party.city),
+            ("country", &party.country),
+        ] {
+            if blank(value) {
+                missing.push(what);
+            }
+        }
+        let uid = party.vat_id.clone().unwrap_or_default();
+        if !profile.kleinunternehmer && blank(&uid) {
+            missing.push("uid (or small_business)");
+        }
+        if profile.needs_register() {
+            for (what, value) in [
+                ("register_number", &profile.register_number),
+                ("register_court", &profile.register_court),
+                ("seat", &profile.seat),
+            ] {
+                if blank(value) {
+                    missing.push(what);
+                }
+            }
+        }
+        Ok(json!({
+            "company": {
+                "name": party.name, "street": party.street, "postcode": party.postcode,
+                "city": party.city, "country": party.country, "uid": uid,
+                "email": party.email, "iban": party.iban.unwrap_or_default(),
+                "legal_form": profile.legal_form, "seat": profile.seat,
+                "register_number": profile.register_number,
+                "register_court": profile.register_court,
+                "small_business": profile.kleinunternehmer,
+            },
+            "missing": missing,
+            "can_issue_invoices": missing.is_empty(),
+            "in": "billcraft",
+        }))
+    }
+
+    /// Change the named fields of your company in BillCraft; the rest stays.
+    pub(crate) fn set_company_details(&self, d: &CompanyDetails) -> Result<Value, SmbError> {
+        let service = self
+            .bill_service()
+            .ok_or_else(|| SmbError::Validation(NOT_LINKED.into()))??;
+        let store = service.store();
+        let mut party = store
+            .get_xrechnung_party("seller")
+            .map_err(bill_err)?
+            .unwrap_or_else(|| billcraft_core::XrParty {
+                name: self.ws.title.clone(),
+                country: self.ws.jurisdiction.code().to_string(),
+                ..Default::default()
+            });
+        let set = |field: &mut String, value: &Option<String>| {
+            if let Some(v) = value {
+                *field = v.trim().to_string();
+            }
+        };
+        set(&mut party.name, &d.name);
+        set(&mut party.street, &d.street);
+        set(&mut party.postcode, &d.postcode);
+        set(&mut party.city, &d.city);
+        set(&mut party.email, &d.email);
+        if let Some(c) = &d.country {
+            let c = c.trim().to_ascii_uppercase();
+            if c.len() != 2 || !c.chars().all(|ch| ch.is_ascii_alphabetic()) {
+                return Err(SmbError::Validation(format!(
+                    "Country '{c}' is not a two-letter code such as AT"
+                )));
+            }
+            party.country = c;
+        }
+        let optional = |value: &Option<String>| {
+            value
+                .as_ref()
+                .map(|v| Some(v.trim().to_string()).filter(|v| !v.is_empty()))
+        };
+        if let Some(uid) = optional(&d.uid) {
+            party.vat_id = uid.map(|u| u.replace(' ', "").to_ascii_uppercase());
+        }
+        if let Some(iban) = optional(&d.iban) {
+            party.iban = iban.map(|i| i.replace(' ', "").to_ascii_uppercase());
+        }
+        let mut profile = store.company_profile().map_err(bill_err)?;
+        set(&mut profile.legal_form, &d.legal_form);
+        set(&mut profile.seat, &d.seat);
+        set(&mut profile.register_number, &d.register_number);
+        set(&mut profile.register_court, &d.register_court);
+        if let Some(small) = d.small_business {
+            profile.kleinunternehmer = small;
+        }
+        store
+            .save_xrechnung_party("seller", &party)
+            .map_err(bill_err)?;
+        store.set_company_profile(&profile).map_err(bill_err)?;
+        self.company_details()
+    }
+
+    /// Put the client's stored address on a BillCraft draft that has none.
+    fn fill_customer_address(
+        &self,
+        store: &BillStore,
+        invoice: &billcraft_core::Invoice,
+    ) -> Result<(), SmbError> {
+        let Some(client) = self.ws.clients.iter().find(|c| c.id == invoice.customer_id) else {
+            return Ok(());
+        };
+        let a = &client.address;
+        if !a.is_complete() {
+            return Ok(());
+        }
+        let has_one = store
+            .get_xrechnung_party(&invoice.id)
+            .map_err(bill_err)?
+            .is_some_and(|p| !p.street.trim().is_empty());
+        if has_one {
+            return Ok(());
+        }
+        if invoice.customer_uid.is_none() && !a.uid.trim().is_empty() {
+            store
+                .set_draft_details(
+                    &invoice.id,
+                    &billcraft_core::DraftDetails {
+                        customer_uid: Some(Some(a.uid.clone())),
+                        ..Default::default()
+                    },
+                )
+                .map_err(bill_err)?;
+        }
+        store
+            .set_customer_address(&invoice.id, &a.street, &a.postcode, &a.city, &a.country)
+            .map_err(bill_err)
+    }
+
+    /// A draft BillCraft invoice for an SMBCraft client: one line. `amount`
+    /// is the total the client pays unless `net` is set; `tax` is the
+    /// company's default when `None` (20 %, or none for a small business).
+    /// `None` when SMBCraft is not linked.
     pub(crate) fn bill_add_invoice(
         &mut self,
         id: Option<String>,
         client_id: &str,
         title: &str,
-        gross_cents: i64,
+        (amount_cents, tax, net): (i64, Option<InvoiceTax>, bool),
         due_date: Option<String>,
     ) -> Option<Result<Value, SmbError>> {
         let service = match self.bill_service()? {
@@ -184,6 +450,23 @@ impl SmbEngine {
             } else {
                 client.company.clone()
             };
+            let small = store.company_profile().map_err(bill_err)?.kleinunternehmer;
+            let tax = match tax {
+                Some(InvoiceTax::Rate(pct)) if small => {
+                    return Err(SmbError::Validation(format!(
+                        "Your company is set as an exempt small business, so an invoice cannot carry {pct} % VAT. Leave tax out, or change small_business with set_company_details."
+                    )))
+                }
+                Some(t) => t,
+                None if small => InvoiceTax::SmallBusiness,
+                None => InvoiceTax::Rate(20),
+            };
+            let uid = client.address.uid.trim();
+            if tax.needs_uid() && uid.is_empty() {
+                return Err(SmbError::Validation(format!(
+                    "Reverse charge and intra-EU invoices print the client's VAT id, and client '{client_id}' has none. Set it with set_client_address."
+                )));
+            }
             store
                 .create_invoice(
                     &iid,
@@ -198,22 +481,27 @@ impl SmbEngine {
                     Some(title),
                 )
                 .map_err(bill_err)?;
-            // SMBCraft amounts include VAT: BillCraft's gross mode keeps the
-            // invoiced total exactly the amount entered here. The supply date
-            // defaults to today and can be changed in BillCraft before issuing.
+            // Unless `net` is set the amount includes VAT: BillCraft's gross
+            // mode keeps the invoiced total exactly the amount entered here.
+            // The supply date defaults to today and can be changed in
+            // BillCraft before issuing.
             store
                 .set_draft_details(
                     &iid,
                     &billcraft_core::DraftDetails {
                         supply_date: Some(today),
-                        prices_gross: Some(true),
+                        prices_gross: Some(!net),
+                        tax_note: tax.note().map(Some),
+                        customer_uid: (!uid.is_empty()).then(|| Some(uid.to_string())),
                         ..Default::default()
                     },
                 )
                 .map_err(bill_err)?;
             store
-                .add_item(&iid, title, 1.0, gross_cents, VAT_RATE)
+                .add_item(&iid, title, 1.0, amount_cents, tax.rate())
                 .map_err(bill_err)?;
+            let inv = store.get_invoice(&iid).map_err(bill_err)?;
+            self.fill_customer_address(store, &inv)?;
             let inv = store.get_invoice(&iid).map_err(bill_err)?;
             Ok(json!({ "invoice": self.bill_view_of(&inv) }))
         })())
@@ -237,10 +525,14 @@ impl SmbEngine {
                         "BillCraft invoice {id} is canceled"
                     )))
                 }
-                (false, BillStatus::Draft) => service.issue_invoice(id).map_err(bill_err)?,
+                (false, BillStatus::Draft) => {
+                    self.fill_customer_address(service.store(), &current)?;
+                    service.issue_invoice(id).map_err(bill_err)?
+                }
                 (false, _) => current,
                 (true, BillStatus::Paid) => current,
                 (true, BillStatus::Draft) => {
+                    self.fill_customer_address(service.store(), &current)?;
                     service.issue_invoice(id).map_err(bill_err)?;
                     service.mark_paid(id).map_err(bill_err)?
                 }

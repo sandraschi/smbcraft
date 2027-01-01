@@ -102,18 +102,17 @@ pub const AGING_LABELS: [&str; 4] = [
     "60+ days late",
 ];
 
-/// Unpaid invoices by days past due: not yet due, 1-30, 31-60, over 60.
-/// Undated invoices count as not yet due.
+/// Sent, unpaid invoices by days past due: not yet due, 1-30, 31-60, over 60.
+/// Undated invoices count as not yet due. A draft was never sent, so nobody
+/// owes it: drafts are left out, as in the summary's outstanding figure.
 pub fn receivables_aging(ws: &SmbWorkspace, today: NaiveDate) -> [i64; 4] {
     let mut b = [0i64; 4];
     for inv in ws
         .invoices
         .iter()
-        .filter(|i| i.status != InvoiceStatus::Paid)
+        .filter(|i| i.status == InvoiceStatus::Sent)
     {
-        // A draft was never sent, so nobody is late paying it.
         let late = parse_date(&inv.due_date)
-            .filter(|_| inv.status == InvoiceStatus::Sent)
             .map(|d| (today - d).num_days())
             .unwrap_or(i64::MIN);
         let slot = match late {
@@ -363,13 +362,14 @@ mod tests {
     }
 
     #[test]
-    fn aging_buckets_cover_every_unpaid_invoice() {
+    fn aging_buckets_cover_every_sent_invoice_and_no_draft() {
         let engine = SmbEngine::new_with_demo();
         let ws = &engine.ws;
+        assert!(ws.invoices.iter().any(|i| i.status == InvoiceStatus::Draft));
         let unpaid: i64 = ws
             .invoices
             .iter()
-            .filter(|i| i.status != InvoiceStatus::Paid)
+            .filter(|i| i.status == InvoiceStatus::Sent)
             .map(|i| i.amount_cents)
             .sum();
         for today in ["2026-01-01", "2026-12-10", "2027-01-20", "2027-06-01"] {

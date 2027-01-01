@@ -11,8 +11,13 @@
 //!   ([`CATEGORY_ACCOUNTS`], EKR numbers; unknown categories go to
 //!   [`FALLBACK_ACCOUNT`] and say so). Hardware is a low-value asset (680)
 //!   up to [`GWG_LIMIT_CENTS`] net, an IT asset (620) above.
-//! - A deductible expense on an account with an input-tax key gets its input
-//!   VAT split off; a non-deductible one is booked gross, without input VAT.
+//! - A deductible expense gets its input VAT split off; a non-deductible one
+//!   is booked gross, without input VAT. The tax key is the one the caller
+//!   names ([`ExpenseTax`]) or, without one, chosen from the account and the
+//!   vendor's country: the account's usual key in Austria (travel: 10 %),
+//!   reverse charge for a service from abroad, intra-EU acquisition for goods
+//!   from another EU country, none for goods from a third country (import
+//!   VAT). The result says which key was taken and why.
 //! - An empty ledger gets BuchCraft's EKR chart first (existing accounts are
 //!   never changed).
 //! - Read back: booked expense lines and SMBCraft's open drafts, at **net**
@@ -28,6 +33,7 @@ use crate::model::Expense;
 use crate::{fleet, CraftLinks, SmbEngine, SmbError};
 use buchcraft_store::{BuchError, EntryInput, Kreis, Ledger};
 use chrono::NaiveDate;
+use craft_biz::ekr::{AccountKind, TaxKey};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -38,6 +44,22 @@ const KIND: &str = "expense";
 /// the EKR expense account they book to. `0` means hardware: see
 /// [`GWG_LIMIT_CENTS`].
 pub const CATEGORY_ACCOUNTS: &[(&[&str], u32)] = &[
+    // First, so that "taxi" is travel and not "tax".
+    (
+        &[
+            "travel",
+            "rail",
+            "bahn",
+            "taxi",
+            "hotel",
+            "lodging",
+            "flight",
+            "reise",
+            "train ticket",
+            "fahrkarte",
+        ],
+        TRAVEL_ACCOUNT,
+    ),
     (
         &["hardware", "equipment", "robotics", "device", "computer"],
         0,
@@ -92,6 +114,128 @@ pub const CATEGORY_ACCOUNTS: &[(&[&str], u32)] = &[
     ),
     (&["office", "supplies", "buero", "stationery"], 7600),
 ];
+/// Travel (Reise- und Fahrtaufwand). Not in BuchCraft's starter chart:
+/// SMBCraft adds it to the ledger with the first travel expense.
+pub const TRAVEL_ACCOUNT: u32 = 7340;
+/// Software and services from abroad, where the tax passes to the buyer.
+pub const FOREIGN_SERVICE_ACCOUNT: u32 = 7655;
+/// Accounts that hold goods: from another EU country they are an intra-EU
+/// acquisition, from a third country they come with import VAT.
+const GOODS_ACCOUNTS: [u32; 4] = [5000, 620, 680, 7600];
+/// EU member states other than Austria (ISO 3166 alpha-2, with `EL` as used
+/// in VAT ids).
+const EU_ABROAD: [&str; 27] = [
+    "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "EL", "ES", "FI", "FR", "GR", "HR", "HU", "IE", "IT",
+    "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK",
+];
+
+/// Input tax of an expense, as the caller names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExpenseTax {
+    /// Austrian input VAT in percent: 20, 13 or 10.
+    Rate(u32),
+    /// No input tax: the bill is booked at the amount paid.
+    None,
+    /// Service from a business abroad; the tax passes to the buyer.
+    ReverseCharge,
+    /// Goods bought from another EU country.
+    IntraEu,
+}
+
+impl ExpenseTax {
+    pub const CHOICES: &'static [&'static str] =
+        &["20", "13", "10", "0", "reverse_charge", "intra_eu"];
+
+    /// `None` when `tax` is empty: SMBCraft chooses.
+    pub fn parse(tax: Option<&str>) -> Result<Option<Self>, SmbError> {
+        let Some(t) = tax.map(str::trim).filter(|t| !t.is_empty()) else {
+            return Ok(None);
+        };
+        Ok(Some(
+            match t.trim_end_matches('%').trim().to_ascii_lowercase().as_str() {
+                "20" => Self::Rate(20),
+                "13" => Self::Rate(13),
+                "10" => Self::Rate(10),
+                "0" | "none" => Self::None,
+                "reverse_charge" => Self::ReverseCharge,
+                "intra_eu" => Self::IntraEu,
+                _ => {
+                    return Err(SmbError::Validation(format!(
+                        "Tax '{t}' is not one of: {}",
+                        Self::CHOICES.join(", ")
+                    )))
+                }
+            },
+        ))
+    }
+
+    fn key(self) -> Option<TaxKey> {
+        match self {
+            Self::Rate(10) => Some(TaxKey::V10),
+            Self::Rate(13) => Some(TaxKey::V13),
+            Self::Rate(_) => Some(TaxKey::V20),
+            Self::None => None,
+            Self::ReverseCharge => Some(TaxKey::RC20),
+            Self::IntraEu => Some(TaxKey::IGE20),
+        }
+    }
+}
+
+/// Where the vendor sits, for the tax choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    Austria,
+    Eu,
+    ThirdCountry,
+}
+
+fn origin_of(country: Option<&str>) -> Result<Origin, SmbError> {
+    let Some(c) = country.map(str::trim).filter(|c| !c.is_empty()) else {
+        return Ok(Origin::Austria);
+    };
+    let c = c.to_ascii_uppercase();
+    if c.len() != 2 || !c.chars().all(|ch| ch.is_ascii_alphabetic()) {
+        return Err(SmbError::Validation(format!(
+            "Vendor country '{c}' is not a two-letter code such as DE or US"
+        )));
+    }
+    Ok(if c == "AT" {
+        Origin::Austria
+    } else if EU_ABROAD.contains(&c.as_str()) {
+        Origin::Eu
+    } else {
+        Origin::ThirdCountry
+    })
+}
+
+/// The tax key for an expense nobody named a tax for, and one sentence on
+/// why. `account_key` is the account's own default.
+fn choose_tax(
+    account: u32,
+    account_key: Option<TaxKey>,
+    origin: Origin,
+) -> (Option<TaxKey>, &'static str) {
+    let goods = GOODS_ACCOUNTS.contains(&account);
+    match (origin, goods) {
+        (Origin::Austria, _) if account == TRAVEL_ACCOUNT => (
+            Some(TaxKey::V10),
+            "travel is booked with 10 % input tax (train, taxi, hotel); name tax 13 or 20 for a domestic flight, fuel or parking",
+        ),
+        (Origin::Austria, _) => (account_key, "the account's usual Austrian input tax"),
+        (Origin::Eu, true) => (
+            Some(TaxKey::IGE20),
+            "goods from another EU country: intra-EU acquisition, you owe and deduct the tax",
+        ),
+        (Origin::ThirdCountry, true) => (
+            None,
+            "goods from outside the EU: booked without input tax; the import VAT is on the customs notice and is booked in BuchCraft",
+        ),
+        (_, false) => (
+            Some(TaxKey::RC20),
+            "service from a business abroad: reverse charge, you owe and deduct the tax",
+        ),
+    }
+}
 /// Account for categories no keyword matches (Bueromaterial).
 pub const FALLBACK_ACCOUNT: u32 = 7600;
 /// Austrian low-value asset limit (net): hardware up to this is a GWG (680),
@@ -223,16 +367,18 @@ impl SmbEngine {
         Ok(out)
     }
 
-    /// A BuchCraft draft booking for a paid vendor bill. `None` when SMBCraft
-    /// is not linked.
+    /// A BuchCraft draft booking for a paid vendor bill. The last argument
+    /// is `(deductible, named tax, vendor country)`: without a named tax SMBCraft chooses
+    /// from the account and the country and says why. `None` when SMBCraft is
+    /// not linked.
     pub(crate) fn book_expense(
         &self,
         vendor: &str,
         category: &str,
         gross_cents: i64,
         date: Option<String>,
-        deductible: bool,
         notes: Option<String>,
+        (deductible, named, country): (bool, Option<ExpenseTax>, Option<&str>),
     ) -> Option<Result<Value, SmbError>> {
         let mut ledger = match self.ledger()? {
             Ok(l) => l,
@@ -244,15 +390,36 @@ impl SmbEngine {
                     .map_err(|_| SmbError::Validation(format!("Date '{d}' is not YYYY-MM-DD")))?,
                 None => self.today(),
             };
-            let (account_no, mapped) = account_for(category, gross_cents);
+            let origin = origin_of(country)?;
+            // A bill from abroad carries no Austrian VAT: what was paid is
+            // the net amount, so the low-value limit is checked against it.
+            let for_limit = if origin == Origin::Austria {
+                gross_cents
+            } else {
+                gross_cents.saturating_mul(120) / 100
+            };
+            let (mut account_no, mapped) = account_for(category, for_limit);
+            if account_no == 7650 && origin != Origin::Austria {
+                account_no = FOREIGN_SERVICE_ACCOUNT;
+            }
             if ledger.account(account_no).is_err() {
                 ledger.seed_chart().map_err(buch_err)?;
             }
+            if account_no == TRAVEL_ACCOUNT && ledger.account(account_no).is_err() {
+                ledger
+                    .add_account(
+                        TRAVEL_ACCOUNT,
+                        "Reise- und Fahrtaufwand",
+                        AccountKind::Expense,
+                        Some(TaxKey::V10),
+                    )
+                    .map_err(buch_err)?;
+            }
             let account = ledger.account(account_no).map_err(buch_err)?;
-            let tax_key = if deductible {
-                account.default_tax_key
-            } else {
-                None
+            let (tax_key, tax_why) = match (deductible, named) {
+                (false, _) => (None, "not deductible: booked at the amount paid"),
+                (true, Some(t)) => (t.key(), "as named"),
+                (true, None) => choose_tax(account_no, account.default_tax_key, origin),
             };
             let contra = ledger.bank_account().map_err(buch_err)?;
             let code = uuid::Uuid::new_v4().simple().to_string()[..8].to_uppercase();
@@ -305,6 +472,10 @@ impl SmbEngine {
                 "expense": expense, "draft": draft, "account": account_no,
                 "account_name": account.name, "category_matched": mapped,
                 "gross_cents": gross_cents, "in": "buchcraft",
+                "tax_key": tax_key.map(TaxKey::as_str),
+                "tax": tax_key.map_or("no input tax", TaxKey::label),
+                "tax_why": tax_why,
+                "amount_note": "The amount entered is what was paid; lists and totals show the cost without deductible input tax.",
             }))
         })())
     }
