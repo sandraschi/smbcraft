@@ -6,9 +6,9 @@
 //! own copy is gone. The desk hands over to SMBCraft with one
 //! `company.founding` bus event, imported here (or with `smb_setup_import`):
 //! jurisdiction, currency, legal form, founding tasks and playbook, checklist,
-//! cap table and grant application tasks. The exports that read SMBCraft's
-//! own books (AT UVA/BMD journal, ebInterface invoice, cap table as SMBCraft
-//! holds it) stay on this page.
+//! cap table and grant application tasks. The cap table export (as SMBCraft
+//! holds it) stays on this page. The VAT return and the journal export are
+//! BuchCraft's, e-invoices BillCraft's: SMBCraft has no second copy of them.
 
 use super::{sp, SubApp, SubPage};
 use crate::context::{AppLocale, Page, SmbContext};
@@ -17,9 +17,7 @@ use craft_biz_ui::app::Shell;
 use eframe::egui::{RichText, Ui};
 use setupcraft::app::SetupApp;
 use smbcraft_core::auth::Permission;
-use smbcraft_core::founding::{
-    render_at_uva_bmd_csv, render_cap_table_csv, render_ebinterface_xml,
-};
+use smbcraft_core::founding::render_cap_table_csv;
 use smbcraft_core::{Command, SmbEngine};
 
 const PAGES: &[SubPage] = &[
@@ -150,28 +148,13 @@ impl SetupCraft {
                     let csv = render_cap_table_csv(&ctx.engine.workspace_view());
                     write(ctx, "cap_table.csv".into(), csv, "Cap Table CSV");
                 }
-                if ui.small_button(ctx.t("AT UVA / BMD (CSV)")).clicked() {
-                    let csv = render_at_uva_bmd_csv(&ctx.engine.workspace_view());
-                    write(ctx, "uva_bmd_journal.csv".into(), csv, "AT UVA/BMD CSV");
-                }
-                if ui
-                    .small_button(ctx.t("Invoice (ebInterface 6.1 XML)"))
-                    .clicked()
-                {
-                    let view = ctx.engine.workspace_view();
-                    match view.invoices.first() {
-                        Some(inv) => match render_ebinterface_xml(&view, &inv.id) {
-                            Ok(xml) => write(
-                                ctx,
-                                format!("invoice_{}_ebinterface.xml", inv.id),
-                                xml,
-                                "ebInterface 6.1 XML",
-                            ),
-                            Err(e) => ctx.status(format!("ebInterface export failed: {e}")),
-                        },
-                        None => ctx.status("No invoices available to export."),
-                    }
-                }
+                ui.label(
+                    RichText::new(ctx.t(
+                        "The VAT return and the journal export are in BuchCraft, e-invoices in BillCraft.",
+                    ))
+                    .small()
+                    .color(pal.muted),
+                );
             });
         });
     }

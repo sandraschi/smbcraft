@@ -343,6 +343,55 @@ enum CliCommand {
     },
     /// Delete an unreferenced client
     DeleteClient { id: String },
+    /// Set a client's postal address and VAT id, as invoices print them
+    ClientAddress {
+        id: String,
+        #[arg(long)]
+        street: String,
+        #[arg(long)]
+        postcode: String,
+        #[arg(long)]
+        city: String,
+        /// Two-letter country code, for example AT or DE
+        #[arg(long)]
+        country: String,
+        /// The client's VAT id (needed for reverse charge and intra-EU invoices)
+        #[arg(long)]
+        uid: Option<String>,
+    },
+    /// Show your company as invoices print it and what is missing; with options, change those fields
+    Company {
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        street: Option<String>,
+        #[arg(long)]
+        postcode: Option<String>,
+        #[arg(long)]
+        city: Option<String>,
+        /// Two-letter country code
+        #[arg(long)]
+        country: Option<String>,
+        /// Your VAT id (ATU...)
+        #[arg(long)]
+        uid: Option<String>,
+        #[arg(long)]
+        email: Option<String>,
+        #[arg(long)]
+        iban: Option<String>,
+        /// For example GmbH, FlexCo, e.U., Einzelunternehmen
+        #[arg(long)]
+        legal_form: Option<String>,
+        #[arg(long)]
+        seat: Option<String>,
+        #[arg(long)]
+        register_number: Option<String>,
+        #[arg(long)]
+        register_court: Option<String>,
+        /// true for an exempt small business (no VAT on invoices), false otherwise
+        #[arg(long)]
+        small_business: Option<bool>,
+    },
     /// Create a draft invoice (amount in cents)
     AddInvoice {
         #[arg(long)]
@@ -353,6 +402,12 @@ enum CliCommand {
         amount_cents: i64,
         #[arg(long)]
         due_date: Option<String>,
+        /// 20, 13, 10, reverse_charge, intra_eu or export (default: 20, or none for a small business)
+        #[arg(long)]
+        tax: Option<String>,
+        /// The amount is net; without this it is the total the client pays
+        #[arg(long, default_value_t = false)]
+        net: bool,
     },
     /// Transition a Draft invoice to Sent
     SendInvoice { id: String },
@@ -368,6 +423,12 @@ enum CliCommand {
         amount_cents: i64,
         #[arg(long, default_value_t = false)]
         non_deductible: bool,
+        /// 20, 13, 10, 0, reverse_charge or intra_eu (default: chosen from category and vendor country)
+        #[arg(long)]
+        tax: Option<String>,
+        /// Two-letter country code of the vendor (default: Austria)
+        #[arg(long)]
+        vendor_country: Option<String>,
     },
     /// Delete an expense
     DeleteExpense { id: String },
@@ -1006,7 +1067,28 @@ fn save_or_exit(engine: &mut SmbEngine, db_path: &Path) {
     }
 }
 
+/// Stack for the thread that does the work. The command set is large: a
+/// debug build needs more than the 1 MiB of a Windows main thread just to
+/// parse the command line, and then fails before printing anything.
+const CLI_STACK_BYTES: usize = 16 * 1024 * 1024;
+
 fn main() {
+    let worker = std::thread::Builder::new()
+        .name("smbcraft-cli".into())
+        .stack_size(CLI_STACK_BYTES)
+        .spawn(run);
+    match worker.map(std::thread::JoinHandle::join) {
+        Ok(Ok(())) => {}
+        // It panicked; the panic message is already on stderr.
+        Ok(Err(_)) => std::process::exit(101),
+        Err(err) => {
+            eprintln!("Could not start: {err}");
+            std::process::exit(1);
+        }
+    }
+}
+
+fn run() {
     let cli = Cli::parse();
     let db_path = cli
         .db
@@ -1340,6 +1422,7 @@ fn main() {
         cli.command,
         CliCommand::AddClient { .. }
             | CliCommand::DeleteClient { .. }
+            | CliCommand::ClientAddress { .. }
             | CliCommand::AddInvoice { .. }
             | CliCommand::SendInvoice { .. }
             | CliCommand::PayInvoice { .. }
@@ -1389,17 +1472,72 @@ fn main() {
             notes,
         },
         CliCommand::DeleteClient { id } => Command::DeleteClient { id },
+        CliCommand::ClientAddress {
+            id,
+            street,
+            postcode,
+            city,
+            country,
+            uid,
+        } => Command::SetClientAddress {
+            id,
+            street,
+            postcode,
+            city,
+            country,
+            uid,
+        },
+        CliCommand::Company {
+            name,
+            street,
+            postcode,
+            city,
+            country,
+            uid,
+            email,
+            iban,
+            legal_form,
+            seat,
+            register_number,
+            register_court,
+            small_business,
+        } => {
+            let details = smbcraft_core::billing::CompanyDetails {
+                name,
+                street,
+                postcode,
+                city,
+                country,
+                uid,
+                email,
+                iban,
+                legal_form,
+                seat,
+                register_number,
+                register_court,
+                small_business,
+            };
+            if details == smbcraft_core::billing::CompanyDetails::default() {
+                Command::CompanyDetails
+            } else {
+                Command::SetCompanyDetails { details }
+            }
+        }
         CliCommand::AddInvoice {
             client_id,
             title,
             amount_cents,
             due_date,
+            tax,
+            net,
         } => Command::AddInvoice {
             id: None,
             client_id,
             title,
             amount_cents,
             due_date,
+            tax,
+            net: Some(net),
         },
         CliCommand::SendInvoice { id } => Command::SendInvoice { id },
         CliCommand::PayInvoice { id } => Command::MarkInvoicePaid { id },
@@ -1408,6 +1546,8 @@ fn main() {
             category,
             amount_cents,
             non_deductible,
+            tax,
+            vendor_country,
         } => Command::AddExpense {
             id: None,
             vendor,
@@ -1416,6 +1556,8 @@ fn main() {
             date: None,
             deductible: Some(!non_deductible),
             notes: None,
+            tax,
+            vendor_country,
         },
         CliCommand::DeleteExpense { id } => Command::DeleteExpense { id },
         CliCommand::AddContract {

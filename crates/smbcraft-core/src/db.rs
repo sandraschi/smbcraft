@@ -190,6 +190,19 @@ fn ensure_schema(conn: &Connection) -> Result<(), SmbError> {
             conn.execute_batch(ddl)?;
         }
     }
+    // Clients got a postal address after the first releases.
+    {
+        let mut stmt = conn.prepare("PRAGMA table_info(clients)")?;
+        let exists = stmt
+            .query_map([], |r| r.get::<_, String>(1))?
+            .filter_map(Result::ok)
+            .any(|c| c == "address_json");
+        if !exists {
+            conn.execute_batch(
+                "ALTER TABLE clients ADD COLUMN address_json TEXT NOT NULL DEFAULT ''",
+            )?;
+        }
+    }
     // Migrate existing members table if opened from an earlier v0.1 db
     for (col, ddl) in [
         (
@@ -388,10 +401,16 @@ fn save(
 
     {
         let mut s = tx.prepare(
-            "INSERT INTO clients (id, name, company, email, notes) VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO clients (id, name, company, email, notes, address_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         )?;
         for c in &ws.clients {
-            s.execute(params![c.id, c.name, c.company, c.email, c.notes])?;
+            let address = if c.address == crate::model::ClientAddress::default() {
+                String::new()
+            } else {
+                serde_json::to_string(&c.address)
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?
+            };
+            s.execute(params![c.id, c.name, c.company, c.email, c.notes, address])?;
         }
     }
     {
@@ -696,15 +715,30 @@ pub fn load_from_db(path: &Path) -> Result<Option<SmbWorkspace>, SmbError> {
 
     let mut clients = Vec::new();
     {
-        let mut s =
-            conn.prepare("SELECT id, name, company, email, notes FROM clients ORDER BY rowid")?;
+        let mut s = conn.prepare(
+            "SELECT id, name, company, email, notes, address_json FROM clients ORDER BY rowid",
+        )?;
         let rows = s.query_map([], |r| {
+            let raw: String = r.get(5)?;
+            // Empty: no address was ever set. Anything else must parse.
+            let address = if raw.trim().is_empty() {
+                crate::model::ClientAddress::default()
+            } else {
+                serde_json::from_str(&raw).map_err(|e| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        5,
+                        rusqlite::types::Type::Text,
+                        Box::new(e),
+                    )
+                })?
+            };
             Ok(Client {
                 id: r.get(0)?,
                 name: r.get(1)?,
                 company: r.get(2)?,
                 email: r.get(3)?,
                 notes: r.get(4)?,
+                address,
             })
         })?;
         for r in rows {

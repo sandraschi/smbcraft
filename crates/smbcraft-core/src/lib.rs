@@ -33,6 +33,8 @@ pub mod workflows;
 #[cfg(test)]
 mod books_tests;
 #[cfg(test)]
+mod dogfood_tests;
+#[cfg(test)]
 mod first_run_tests;
 #[cfg(test)]
 mod linked_tests;
@@ -86,6 +88,23 @@ pub enum Command {
     DeleteClient {
         id: String,
     },
+    /// A client's postal address and VAT id, as invoices print them.
+    SetClientAddress {
+        id: String,
+        street: String,
+        postcode: String,
+        city: String,
+        /// Two-letter country code.
+        country: String,
+        uid: Option<String>,
+    },
+    /// Your company as invoices print it, and what is still missing.
+    CompanyDetails,
+    /// Change the named fields of your company (kept in BillCraft).
+    SetCompanyDetails {
+        #[serde(flatten)]
+        details: billing::CompanyDetails,
+    },
     ListInvoices,
     AddInvoice {
         id: Option<String>,
@@ -93,6 +112,11 @@ pub enum Command {
         title: String,
         amount_cents: i64,
         due_date: Option<String>,
+        /// 20, 13, 10, reverse_charge, intra_eu or export; the company's
+        /// default when left out.
+        tax: Option<String>,
+        /// `amount_cents` is the net amount; default is the total paid.
+        net: Option<bool>,
     },
     SendInvoice {
         id: String,
@@ -109,6 +133,11 @@ pub enum Command {
         date: Option<String>,
         deductible: Option<bool>,
         notes: Option<String>,
+        /// 20, 13, 10, 0, reverse_charge or intra_eu; chosen from the
+        /// category and the vendor's country when left out.
+        tax: Option<String>,
+        /// Two-letter country code of the vendor; Austria when left out.
+        vendor_country: Option<String>,
     },
     DeleteExpense {
         id: String,
@@ -757,9 +786,10 @@ impl SmbEngine {
             .filter(|i| i.status == InvoiceStatus::Paid)
             .map(|i| i.amount_cents)
             .sum();
+        // A draft is not a claim on anyone yet: only sent invoices are owed.
         let outstanding_cents: i64 = invoices
             .iter()
-            .filter(|i| i.status != InvoiceStatus::Paid)
+            .filter(|i| i.status == InvoiceStatus::Sent)
             .map(|i| i.amount_cents)
             .sum();
         let expenses = self.expenses_view();
@@ -821,7 +851,7 @@ impl SmbEngine {
 
         let mut risks: Vec<String> = s.unreadable.iter().map(|u| u.reason.clone()).collect();
         for inv in &self.invoices_view() {
-            if inv.status != InvoiceStatus::Paid {
+            if inv.status == InvoiceStatus::Sent {
                 risks.push(format!(
                     "Unpaid invoice {} ({}): {}",
                     inv.id,
@@ -908,10 +938,11 @@ impl SmbEngine {
                 Some(Permission::ManageSnapshots)
             }
             Command::ListClients => Some(Permission::ViewClients),
-            Command::AddClient { .. } | Command::DeleteClient { .. } => {
-                Some(Permission::EditClients)
-            }
-            Command::ListInvoices => Some(Permission::ViewInvoices),
+            Command::AddClient { .. }
+            | Command::DeleteClient { .. }
+            | Command::SetClientAddress { .. } => Some(Permission::EditClients),
+            Command::SetCompanyDetails { .. } => Some(Permission::AdminReset),
+            Command::ListInvoices | Command::CompanyDetails => Some(Permission::ViewInvoices),
             Command::AddInvoice { .. }
             | Command::SendInvoice { .. }
             | Command::MarkInvoicePaid { .. } => Some(Permission::EditInvoices),
@@ -1036,6 +1067,7 @@ impl SmbEngine {
                     company: company.unwrap_or_default().trim().to_string(),
                     email: email.unwrap_or_default().trim().to_string(),
                     notes: notes.unwrap_or_default(),
+                    address: model::ClientAddress::default(),
                 };
                 let val = json!({ "client": client });
                 self.ws.clients.push(client);
@@ -1056,6 +1088,50 @@ impl SmbEngine {
                 self.ws.clients.retain(|c| c.id != id);
                 Ok(json!({ "deleted": id }))
             }
+            Command::SetClientAddress {
+                id,
+                street,
+                postcode,
+                city,
+                country,
+                uid,
+            } => {
+                let address = model::ClientAddress {
+                    street: street.trim().to_string(),
+                    postcode: postcode.trim().to_string(),
+                    city: city.trim().to_string(),
+                    country: country.trim().to_ascii_uppercase(),
+                    uid: uid
+                        .unwrap_or_default()
+                        .replace(' ', "")
+                        .to_ascii_uppercase(),
+                };
+                if !address.is_complete() {
+                    return Err(SmbError::Validation(
+                        "A client address needs street, postcode, city and country".into(),
+                    ));
+                }
+                if address.country.len() != 2
+                    || !address.country.chars().all(|c| c.is_ascii_alphabetic())
+                {
+                    return Err(SmbError::Validation(format!(
+                        "Country '{}' is not a two-letter code such as AT",
+                        address.country
+                    )));
+                }
+                if !self.ws.clients.iter().any(|c| c.id == id) {
+                    return Err(SmbError::NotFound(format!("client:{id}")));
+                }
+                self.snapshot_for_undo();
+                let Some(client) = self.ws.clients.iter_mut().find(|c| c.id == id) else {
+                    return Err(SmbError::NotFound(format!("client:{id}")));
+                };
+                client.address = address;
+                Ok(json!({ "client": client.clone() }))
+            }
+            Command::CompanyDetails => self.company_details(),
+            // Kept in BillCraft (not undoable here).
+            Command::SetCompanyDetails { details } => self.set_company_details(&details),
             Command::ListInvoices => Ok(json!({ "invoices": self.invoices_view() })),
             Command::AddInvoice {
                 id,
@@ -1063,7 +1139,11 @@ impl SmbEngine {
                 title,
                 amount_cents,
                 due_date,
+                tax,
+                net,
             } => {
+                let tax = billing::InvoiceTax::parse(tax.as_deref())?;
+                let net = net.unwrap_or(false);
                 let title = title.trim().to_string();
                 if title.is_empty() {
                     return Err(SmbError::Validation("Invoice title cannot be empty".into()));
@@ -1081,10 +1161,16 @@ impl SmbEngine {
                     id.clone(),
                     &client_id,
                     &title,
-                    amount_cents,
+                    (amount_cents, tax, net),
                     due_date.clone(),
                 ) {
                     return res;
+                }
+                // SMBCraft's own invoices hold one amount and no tax.
+                if tax.is_some() || net {
+                    return Err(SmbError::Validation(
+                        "tax and net need invoices kept in BillCraft, which this company does not use (SMBCraft uses BillCraft for Austrian companies). Leave them out: the amount is then stored as entered.".into(),
+                    ));
                 }
                 let iid = new_id("inv", id, |i| self.ws.invoices.iter().any(|x| x.id == i))?;
                 self.snapshot_for_undo();
@@ -1144,7 +1230,11 @@ impl SmbEngine {
                 date,
                 deductible,
                 notes,
+                tax,
+                vendor_country,
             } => {
+                let tax = booking::ExpenseTax::parse(tax.as_deref())?;
+                let vendor_country = vendor_country.filter(|c| !c.trim().is_empty());
                 let vendor = vendor.trim().to_string();
                 if vendor.is_empty() {
                     return Err(SmbError::Validation(
@@ -1162,10 +1252,16 @@ impl SmbEngine {
                     &category,
                     amount_cents,
                     date.clone(),
-                    deductible.unwrap_or(true),
                     notes.clone(),
+                    (deductible.unwrap_or(true), tax, vendor_country.as_deref()),
                 ) {
                     return res;
+                }
+                // SMBCraft's own expenses hold one amount and no tax.
+                if tax.is_some() || vendor_country.is_some() {
+                    return Err(SmbError::Validation(
+                        "tax and vendor_country need expenses booked in BuchCraft, which this company does not use (SMBCraft uses BuchCraft for Austrian companies). Leave them out: the amount is then stored as entered.".into(),
+                    ));
                 }
                 let eid = new_id("exp", id, |i| self.ws.expenses.iter().any(|x| x.id == i))?;
                 self.snapshot_for_undo();
@@ -2354,7 +2450,11 @@ mod tests {
         assert_eq!(st["data"]["invoices"], 3);
         let summary = engine.compute_summary();
         assert_eq!(summary.paid_revenue_cents, 420_000);
-        assert_eq!(summary.outstanding_cents, 280_000);
+        // The sent invoice only: the draft of 950,00 is not owed yet.
+        assert_eq!(summary.outstanding_cents, 185_000);
+        let cockpit = engine.compute_cockpit().to_string();
+        assert!(cockpit.contains("inv_2026_002"), "{cockpit}");
+        assert!(!cockpit.contains("inv_2026_003"), "{cockpit}");
         assert_eq!(summary.total_expenses_cents, 55_400);
         assert_eq!(summary.net_cashflow_cents, 364_600);
     }
@@ -2382,6 +2482,8 @@ mod tests {
                 title: "Bad".into(),
                 amount_cents: -500,
                 due_date: None,
+                tax: None,
+                net: None,
             },
         );
         assert_eq!(r2["ok"], false);
@@ -2399,6 +2501,8 @@ mod tests {
                 title: "New Milestone".into(),
                 amount_cents: 100_000,
                 due_date: None,
+                tax: None,
+                net: None,
             },
         );
         assert_eq!(add["ok"], true);
@@ -2429,6 +2533,8 @@ mod tests {
                     date: None,
                     deductible: Some(true),
                     notes: None,
+                    tax: None,
+                    vendor_country: None,
                 }
             )["ok"],
             true
@@ -2513,6 +2619,8 @@ mod tests {
                     title: "Persisted Invoice".into(),
                     amount_cents: 50_000,
                     due_date: None,
+                    tax: None,
+                    net: None,
                 },
             );
             assert!(eng.save_db(&db_path).is_ok());
@@ -2538,6 +2646,8 @@ mod tests {
                     title: "X".into(),
                     amount_cents: 100,
                     due_date: None,
+                    tax: None,
+                    net: None,
                 }
             )["ok"],
             false
@@ -2585,6 +2695,8 @@ mod tests {
                     title: "  ".into(),
                     amount_cents: 100,
                     due_date: None,
+                    tax: None,
+                    net: None,
                 }
             )["ok"],
             false
@@ -2598,6 +2710,8 @@ mod tests {
                     title: "Zero".into(),
                     amount_cents: 0,
                     due_date: None,
+                    tax: None,
+                    net: None,
                 }
             )["ok"],
             false
@@ -2618,6 +2732,8 @@ mod tests {
                     date: None,
                     deductible: None,
                     notes: None,
+                    tax: None,
+                    vendor_country: None,
                 }
             )["ok"],
             false
@@ -2633,6 +2749,8 @@ mod tests {
                     date: None,
                     deductible: None,
                     notes: None,
+                    tax: None,
+                    vendor_country: None,
                 }
             )["ok"],
             false
@@ -2776,6 +2894,8 @@ mod tests {
                 date: None,
                 deductible: Some(false),
                 notes: None,
+                tax: None,
+                vendor_country: None,
             },
         );
         let after = engine.compute_summary();
@@ -2803,6 +2923,8 @@ mod tests {
                 date: None,
                 deductible: Some(true),
                 notes: None,
+                tax: None,
+                vendor_country: None,
             },
         );
         assert!(engine.compute_summary().net_cashflow_cents < 0);
@@ -2956,6 +3078,8 @@ mod tests {
                     date: None,
                     deductible: Some(false),
                     notes: None,
+                    tax: None,
+                    vendor_country: None,
                 },
             );
             let _ = dispatch(
@@ -2991,6 +3115,8 @@ mod tests {
                 date: None,
                 deductible: None,
                 notes: None,
+                tax: None,
+                vendor_country: None,
             },
         );
         assert_eq!(res["data"]["expense"]["category"], "General");
@@ -3421,6 +3547,8 @@ mod tests {
                 title: "Default Due".into(),
                 amount_cents: 1000,
                 due_date: None,
+                tax: None,
+                net: None,
             },
         );
         assert_eq!(res["data"]["invoice"]["status"], "draft");
@@ -3707,7 +3835,10 @@ mod tests {
         let mut engine = SmbEngine::new_with_demo();
         let res = dispatch(&mut engine, Command::ExecutiveCockpit);
         assert_eq!(res["ok"], true);
-        assert!(res["data"]["open_risks"].as_u64().unwrap_or(0) >= 3);
+        // The demo's sent invoice is one; its draft no longer counts.
+        let risks = res["data"]["risks"].as_array().map_or(0, Vec::len);
+        assert!(risks >= 1, "{res}");
+        assert_eq!(res["data"]["open_risks"].as_u64(), Some(risks as u64));
         assert!(res["data"]["briefing"]
             .as_str()
             .unwrap_or("")

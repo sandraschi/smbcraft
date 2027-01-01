@@ -35,6 +35,24 @@ Delete client (changes data)
 
 Parameters: `id`
 
+## `set_client_address`
+
+Set client address
+
+Parameters: `id`, `street`, `postcode`, `city`, `country`, `uid`
+
+## `company_details`
+
+Company details
+
+No parameters.
+
+## `set_company_details`
+
+Set company details
+
+Parameters: `name`, `street`, `postcode`, `city`, `country`, `uid`, `email`, `iban`, `legal_form`, `seat`, `register_number`, `register_court`, `small_business`
+
 ## `list_invoices`
 
 List invoices
@@ -45,7 +63,7 @@ No parameters.
 
 Add invoice
 
-Parameters: `id`, `client_id`, `title`, `amount_cents`, `due_date`
+Parameters: `id`, `client_id`, `title`, `amount_cents`, `due_date`, `tax`, `net`
 
 ## `send_invoice`
 
@@ -69,7 +87,7 @@ No parameters.
 
 Add expense
 
-Parameters: `id`, `vendor`, `category`, `amount_cents`, `date`, `deductible`, `notes`
+Parameters: `id`, `vendor`, `category`, `amount_cents`, `date`, `deductible`, `notes`, `tax`, `vendor_country`
 
 ## `delete_expense`
 

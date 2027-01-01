@@ -75,6 +75,8 @@ impl Company {
             title: "Work".into(),
             amount_cents: 120_000,
             due_date: None,
+            tax: None,
+            net: None,
         })
         .map(|d| d["invoice"].clone())
     }
@@ -88,6 +90,8 @@ impl Company {
             date: None,
             deductible: None,
             notes: None,
+            tax: None,
+            vendor_country: None,
         })
         .map(|d| d["expense"].clone())
     }

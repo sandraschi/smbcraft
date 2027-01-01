@@ -6,8 +6,8 @@
 //! Steuerberater / Solicitor / CPA.
 
 use crate::model::{
-    format_money, Account, CurrencyCode, ExecutiveSnapshot, InvoiceStatus, Jurisdiction,
-    ShareholderGrant, SmbWorkspace, TaskItem, TaskPriority, WikiPage,
+    format_money, Account, CurrencyCode, ExecutiveSnapshot, Jurisdiction, ShareholderGrant,
+    SmbWorkspace, TaskItem, TaskPriority, WikiPage,
 };
 use crate::{today_iso, SmbEngine};
 use serde::Serialize;
@@ -431,109 +431,6 @@ pub fn render_cap_table_csv(ws: &SmbWorkspace) -> String {
     out
 }
 
-/// Export Austrian BMD/DATEV-compatible journal CSV with UVA (20% USt / Vorsteuer) summary rows.
-pub fn render_at_uva_bmd_csv(ws: &SmbWorkspace) -> String {
-    use std::fmt::Write as _;
-    let mut out = String::from(
-        "satzart;belegdatum;belegnr;konto;gegenkonto;buchungstext;betrag_eur;ust_pct;ust_eur\n",
-    );
-    let mut output_vat_cents: i64 = 0;
-    let mut input_vat_cents: i64 = 0;
-    for inv in &ws.invoices {
-        if matches!(inv.status, InvoiceStatus::Paid | InvoiceStatus::Sent) {
-            let vat = (inv.amount_cents * 20) / 120;
-            output_vat_cents = output_vat_cents.saturating_add(vat);
-            let _ = writeln!(
-                out,
-                "0;{};{};2000;4000;\"{}\";{:.2};20;{:.2}",
-                inv.due_date,
-                inv.id,
-                inv.title.replace('"', "\"\""),
-                inv.amount_cents as f64 / 100.0,
-                vat as f64 / 100.0
-            );
-        }
-    }
-    for exp in &ws.expenses {
-        let (vat_pct, vat) = if exp.deductible {
-            (20, (exp.amount_cents * 20) / 120)
-        } else {
-            (0, 0)
-        };
-        input_vat_cents = input_vat_cents.saturating_add(vat);
-        let _ = writeln!(
-            out,
-            "0;{};{};7000;3300;\"{} ({})\";{:.2};{};{:.2}",
-            exp.date,
-            exp.id,
-            exp.vendor.replace('"', "\"\""),
-            exp.category.replace('"', "\"\""),
-            -(exp.amount_cents as f64 / 100.0),
-            vat_pct,
-            -(vat as f64 / 100.0)
-        );
-    }
-    let zahllast = output_vat_cents.saturating_sub(input_vat_cents);
-    let _ = writeln!(
-        out,
-        "UVA_SUMMARY;;;3500;2500;\"USt Zahllast (Output {:.2} - Vorsteuer {:.2})\";{:.2};20;{:.2}",
-        output_vat_cents as f64 / 100.0,
-        input_vat_cents as f64 / 100.0,
-        zahllast as f64 / 100.0,
-        zahllast as f64 / 100.0
-    );
-    out
-}
-
-/// Export an invoice as Austrian ebInterface 6.1 XML (B2G / B2B e-Rechnung).
-pub fn render_ebinterface_xml(ws: &SmbWorkspace, invoice_id: &str) -> Result<String, String> {
-    let inv = ws
-        .invoices
-        .iter()
-        .find(|i| i.id == invoice_id)
-        .ok_or_else(|| format!("invoice '{invoice_id}' not found"))?;
-    let client_name = ws
-        .clients
-        .iter()
-        .find(|c| c.id == inv.client_id)
-        .map(|c| c.company.as_str())
-        .filter(|s| !s.is_empty())
-        .unwrap_or("Customer");
-    let gross = inv.amount_cents as f64 / 100.0;
-    let net = gross / 1.20;
-    let vat = gross - net;
-    Ok(format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-         <Invoice xmlns=\"http://www.ebinterface.at/schema/6p1/\" GeneratingSystem=\"SMBCraft 0.1.0\" DocumentType=\"Invoice\" InvoiceCurrency=\"{cur}\">\n\
-           <InvoiceNumber>{id}</InvoiceNumber>\n\
-           <InvoiceDate>{date}</InvoiceDate>\n\
-           <Biller><Address><Name>{biller}</Name><Country CountryCode=\"{cc}\">{country}</Country></Address></Biller>\n\
-           <InvoiceRecipient><Address><Name>{client}</Name></Address></InvoiceRecipient>\n\
-           <Details><ItemList><ListLineItem>\n\
-             <Description>{title}</Description>\n\
-             <Quantity Unit=\"STK\">1</Quantity>\n\
-             <UnitPrice>{net:.2}</UnitPrice>\n\
-             <TaxItem><TaxableAmount>{net:.2}</TaxableAmount><TaxPercent TaxCategoryCode=\"S\">20</TaxPercent><TaxAmount>{vat:.2}</TaxAmount></TaxItem>\n\
-             <LineItemAmount>{net:.2}</LineItemAmount>\n\
-           </ListLineItem></ItemList></Details>\n\
-           <Tax><TaxItem><TaxableAmount>{net:.2}</TaxableAmount><TaxPercent TaxCategoryCode=\"S\">20</TaxPercent><TaxAmount>{vat:.2}</TaxAmount></TaxItem></Tax>\n\
-           <TotalGrossAmount>{gross:.2}</TotalGrossAmount>\n\
-           <PayableAmount>{gross:.2}</PayableAmount>\n\
-         </Invoice>\n",
-        cur = ws.currency.code(),
-        id = html_escape(&inv.id),
-        date = html_escape(&inv.due_date),
-        biller = html_escape(&ws.title),
-        cc = ws.jurisdiction.code(),
-        country = ws.jurisdiction.label(),
-        client = html_escape(client_name),
-        title = html_escape(&inv.title),
-        net = net,
-        vat = vat,
-        gross = gross,
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -636,7 +533,7 @@ mod tests {
     }
 
     #[test]
-    fn tier2_exports_html_cap_table_uva_bmd_and_ebinterface_xml() {
+    fn tier2_exports_html_and_cap_table() {
         let eng = SmbEngine::new_with_demo();
         let inp = StartupPackInput {
             founder_cash_cents: 1_500_000,
@@ -658,17 +555,5 @@ mod tests {
 
         let cap = render_cap_table_csv(&eng.ws);
         assert!(cap.starts_with("id,name,role,shares,ownership_pct"));
-
-        let uva = render_at_uva_bmd_csv(&eng.ws);
-        assert!(uva.contains("UVA_SUMMARY"));
-        assert!(uva.contains("USt Zahllast"));
-
-        if let Some(first_inv) = eng.ws.invoices.first() {
-            let xml = render_ebinterface_xml(&eng.ws, &first_inv.id);
-            assert!(xml.is_ok());
-            let xml = xml.unwrap_or_default();
-            assert!(xml.contains("http://www.ebinterface.at/schema/6p1/"));
-            assert!(xml.contains(&first_inv.id));
-        }
     }
 }
