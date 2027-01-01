@@ -57,6 +57,11 @@ fn bill_err(e: impl std::fmt::Display) -> SmbError {
             " Set your company's details with set_company_details (command line: smbcraft-mcp company).",
         );
     }
+    if point.contains("Firmenbuch") {
+        hint.push_str(
+            " Set register_number, register_court and seat with set_company_details (command line: smbcraft-mcp company).",
+        );
+    }
     if point.contains("customer's address") || point.contains("customer's UID") {
         hint.push_str(
             " Set the client's address and VAT id with set_client_address (command line: smbcraft-mcp client-address).",
@@ -366,6 +371,76 @@ impl SmbEngine {
         self.company_details()
     }
 
+    /// Whether your company is an exempt small business, as set in BillCraft;
+    /// false when SMBCraft is not linked.
+    pub(crate) fn is_small_business(&self) -> Result<bool, SmbError> {
+        match self.bill_service() {
+            Some(service) => Ok(service?
+                .store()
+                .company_profile()
+                .map_err(bill_err)?
+                .kleinunternehmer),
+            None => Ok(false),
+        }
+    }
+
+    /// Carry a corrected client address and VAT id to the client's BillCraft
+    /// drafts. Only what came from the `old` address is replaced; what was
+    /// typed in BillCraft stays. Returns how many drafts changed.
+    pub(crate) fn refresh_draft_addresses(
+        &self,
+        client_id: &str,
+        old: &crate::model::ClientAddress,
+    ) -> Result<usize, SmbError> {
+        let Some(service) = self.bill_service() else {
+            return Ok(0);
+        };
+        let service = service?;
+        let Some(client) = self.ws.clients.iter().find(|c| c.id == client_id) else {
+            return Ok(0);
+        };
+        let (a, store) = (&client.address, service.store());
+        let mut changed = 0;
+        for inv in store
+            .list_invoices(Some(BillStatus::Draft))
+            .map_err(bill_err)?
+        {
+            if inv.customer_id != client_id {
+                continue;
+            }
+            let same_address = old.is_complete()
+                && store
+                    .get_xrechnung_party(&inv.id)
+                    .map_err(bill_err)?
+                    .is_some_and(|p| {
+                        p.street == old.street
+                            && p.postcode == old.postcode
+                            && p.city == old.city
+                            && p.country == old.country
+                    });
+            let uid = inv.customer_uid.as_deref().unwrap_or_default();
+            let same_uid = uid == old.uid && uid != a.uid;
+            if same_uid {
+                store
+                    .set_draft_details(
+                        &inv.id,
+                        &billcraft_core::DraftDetails {
+                            customer_uid: Some(Some(a.uid.clone()).filter(|u| !u.is_empty())),
+                            ..Default::default()
+                        },
+                    )
+                    .map_err(bill_err)?;
+            }
+            if same_address {
+                store
+                    .set_customer_address(&inv.id, &a.street, &a.postcode, &a.city, &a.country)
+                    .map_err(bill_err)?;
+            }
+            changed += usize::from(same_uid || same_address);
+        }
+        Ok(changed)
+    }
+
     /// Put the client's stored address on a BillCraft draft that has none.
     fn fill_customer_address(
         &self,
@@ -503,7 +578,8 @@ impl SmbEngine {
             let inv = store.get_invoice(&iid).map_err(bill_err)?;
             self.fill_customer_address(store, &inv)?;
             let inv = store.get_invoice(&iid).map_err(bill_err)?;
-            Ok(json!({ "invoice": self.bill_view_of(&inv) }))
+            let warnings = store.issue_warnings(&iid).map_err(bill_err)?;
+            Ok(json!({ "invoice": self.bill_view_of(&inv), "warnings": warnings }))
         })())
     }
 

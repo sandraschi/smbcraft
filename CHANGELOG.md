@@ -1,14 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 - 2027-01-01
 
-- Your company's address, VAT id, bank account and legal form can be set from SMBCraft (`smb_set_company_details`, `smbcraft-mcp company`), and so can a client's address and VAT id (`smb_set_client_address`, `smbcraft-mcp client-address`). Before, an invoice could not be issued until both were typed into BillCraft's own pages. `smb_company_details` shows what is stored and what is still missing.
+- Your company's address, VAT id, bank account and legal form can be set from SMBCraft (`smb_set_company_details`, `smbcraft-mcp company`), and so can a client's address and VAT id (`smb_set_client_address`, `smbcraft-mcp client-address`). Before, an invoice could not be issued until both were typed into BillCraft's own pages. `smb_company_details` shows what is stored and what is still missing.. A corrected client address also reaches the drafts that already use the old one.
 - Draft invoices no longer count as Outstanding, as risks in the cockpit or in the receivables aging. Only sent invoices are owed.
-- An invoice names its tax: 20 %, 13 %, 10 %, reverse charge, intra-EU supply or export, and the amount can be entered net (`tax`, `net`). Before, every invoice was the gross amount with 20 % Austrian VAT, also one to a business abroad. An exempt small business gets invoices without VAT.
-- An expense gets its tax from the category and the vendor's country, or from `tax`: travel is booked to a travel account with 10 %, a service from abroad as reverse charge, goods from another EU country as an intra-EU acquisition. Before, a train ticket went to office supplies with 20 % and a foreign subscription was booked like an Austrian bill. The result says which tax was taken and why.
+- An invoice names its tax: 20 %, 13 %, 10 %, reverse charge, intra-EU supply or export, and the amount can be entered net (`tax`, `net`). Before, every invoice was the gross amount with 20 % Austrian VAT, also one to a business abroad. An exempt small business gets invoices without VAT. BillCraft's warnings, such as Austrian VAT for a business abroad, are shown with the new invoice.
+- An expense gets its tax from the category and the vendor's country, or from `tax`: travel is booked to a travel account with 10 %, a service from abroad as reverse charge, goods from another EU country as an intra-EU acquisition. Before, a train ticket went to office supplies with 20 % and a foreign subscription was booked like an Austrian bill. The result says which tax was taken and why. A bill from abroad in a category SMBCraft does not know is refused until you name the tax, and an exempt small business deducts no input tax.
 - SMBCraft's own VAT summary export (AT UVA / BMD) and its own ebInterface export are gone. Both assumed 20 % on everything and did not agree with the books. The VAT return and the journal export are in BuchCraft, e-invoices in BillCraft.
 - Messages from BillCraft start with the point, not with "Store error: Validation error:", and name the command that fixes them.
 - `smbcraft-mcp` built for debugging started with a stack overflow once the command set grew; the work now runs on a thread with a larger stack.
+- "Connect AI Assistants" could break the `config.toml` of Codex when SMBCraft was already entered there with quotes or in an inline table. On Linux and macOS a private settings file of an AI client stays private and keeps its owner, and a linked one stays a link.
+- A dark skin stays readable when Windows is in light mode, and a light one in dark mode.
+- `zbus` 5.19.3 (Linux) closes RUSTSEC-2026-0752.
 
 ## 0.5.2 - 2026-12-31
 

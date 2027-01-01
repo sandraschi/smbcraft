@@ -287,3 +287,87 @@ fn an_expense_gets_the_tax_key_of_its_category_and_vendor_country() -> Result<()
     ok(&mut own, expense("Software", 2_400, None, None))?;
     Ok(())
 }
+
+#[test]
+fn a_bill_from_abroad_is_not_taxed_by_guessing() -> Result<(), String> {
+    let mut f = fresh()?;
+    let e = &mut f.engine;
+    let key = |v: &Value| v["tax_key"].as_str().unwrap_or("none").to_string();
+    // No keyword: goods or service is not known, so the caller has to say.
+    let why = refused(e, expense("Marketing", 10_000, None, Some("IE")))?;
+    assert!(why.contains("reverse_charge"), "{why}");
+    let named = expense("Marketing", 10_000, Some("reverse_charge"), Some("IE"));
+    assert_eq!(key(&ok(e, named)?), "RC20");
+    // At home an unknown category still goes to 7600, and says so.
+    let home = ok(e, expense("Marketing", 12_000, None, None))?;
+    assert_eq!(
+        (home["category_matched"].clone(), key(&home)),
+        (json!(false), "V20".into())
+    );
+    // Taxed where they happen, or free of VAT: no reverse charge.
+    for category in ["Hotel", "Office rent", "Bank fees", "Insurance", "Flight"] {
+        let v = ok(e, expense(category, 20_000, None, Some("DE")))?;
+        assert_eq!(key(&v), "none", "{category}: {v}");
+    }
+    assert_eq!(key(&ok(e, expense("Flight", 33_000, None, None))?), "none");
+    Ok(())
+}
+
+#[test]
+fn an_exempt_small_business_deducts_no_input_tax() -> Result<(), String> {
+    let mut f = fresh()?;
+    let e = &mut f.engine;
+    let not_deductible = |tax: Option<&str>| {
+        let mut cmd = expense("Software", 2_400, tax, Some("US"));
+        if let Command::AddExpense { deductible, .. } = &mut cmd {
+            *deductible = Some(false);
+        }
+        cmd
+    };
+    // A named tax is not dropped without a word.
+    refused(e, not_deductible(Some("reverse_charge")))?;
+    ok(e, not_deductible(None))?;
+
+    ok(
+        e,
+        command("set_company_details", json!({"small_business": true}))?,
+    )?;
+    for country in [None, Some("US")] {
+        let v = ok(e, expense("Software", 2_400, None, country))?;
+        assert_eq!(v["tax_key"], Value::Null, "{v}");
+        assert_eq!(v["expense"]["amount_cents"], 2_400, "{v}");
+    }
+    refused(e, expense("Software", 2_400, Some("20"), None))?;
+    refused(
+        e,
+        expense("Software", 2_400, Some("reverse_charge"), Some("US")),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn a_corrected_client_address_reaches_the_draft() -> Result<(), String> {
+    let mut f = fresh()?;
+    let e = &mut f.engine;
+    ok(e, company()?)?;
+    ok(e, address("cli_tuw", "AT", None))?;
+    // Above EUR 10,000 the invoice prints the client's VAT id.
+    let draft = ok(e, invoice("cli_tuw", 1_500_000, None, false))?;
+    let id = draft["invoice"]["id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let why = refused(e, Command::SendInvoice { id: id.clone() })?;
+    assert!(why.contains("set_client_address"), "{why}");
+    let set = ok(e, address("cli_tuw", "AT", Some("ATU87654321")))?;
+    assert_eq!(set["drafts_updated"], 1, "{set}");
+    let sent = ok(e, Command::SendInvoice { id })?;
+    assert_eq!(sent["invoice"]["status"], "Sent", "{sent}");
+
+    // A German business charged Austrian VAT: BillCraft's warning is shown.
+    ok(e, address("cli_storytold", "DE", Some("DE123456789")))?;
+    let v = ok(e, invoice("cli_storytold", 120_000, None, false))?;
+    let warned = v["warnings"].to_string();
+    assert!(warned.contains("reverse charge"), "{warned}");
+    Ok(())
+}

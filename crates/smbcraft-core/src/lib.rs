@@ -1126,8 +1126,10 @@ impl SmbEngine {
                 let Some(client) = self.ws.clients.iter_mut().find(|c| c.id == id) else {
                     return Err(SmbError::NotFound(format!("client:{id}")));
                 };
-                client.address = address;
-                Ok(json!({ "client": client.clone() }))
+                let old = std::mem::replace(&mut client.address, address);
+                let client = client.clone();
+                let drafts = self.refresh_draft_addresses(&id, &old)?;
+                Ok(json!({ "client": client, "drafts_updated": drafts }))
             }
             Command::CompanyDetails => self.company_details(),
             // Kept in BillCraft (not undoable here).

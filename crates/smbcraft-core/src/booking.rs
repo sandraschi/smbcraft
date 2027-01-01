@@ -44,16 +44,20 @@ const KIND: &str = "expense";
 /// the EKR expense account they book to. `0` means hardware: see
 /// [`GWG_LIMIT_CENTS`].
 pub const CATEGORY_ACCOUNTS: &[(&[&str], u32)] = &[
-    // First, so that "taxi" is travel and not "tax".
+    // Before travel, so that "travel insurance" is insurance.
+    (&["insurance", "versicherung"], 7700),
+    // Before "tax", so that "taxi" is travel. A leading space means the start
+    // of a word: "rail" must not find "trailer".
     (
         &[
             "travel",
-            "rail",
+            " rail",
             "bahn",
             "taxi",
             "hotel",
             "lodging",
             "flight",
+            "flug",
             "reise",
             "train ticket",
             "fahrkarte",
@@ -64,7 +68,10 @@ pub const CATEGORY_ACCOUNTS: &[(&[&str], u32)] = &[
         &["hardware", "equipment", "robotics", "device", "computer"],
         0,
     ),
-    (&["rent", "miete", "office space", "coworking"], 7400),
+    (
+        &["rent", "miete", "office space", "coworking"],
+        RENT_ACCOUNT,
+    ),
     (&["phone", "internet", "telecom", "mobile"], 7380),
     (
         &[
@@ -94,7 +101,6 @@ pub const CATEGORY_ACCOUNTS: &[(&[&str], u32)] = &[
         ],
         7750,
     ),
-    (&["insurance", "versicherung"], 7700),
     (&["interest", "zins"], 8300),
     (&["bank", "fee", "finance", "geldverkehr"], 7790),
     (&["repair", "maintenance", "instand"], 7200),
@@ -122,6 +128,8 @@ pub const FOREIGN_SERVICE_ACCOUNT: u32 = 7655;
 /// Accounts that hold goods: from another EU country they are an intra-EU
 /// acquisition, from a third country they come with import VAT.
 const GOODS_ACCOUNTS: [u32; 4] = [5000, 620, 680, 7600];
+/// Rent: taxed where the building stands, so abroad never in Austria.
+const RENT_ACCOUNT: u32 = 7400;
 /// EU member states other than Austria (ISO 3166 alpha-2, with `EL` as used
 /// in VAT ids).
 const EU_ABROAD: [&str; 27] = [
@@ -209,17 +217,39 @@ fn origin_of(country: Option<&str>) -> Result<Origin, SmbError> {
 }
 
 /// The tax key for an expense nobody named a tax for, and one sentence on
-/// why. `account_key` is the account's own default.
+/// why. `account_key` is the account's own default. Refused for a bill from
+/// abroad in a category no keyword matched (`mapped` is false): goods and
+/// services are taxed differently, and a guess would leave tax undeclared.
 fn choose_tax(
     account: u32,
     account_key: Option<TaxKey>,
     origin: Origin,
-) -> (Option<TaxKey>, &'static str) {
+    (mapped, flight): (bool, bool),
+) -> Result<(Option<TaxKey>, &'static str), SmbError> {
+    if origin != Origin::Austria && !mapped {
+        return Err(SmbError::Validation(
+            "SMBCraft does not know whether this category is goods or a service, and a bill from abroad is taxed differently for each. Name the tax: reverse_charge for a service, intra_eu for goods from the EU, 0 for no input tax (goods from outside the EU).".into(),
+        ));
+    }
     let goods = GOODS_ACCOUNTS.contains(&account);
-    match (origin, goods) {
+    Ok(match (origin, goods) {
+        (Origin::Austria, _) if flight => (
+            None,
+            "international flights carry no Austrian VAT: no input tax; name tax 13 for a domestic flight",
+        ),
+        (Origin::Eu | Origin::ThirdCountry, _)
+            if account == TRAVEL_ACCOUNT || account == RENT_ACCOUNT =>
+        (
+            None,
+            "travel and rent abroad carry the tax of that country: no Austrian input tax",
+        ),
+        (Origin::Eu | Origin::ThirdCountry, false) if account_key.is_none() => (
+            None,
+            "usually free of VAT (insurance, bank, interest): no input tax",
+        ),
         (Origin::Austria, _) if account == TRAVEL_ACCOUNT => (
             Some(TaxKey::V10),
-            "travel is booked with 10 % input tax (train, taxi, hotel); name tax 13 or 20 for a domestic flight, fuel or parking",
+            "travel is booked with 10 % input tax (train, taxi, hotel); name tax 20 for fuel or parking",
         ),
         (Origin::Austria, _) => (account_key, "the account's usual Austrian input tax"),
         (Origin::Eu, true) => (
@@ -234,7 +264,40 @@ fn choose_tax(
             Some(TaxKey::RC20),
             "service from a business abroad: reverse charge, you owe and deduct the tax",
         ),
+    })
+}
+
+/// The tax key and the reason for an expense without input tax: one that is
+/// not deductible, or any bill of an exempt small business. The keys for
+/// bills from abroad always deduct what they declare, so they are refused.
+fn no_input_tax(
+    small_business: bool,
+    named: Option<ExpenseTax>,
+    origin: Origin,
+) -> Result<(Option<TaxKey>, &'static str), SmbError> {
+    match named {
+        Some(ExpenseTax::ReverseCharge | ExpenseTax::IntraEu) => {
+            return Err(SmbError::Validation(
+                "Reverse charge and intra-EU acquisition would deduct the tax again, which is not allowed for this expense. Book it in BuchCraft with the tax you owe, or leave tax out here.".into(),
+            ))
+        }
+        Some(ExpenseTax::Rate(pct)) if small_business => {
+            return Err(SmbError::Validation(format!(
+                "Your company is set as an exempt small business, so {pct} % input tax cannot be deducted. Leave tax out, or change small_business with set_company_details."
+            )))
+        }
+        _ => {}
     }
+    Ok((
+        None,
+        match (origin, small_business) {
+            (Origin::Austria, true) => {
+                "exempt small business: booked at the amount paid, without input tax"
+            }
+            (Origin::Austria, false) => "not deductible: booked at the amount paid",
+            _ => "no input tax: booked at the amount paid. Austrian tax on a bill from abroad may still be owed; if so, book it in BuchCraft",
+        },
+    ))
 }
 /// Account for categories no keyword matches (Bueromaterial).
 pub const FALLBACK_ACCOUNT: u32 = 7600;
@@ -252,7 +315,7 @@ fn buch_err(e: BuchError) -> SmbError {
 /// EKR account for a category and gross amount, and whether a keyword
 /// matched.
 pub fn account_for(category: &str, gross_cents: i64) -> (u32, bool) {
-    let c = category.to_lowercase();
+    let c = format!(" {}", category.to_lowercase());
     let hit = CATEGORY_ACCOUNTS
         .iter()
         .find(|(words, _)| words.iter().any(|w| c.contains(w)))
@@ -391,6 +454,7 @@ impl SmbEngine {
                 None => self.today(),
             };
             let origin = origin_of(country)?;
+            let small_business = self.is_small_business()?;
             // A bill from abroad carries no Austrian VAT: what was paid is
             // the net amount, so the low-value limit is checked against it.
             let for_limit = if origin == Origin::Austria {
@@ -416,10 +480,20 @@ impl SmbEngine {
                     .map_err(buch_err)?;
             }
             let account = ledger.account(account_no).map_err(buch_err)?;
-            let (tax_key, tax_why) = match (deductible, named) {
-                (false, _) => (None, "not deductible: booked at the amount paid"),
-                (true, Some(t)) => (t.key(), "as named"),
-                (true, None) => choose_tax(account_no, account.default_tax_key, origin),
+            let lower = category.to_lowercase();
+            let flight = account_no == TRAVEL_ACCOUNT
+                && (lower.contains("flight") || lower.contains("flug"));
+            let (tax_key, tax_why) = if small_business || !deductible {
+                no_input_tax(small_business, named, origin)?
+            } else if let Some(t) = named {
+                (t.key(), "as named")
+            } else {
+                choose_tax(
+                    account_no,
+                    account.default_tax_key,
+                    origin,
+                    (mapped, flight),
+                )?
             };
             let contra = ledger.bank_account().map_err(buch_err)?;
             let code = uuid::Uuid::new_v4().simple().to_string()[..8].to_uppercase();
@@ -516,5 +590,8 @@ mod tests {
         assert_eq!(account_for("Hardware & Fabrication", 60_000), (680, true));
         assert_eq!(account_for("Hardware & Fabrication", 600_000), (620, true));
         assert_eq!(account_for("Snacks", 1_000), (FALLBACK_ACCOUNT, false));
+        assert_eq!(account_for("Travel insurance", 9_000), (7700, true));
+        assert_eq!(account_for("Trailer rent", 9_000), (7400, true));
+        assert_eq!(account_for("Rail", 9_000), (TRAVEL_ACCOUNT, true));
     }
 }

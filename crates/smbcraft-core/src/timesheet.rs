@@ -563,6 +563,8 @@ impl SmbEngine {
             }
         }
         let invoice_id = format!("INV-TS-{client}-{}", self.today().format("%Y%m%d"));
+        // BillCraft assumes 20 % when no rate comes along.
+        let vat_pct = self.is_small_business()?.then_some(0);
         let mut events = Vec::new();
         let mut billed = Vec::new();
         for (rate, entries) in by_rate {
@@ -588,6 +590,7 @@ impl SmbEngine {
                 json!({
                     "project": client, "hours": hours(mins), "rate_cents": rate,
                     "client_id": client_id, "from": first, "to": last, "entries": entries.len(),
+                    "vat_pct": vat_pct,
                 }),
             )?;
             let mut sent = json!({ "event": ev.id, "hours": hours(mins) });
