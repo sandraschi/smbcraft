@@ -86,6 +86,29 @@ impl TaskPriority {
     }
 }
 
+/// A client's postal address and VAT id, as an invoice must print them.
+/// Empty until set (`set_client_address`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ClientAddress {
+    pub street: String,
+    pub postcode: String,
+    pub city: String,
+    /// Two-letter country code, upper case.
+    pub country: String,
+    /// VAT id (UID), needed for reverse charge and intra-EU supplies.
+    pub uid: String,
+}
+
+impl ClientAddress {
+    /// Street, postcode, city and country are all there.
+    pub fn is_complete(&self) -> bool {
+        ![&self.street, &self.postcode, &self.city, &self.country]
+            .iter()
+            .any(|s| s.trim().is_empty())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Client {
     pub id: String,
@@ -93,6 +116,8 @@ pub struct Client {
     pub company: String,
     pub email: String,
     pub notes: String,
+    #[serde(default)]
+    pub address: ClientAddress,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -512,6 +537,7 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
                 company: "TU Wien Robotics Lab".into(),
                 email: "weber@robotics.tuwien.example".into(),
                 notes: "Boomy & SaschiRob workshop partner.".into(),
+                address: ClientAddress::default(),
             },
             Client {
                 id: "cli_happylab".into(),
@@ -519,6 +545,7 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
                 company: "Happylab Wien".into(),
                 email: "anna@happylab.example".into(),
                 notes: "Makerspace & CNC/laser prototyping.".into(),
+                address: ClientAddress::default(),
             },
             Client {
                 id: "cli_storytold".into(),
@@ -526,6 +553,7 @@ pub fn seed_demo_workspace() -> SmbWorkspace {
                 company: "Storytold / ArtCraft".into(),
                 email: "beta@getartcraft.example".into(),
                 notes: "Pure-Rust ArtCraft ecosystem partner.".into(),
+                address: ClientAddress::default(),
             },
         ],
         invoices: vec![

@@ -115,6 +115,38 @@ fn a_real_company_without_a_backup_is_told_first_and_the_demo_is_not() -> Result
 }
 
 #[test]
+fn a_client_address_is_kept_and_an_older_database_opens_without_one() -> Result<(), SmbError> {
+    let path = temp_db("address");
+    let mut engine = SmbEngine::open_or_seed(&path)?;
+    let id = engine.ws.clients[0].id.clone();
+    engine.execute(crate::Command::SetClientAddress {
+        id,
+        street: "Musterweg 2".into(),
+        postcode: "1040".into(),
+        city: "Wien".into(),
+        country: "at".into(),
+        uid: Some("atu 12345678".into()),
+    })?;
+    let set = engine.ws.clients[0].address.clone();
+    assert_eq!(
+        (set.country.as_str(), set.uid.as_str()),
+        ("AT", "ATU12345678")
+    );
+    engine.save_db(&path)?;
+    let loaded = db::load_from_db(&path)?.map(|ws| ws.clients[0].address.clone());
+    assert_eq!(loaded, Some(set));
+
+    // A database written before clients had an address.
+    rusqlite::Connection::open(&path)
+        .and_then(|c| c.execute_batch("ALTER TABLE clients DROP COLUMN address_json"))
+        .map_err(|e| SmbError::Io(e.to_string()))?;
+    let old = db::load_from_db(&path)?.map(|ws| ws.clients[0].address.clone());
+    assert_eq!(old, Some(crate::model::ClientAddress::default()));
+    let _ = std::fs::remove_file(&path);
+    Ok(())
+}
+
+#[test]
 fn a_copy_to_another_file_leaves_the_engine_on_its_own_database() -> Result<(), SmbError> {
     let path = temp_db("main");
     let copy = temp_db("copy");

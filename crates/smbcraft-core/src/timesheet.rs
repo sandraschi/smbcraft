@@ -510,6 +510,8 @@ impl SmbEngine {
                     title: format!("Time {first} to {last} ({:.1} h)", hours(minutes)),
                     amount_cents: amount,
                     due_date: None,
+                    tax: None,
+                    net: None,
                 })?;
                 let inv_id = res["invoice"]["id"]
                     .as_str()
